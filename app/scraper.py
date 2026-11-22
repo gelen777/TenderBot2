@@ -887,6 +887,91 @@ def _read_letter(det, path, org):
     det["bank"] = {**req, "file": path, "how": how, "letter": det["bank_letter"]["name"]}
 
 
+def find_requisites_live(det, tender, page, ctx, save_dir, say):
+    """Ищет реквизиты заказчика по всем источникам, пока не найдёт. Пишет журнал в det["bank_tried"]."""
+    import orgreq
+    org = tender.get("org", "")
+    tried = det["bank_tried"] = []
+    debug_dir = os.path.join(os.path.dirname(save_dir), "debug") if save_dir else None
+
+    def done(req, source):
+        det["bank"] = {**req, "source": source, "found": True}
+        return True
+
+    # 1. письмо «по банковскому реквизиту»
+    bl = det.get("bank_letter")
+    if bl and save_dir:
+        say("Читаю письмо с банковскими реквизитами…")
+        try:
+            r = orgreq.read_file_requisites(ctx, bl, save_dir, org)
+        except Exception as e:  # noqa: BLE001
+            r = {"found": False, "how": f"ошибка: {str(e)[:120]}"}
+        tried.append({"source": f"Письмо заказчика «{bl['name']}»", "ok": r.get("found"), "note": r.get("how", "")})
+        det["bank"] = r
+        if r.get("found") and done(r, "письмо заказчика к тендеру"):
+            return
+    elif not bl:
+        tried.append({"source": "Письмо с реквизитами в тендере", "ok": False, "note": "заказчик не приложил"})
+    # 2. другие приложения тендера
+    for item in orgreq.tender_attachments(det)[:3]:
+        if not save_dir:
+            break
+        say(f"Проверяю приложение «{item['name'][:50]}»…")
+        try:
+            r = orgreq.read_file_requisites(ctx, item, save_dir, org)
+        except Exception as e:  # noqa: BLE001
+            r = {"found": False, "how": str(e)[:120]}
+        tried.append({"source": f"Приложение «{item['name']}»", "ok": r.get("found"), "note": r.get("how", "")})
+        if r.get("found") and done(r, f"приложение тендера «{item['name']}»"):
+            return
+    # 3. текст объявления
+    r = orgreq.from_tender_text(det)
+    tried.append({"source": "Текст объявления", "ok": r.get("found"), "note": "" if r.get("found") else "счёта и БИК в тексте нет"})
+    if r.get("found") and done(r, "текст объявления"):
+        return
+    # 4. карточка организации (ссылка с названием заказчика)
+    card = None
+    try:
+        say("Открываю карточку организации заказчика…")
+        html = orgreq.open_org_card_from_tender(page, debug_dir)
+        if html:
+            card = orgreq.parse_card(html, page.url)
+    except Exception as e:  # noqa: BLE001
+        tried.append({"source": "Карточка организации", "ok": False, "note": f"не открылась: {str(e)[:100]}"})
+    # 5. реестр закупающих организаций (по названию)
+    if (card is None or not card.get("found")) and org:
+        try:
+            m = re.match(r"(https?://[^/]+)", tender.get("url", ""))
+            say("Ищу организацию в реестре закупающих организаций…")
+            rows = orgreq.registry_search(page, m.group(1) if m else orgreq.SITES["gov"], org, debug_dir)
+            rows.sort(key=lambda x: -orgreq.similar(x["name"], org))
+            if rows and orgreq.similar(rows[0]["name"], org) >= 0.75:
+                html = orgreq.open_registry_row(page, rows[0]["name"], debug_dir)
+                c2 = orgreq.parse_card(html, page.url) if html else None
+                if c2:
+                    c2["inn"] = c2.get("inn") or rows[0]["inn"]
+                    card = c2 if (card is None or c2.get("found")) else {**c2, **{k: v for k, v in card.items() if v}}
+                tried.append({"source": "Реестр закупающих организаций", "ok": bool(c2), "note": f"найдено: «{rows[0]['name']}»"})
+            else:
+                tried.append({"source": "Реестр закупающих организаций", "ok": False, "note": "организация не найдена"})
+        except Exception as e:  # noqa: BLE001
+            tried.append({"source": "Реестр закупающих организаций", "ok": False, "note": f"ошибка: {str(e)[:100]}"})
+    if card is not None:
+        det["org_card"] = {k: card.get(k, "") for k in ("name", "inn", "okpo", "address", "phone", "email", "head")}
+        tried.append({"source": "Карточка организации", "ok": card.get("found"),
+                      "note": "есть счёт/БИК" if card.get("found") else "счёта и БИК нет" + (f"; ИНН {card['inn']}" if card.get("inn") else "")})
+        if card.get("found") and done({k: card.get(k, "") for k in ("bik", "account", "bank", "inn")}, "карточка организации на портале"):
+            return
+        for L in card.get("letters", [])[:2]:
+            try:
+                r = orgreq.read_file_requisites(ctx, L, save_dir, org) if save_dir else {"found": False}
+            except Exception as e:  # noqa: BLE001
+                r = {"found": False, "how": str(e)[:120]}
+            tried.append({"source": f"Файл на карточке «{L['name']}»", "ok": r.get("found"), "note": r.get("how", "")})
+            if r.get("found") and done(r, "файл на карточке организации"):
+                return
+
+
 def fetch_detail_full(tender: dict, progress=None, headless=True, save_dir=None) -> dict:
     url = tender.get("url", "")
     if tender.get("kind") in ("tenderskg", "generic") or "tenders.kg" in url:
@@ -926,28 +1011,40 @@ def fetch_detail_full(tender: dict, progress=None, headless=True, save_dir=None)
                 except Exception:
                     continue
             det = parse_detail_html(page.content(), tender)
-            bl = det.get("bank_letter")
-            if bl and save_dir:
-                say("Читаю письмо с банковскими реквизитами…")
-                try:
-                    r = ctx.request.get(bl["url"], timeout=60000)
-                    if r.ok:
-                        path = _save_letter(r.body(), r.headers, bl["name"], save_dir)
-                        _read_letter(det, path, tender.get("org", ""))
-                except Exception as e:
-                    det["bank_error"] = str(e)[:200]
+            find_requisites_live(det, tender, page, ctx, save_dir, say)
             b.close()
             return det
     except Exception as e:
         say(f"Браузер недоступен ({e.__class__.__name__}), читаю страницу напрямую…")
     det = fetch_detail(tender)
-    bl = det.get("bank_letter")
-    if bl and save_dir:
+    import orgreq
+    tried = det["bank_tried"] = [{"source": "Браузер", "ok": False, "note": "не запустился — карточка организации и реестр недоступны"}]
+    sess = requests.Session()
+    sess.headers.update(HEADERS)
+    try:  # сначала открыть объявление: ссылки на файлы работают только в «сеансе» сайта
+        sess.get(url, timeout=40)
+    except Exception:
+        pass
+    items = ([det["bank_letter"]] if det.get("bank_letter") else []) + orgreq.tender_attachments(det)[:3]
+    for item in items:
+        if not save_dir:
+            break
         try:
-            r = requests.get(bl["url"], headers=HEADERS, timeout=60)
-            if r.ok:
-                path = _save_letter(r.content, r.headers, bl["name"], save_dir)
-                _read_letter(det, path, tender.get("org", ""))
-        except Exception as e:
-            det["bank_error"] = str(e)[:200]
+            r = sess.get(item["url"], timeout=60)
+            if not r.ok or "text/html" in r.headers.get("content-type", "").lower():
+                tried.append({"source": f"Файл «{item['name']}»", "ok": False, "note": "не скачался (сайт вернул страницу вместо файла)"})
+                continue
+            path = _save_letter(r.content, r.headers, item["name"], save_dir)
+            import bankdoc
+            text, how = bankdoc.text_from_file(path)
+            req = bankdoc.parse_requisites(text, tender.get("org", ""))
+            tried.append({"source": f"Файл «{item['name']}»", "ok": req["found"], "note": how})
+            if req["found"]:
+                det["bank"] = {**req, "file": path, "how": how, "letter": item["name"], "source": f"файл «{item['name']}»"}
+                return det
+        except Exception as e:  # noqa: BLE001
+            tried.append({"source": f"Файл «{item['name']}»", "ok": False, "note": str(e)[:120]})
+    r = orgreq.from_tender_text(det)
+    if r.get("found"):
+        det["bank"] = {**r, "source": "текст объявления"}
     return det

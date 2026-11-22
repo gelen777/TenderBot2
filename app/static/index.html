@@ -219,6 +219,7 @@ body.remote .pc-only{display:none!important}
     <button data-p="search" id="nv-search"><span class="ic">🔍</span><span class="t">Найти тендеры</span></button>
     <button data-p="fav" id="nv-fav"><span class="ic">⭐</span><span class="t">Избранное <small id="favCount"></small></span></button>
     <button data-p="packs" id="nv-packs"><span class="ic">📁</span><span class="t">Готовые пакеты</span></button>
+    <button data-p="rq" id="nv-rq"><span class="ic">🏦</span><span class="t">Реквизиты заказчиков</span></button>
     <button data-p="res" id="nv-res"><span class="ic">🏁</span><span class="t">Вскрытие и итоги <small id="resCount"></small></span></button>
     <button data-p="more" id="nv-more" class="mob-only"><span class="ic">☰</span><span class="t">Ещё</span></button>
     <div class="nav-h">Помощь</div>
@@ -425,11 +426,23 @@ body.remote .pc-only{display:none!important}
     <button onclick="go('notif')"><span>🔔</span><b>Уведомления</b><small>о вскрытии и победе</small></button>
     <button onclick="go('license')"><span>💳</span><b>Подписка</b><small>оплата картой</small></button>
     <button onclick="go('sec')"><span>🔒</span><b>Безопасность</b><small>пароль и шифрование</small></button>
+    <button onclick="go('rq')"><span>🏦</span><b>Реквизиты заказчиков</b><small>найти по названию</small></button>
     <button onclick="go('fb')"><span>💬</span><b>Обратная связь</b><small>ошибка, идея, вопрос</small></button>
     <button onclick="go('help')"><span>❓</span><b>Справка</b><small>как пользоваться</small></button>
   </div>
   <div class="note" style="margin-top:16px"><b>📱 Вы на телефоне</b>Программа работает на вашем компьютере, телефон подключён к ней по Wi-Fi.
     Документы скачиваются ZIP-архивом, окна сайтов для автозаполнения открываются на компьютере.</div>
+</section>
+
+<!-- =================== РЕКВИЗИТЫ ЗАКАЗЧИКОВ =================== -->
+<section class="page" id="p-rq">
+  <div class="ph"><h1>🏦 Реквизиты заказчиков</h1><p>Напишите название организации или ИНН — программа найдёт её в реестре закупающих организаций на портале,
+    откроет карточку и вытащит реквизиты. Сохранённые реквизиты подставляются в платёжку ГОКЗ и договор сами.</p></div>
+  <div class="card"><div class="row"><input type="text" id="rqQ" placeholder="Название организации или ИНН" style="flex:1 1 260px;width:auto" onkeydown="if(event.key==='Enter')rqSearch()">
+    <select id="rqSite" style="flex:0 0 auto;width:auto"><option value="gov">zakupki.gov.kg (госзакупки)</option><option value="okmot">zakupki.okmot.kg (муниципальные)</option></select>
+    <button class="btn" onclick="rqSearch()">🔎 Найти реквизиты</button></div>
+    <div id="rqRes" style="margin-top:14px"></div></div>
+  <div class="card"><h2>Сохранённые организации</h2><div id="rqSaved"></div></div>
 </section>
 
 <!-- =================== ВСКРЫТИЕ И ИТОГИ =================== -->
@@ -664,7 +677,7 @@ function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clea
 
 /* ---------- навигация ---------- */
 function go(p){$$('.nav button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));$$('.page').forEach(x=>x.classList.toggle('on',x.id==='p-'+p));
-  $('main').scrollTop=0; if(p==='files')loadFiles(); if(p==='sites')loadSites(); if(p==='fav')loadFav(); if(p==='phone')loadPhone(); if(p==='packs')loadHist(); if(p==='res')loadRes(); if(p==='notif')loadNotif(); if(p==='license')loadLicense(); if(p==='fb')fbList(); if(p==='sec')loadSec(); if(p==='search'){renderChips();loadSrc()}}
+  $('main').scrollTop=0; if(p==='files')loadFiles(); if(p==='sites')loadSites(); if(p==='fav')loadFav(); if(p==='phone')loadPhone(); if(p==='packs')loadHist(); if(p==='res')loadRes(); if(p==='notif')loadNotif(); if(p==='license')loadLicense(); if(p==='rq')rqSaved(); if(p==='fb')fbList(); if(p==='sec')loadSec(); if(p==='search'){renderChips();loadSrc()}}
 $$('.nav button').forEach(b=>b.onclick=()=>go(b.dataset.p));
 document.addEventListener('click',e=>{const c=e.target.closest('.chip');if(c&&c.closest('#typeChips,#catChips'))c.classList.toggle('on')});
 function marks(){
@@ -873,10 +886,7 @@ async function openPrep(id){
         <div><label class="f">Счёт получателя</label><input type="text" id="gAcc" value="${esc((t.gopp_prefill||{}).account||'')}"></div>
         <div style="grid-column:span 2"><label class="f">Банк получателя</label><input type="text" id="gBank" value="${esc((t.gopp_prefill||{}).bank||'')}" placeholder='например: ОАО "Айыл Банк"'></div>
       </div>
-      ${(t.gopp_prefill||{}).from_letter?`<div class="note" style="margin:8px 0 0"><b>✓ Реквизиты взяты из письма заказчика</b>«${esc((det.bank||{}).letter||'')}» (${esc((det.bank||{}).how||'')}). Сверьте с письмом — сканы иногда распознаются с ошибками.
-          ${det.bank_letter?` <a href="${det.bank_letter.url}" target="_blank">Открыть письмо ↗</a>`:''}</div>`
-        :det.bank_letter?`<div class="note warn" style="margin:8px 0 0"><b>Письмо с реквизитами есть, но прочитать его не удалось</b>${esc((det.bank||{}).how||det.bank_error||'')}. <a href="${det.bank_letter.url}" target="_blank">Открыть письмо ↗</a> и впишите реквизиты — программа их запомнит.</div>`
-        :`<div class="help">Письма с реквизитами в объявлении нет — впишите из документации. Программа запомнит их для этого заказчика.</div>`}
+      ${reqNote(t,det)}
     </div>
     <div class="sub" style="margin-top:8px">Исходящий номер для писем: <b>${esc(t.out_number||'')}</b> (дальше по порядку), дата — сегодняшняя.</div>
     </div></div>
@@ -1177,6 +1187,66 @@ function renderUpd(u){const bar=$('#updBar');if(!u||!u.newer){bar.style.display=
   const mb=u.size?` · ${(u.size/1048576).toFixed(0)} МБ`:'';
   bar.innerHTML=`<div>🆕 <b>Доступна новая версия ${esc(u.version)}</b>${u.notes?` — ${esc(u.notes.split('\n')[0].slice(0,140))}`:''}<div class="sub">Скачайте и запустите установщик — он поставит новую версию поверх, ваши данные сохранятся${mb}.</div></div>
     <a class="btn sm" href="${esc(u.url)}" target="_blank">Скачать обновление</a>`;bar.style.display='flex'}
+
+
+/* ---------- реквизиты заказчика ---------- */
+function triedHtml(list){if(!list||!list.length)return '';
+  return `<details style="margin-top:6px"><summary class="sub" style="cursor:pointer">Где искали (${list.length})</summary>
+    <div style="margin-top:4px">${list.map(x=>`<div class="sub">${x.ok?'✅':'▫️'} <b>${esc(x.source)}</b>${x.note?' — '+esc(x.note):''}</div>`).join('')}</div></details>`}
+function reqNote(t,det){
+  const pre=t.gopp_prefill||{},bk=det.bank||{},letter=det.bank_letter;
+  const link=letter?` <a href="${letter.url}" target="_blank">Открыть письмо ↗</a>`:'';
+  const btn=`<button class="btn ghost sm" style="margin-top:8px" onclick="reqFindForTender()">🔎 Найти реквизиты на сайте по названию заказчика</button><span id="reqFindLog" class="sub" style="margin-left:8px"></span>`;
+  if(pre.from_letter)return `<div class="note" style="margin:8px 0 0"><b>✓ Реквизиты найдены: ${esc(pre.source||'')}</b>${bk.how?'('+esc(bk.how)+') ':''}Сверьте с документацией — сканы иногда распознаются с ошибками.${link}${triedHtml(det.bank_tried)}</div>`;
+  if(pre.source)return `<div class="note" style="margin:8px 0 0"><b>✓ Подставлены ${esc(pre.source)}</b>Сверьте с документацией этого тендера.${link}${triedHtml(det.bank_tried)}<div>${btn}</div></div>`;
+  return `<div class="note warn" style="margin:8px 0 0"><b>Реквизиты заказчика автоматически не найдены</b>${letter?'Письмо есть, но прочитать не удалось.'+link+' ':''}Впишите их вручную — программа запомнит для этой организации. Или поищите на сайте:${triedHtml(det.bank_tried)}<div>${btn}</div></div>`;
+}
+async function reqJob(query,site,onLog){
+  const r=await api('/api/orgreq',{query,site});if(!r.ok)return {error:r.error};
+  for(let i=0;i<120;i++){await new Promise(z=>setTimeout(z,1500));const j=await api('/api/orgreq/'+r.job);if(onLog&&j.log)onLog(j.log);if(!j.busy)return j.result||{}}
+  return {error:'Сайт слишком долго не отвечает'}}
+async function reqFindForTender(){
+  const t=current,site=/okmot/.test(t.url||t.id)?'okmot':'gov';
+  const log=m=>{const e=$('#reqFindLog');if(e)e.textContent=m};
+  const r=await reqJob(t.org,site,log);
+  const c=r.card||{},rem=r.remembered||{};
+  if(c.found||rem.account){const v=c.found?c:rem;
+    if(v.bik)$('#gBik').value=v.bik;if(v.account)$('#gAcc').value=v.account;if(v.bank)$('#gBank').value=v.bank;
+    log('✓ Нашлось: '+(c.found?'карточка организации на сайте':'сохранённые реквизиты')+' — проверьте');toast('Реквизиты подставлены ✓')}
+  else log(r.error||('Счёта на сайте не нашлось'+(c.inn?' (ИНН '+c.inn+')':'')+'. Впишите из документации тендера.'));
+}
+/* раздел «Реквизиты заказчиков» */
+let RQ=null;
+async function rqSearch(){
+  const q=$('#rqQ').value.trim();if(q.length<3){toast('Введите название или ИНН');return}
+  $('#rqRes').innerHTML='<div class="loading"><div class="bar"><i></i></div><span id="rqLog">Открываю сайт…</span></div>';
+  const r=await reqJob(q,$('#rqSite').value,m=>{const e=$('#rqLog');if(e)e.textContent=m});RQ=r;
+  if(r.error){$('#rqRes').innerHTML=`<div class="note warn"><b>Не получилось</b>${esc(r.error)}</div>`;return}
+  const c=r.card||{name:q},rem=r.remembered||{};
+  const v=k=>esc(c[k]||rem[k]||'');
+  $('#rqRes').innerHTML=`${c.found?'<div class="note" style="margin:0 0 10px"><b>✓ Реквизиты найдены на сайте</b>Сверьте перед оплатой.</div>'
+      :rem.account?'<div class="note" style="margin:0 0 10px"><b>Подставлены сохранённые раньше реквизиты</b>На сайте счёта не нашлось.</div>'
+      :'<div class="note warn" style="margin:0 0 10px"><b>Счёта и БИК на сайте не нашлось</b>Что нашлось — ниже. Остальное впишите из документации тендера и сохраните: программа будет подставлять сама.</div>'}
+    <div class="g2">${[['name','Организация'],['inn','ИНН'],['bank','Банк'],['bik','БИК'],['account','Счёт'],['address','Адрес'],['head','Руководитель'],['phone','Телефон']]
+      .map(([k,l])=>`<div><label class="f">${l}</label><input type="text" id="rq_${k}" value="${v(k)}"></div>`).join('')}</div>
+    <div class="row" style="margin-top:10px;gap:8px"><button class="btn" onclick="rqSave()">💾 Сохранить для этой организации</button>
+      <button class="btn ghost" onclick="rqCopy()">📋 Скопировать</button></div>
+    ${triedHtml(r.tried)}
+    ${(r.matches||[]).length>1?`<div style="margin-top:12px"><div class="sub">Похожие организации в реестре — нажмите, чтобы открыть:</div>${r.matches.slice(0,8).map(m=>`<div><a href="#" onclick="$('#rqQ').value='${esc(m.inn||m.name).replace(/'/g,'')}';rqSearch();return false">${esc(m.name)}</a> <span class="sub">${esc(m.inn||'')} ${esc(m.status||'')}</span></div>`).join('')}</div>`:''}`;
+}
+async function rqSave(){const g=k=>$('#rq_'+k).value.trim();
+  const r=await api('/api/orgreq/save',{org:g('name'),inn:g('inn'),bank:g('bank'),bik:g('bik'),account:g('account'),address:g('address'),head:g('head'),phone:g('phone')});
+  toast(r.ok?'Сохранено — будет подставляться в документы ✓':(r.error||'Ошибка'));rqSaved()}
+function rqCopy(){const t=['name','inn','bank','bik','account','address'].map(k=>{const e=$('#rq_'+k);return e&&e.value?e.previousElementSibling.textContent+': '+e.value:''}).filter(Boolean).join('\n');
+  navigator.clipboard&&navigator.clipboard.writeText(t).then(()=>toast('Скопировано'))}
+async function rqSaved(){const r=await api('/api/orgreq/saved');
+  $('#rqSaved').innerHTML=r.items.map(x=>`<div class="trk"><div style="min-width:0"><b>${esc(x.org)}</b><div class="sub">${x.inn?'ИНН '+esc(x.inn)+' · ':''}${esc(x.bank)} · БИК ${esc(x.bik||'—')} · счёт ${esc(x.account||'—')}</div></div>
+    <div class="row" style="flex:0 0 auto;gap:6px"><button class="btn ghost sm" onclick='rqEdit(${JSON.stringify(x).replace(/'/g,"&#39;")})'>Изменить</button><button class="btn link sm" onclick='rqDel(${JSON.stringify(x.org).replace(/'/g,"&#39;")})'>✕</button></div></div>`).join('')||'<div class="sub">Пока пусто. Найденные или вписанные реквизиты появятся здесь.</div>'}
+function rqEdit(x){RQ={card:{...x,name:x.org,found:true},tried:[]};$('#rqRes').innerHTML='';
+  $('#rqRes').innerHTML=`<div class="g2">${[['name','Организация'],['inn','ИНН'],['bank','Банк'],['bik','БИК'],['account','Счёт'],['address','Адрес'],['head','Руководитель'],['phone','Телефон']]
+   .map(([k,l])=>`<div><label class="f">${l}</label><input type="text" id="rq_${k}" value="${esc(k==='name'?x.org:(x[k]||''))}"></div>`).join('')}</div>
+   <div class="row" style="margin-top:10px"><button class="btn" onclick="rqSave()">💾 Сохранить</button></div>`;window.scrollTo(0,0)}
+async function rqDel(org){if(!confirm('Удалить сохранённые реквизиты «'+org+'»?'))return;await api('/api/orgreq/delete',{org});rqSaved()}
 
 /* ---------- подписка ---------- */
 function licBadge(l){if(!l)return '';if(l.state==='licensed')return l.forever?'активна':(l.days_left!=null?'ещё '+l.days_left+' дн.':'активна');

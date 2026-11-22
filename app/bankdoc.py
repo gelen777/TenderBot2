@@ -55,7 +55,7 @@ def text_from_file(path: str) -> tuple[str, str]:
         if len(re.findall(r"[А-Яа-яA-Za-z]", t)) > 40:
             return t, "текстовый слой PDF"
         o = ocr_pdf(path)
-        return (o, "распознавание Windows") if o else (t, "нет текста")
+        return (o, "скан, " + (LAST_OCR_NOTE or "распознавание Windows")) if o else (t, "скан не распознан: " + (LAST_OCR_NOTE or "нет текста"))
     if ext == ".docx":
         try:
             from docx import Document
@@ -67,6 +67,15 @@ def text_from_file(path: str) -> tuple[str, str]:
             return "\n".join(parts), "Word"
         except Exception:
             return "", "нет текста"
+    if ext in (".xlsx", ".xlsm"):
+        try:
+            import openpyxl
+            wb = openpyxl.load_workbook(path, data_only=True, read_only=True)
+            return "\n".join(" ".join(str(c) for c in row if c is not None) for ws in wb for row in ws.iter_rows(values_only=True)), "Excel"
+        except Exception:
+            return "", "нет текста"
+    if ext == ".doc":
+        return "", "старый формат Word (.doc) — откройте письмо и впишите реквизиты вручную"
     if ext in (".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff"):
         o = ocr_image(path)
         return o, "распознавание Windows" if o else "нет текста"
@@ -78,11 +87,11 @@ def ocr_pdf(path: str) -> str:
         import pypdfium2 as pdfium
     except Exception:
         return ""
-    out = []
-    try:
+    def pass_(scale):
+        out = []
         pdf = pdfium.PdfDocument(path)
         for i in range(min(len(pdf), 3)):
-            img = pdf[i].render(scale=2.5).to_pil()
+            img = pdf[i].render(scale=scale).to_pil().convert("RGB")
             tmp = os.path.join(tempfile.gettempdir(), f"tb_ocr_{os.getpid()}_{i}.png")
             img.save(tmp)
             out.append(ocr_image(tmp))
@@ -90,41 +99,71 @@ def ocr_pdf(path: str) -> str:
                 os.remove(tmp)
             except OSError:
                 pass
-    except Exception:
+        return "\n".join(x for x in out if x)
+    try:
+        t = pass_(2.5)
+        if len(re.findall(r"\d", t)) < 12:  # цифр почти нет — пробуем крупнее (мелкий шрифт в сканах)
+            t2 = pass_(4.0)
+            if len(re.findall(r"\d", t2)) > len(re.findall(r"\d", t)):
+                t = t2
+        return t
+    except Exception as e:  # noqa: BLE001
+        global LAST_OCR_NOTE
+        LAST_OCR_NOTE = f"не удалось открыть PDF как картинку: {e.__class__.__name__}"
         return ""
-    return "\n".join(x for x in out if x)
+
+
+LAST_OCR_NOTE = ""
 
 
 def ocr_image(path: str) -> str:
+    """Распознавание текста встроенным в Windows 10/11 механизмом (без интернета)."""
+    global LAST_OCR_NOTE
     if not sys.platform.startswith("win"):
+        LAST_OCR_NOTE = "распознавание сканов работает только на Windows"
         return ""
     try:
         import asyncio
         from winrt.windows.globalization import Language
-        from winrt.windows.graphics.imaging import BitmapDecoder
+        from winrt.windows.graphics.imaging import BitmapAlphaMode, BitmapDecoder, BitmapPixelFormat, SoftwareBitmap
         from winrt.windows.media.ocr import OcrEngine
         from winrt.windows.storage import FileAccessMode, StorageFile
+    except Exception as e:  # noqa: BLE001
+        LAST_OCR_NOTE = f"модуль распознавания Windows недоступен ({e.__class__.__name__})"
+        return ""
 
-        async def run():
-            f = await StorageFile.get_file_from_path_async(os.path.abspath(path))
-            stream = await f.open_async(FileAccessMode.READ)
-            dec = await BitmapDecoder.create_async(stream)
-            bmp = await dec.get_software_bitmap_async()
-            eng = None
-            for lang in ("ru", "ru-RU"):
-                try:
-                    if OcrEngine.is_language_supported(Language(lang)):
-                        eng = OcrEngine.try_create_from_language(Language(lang))
-                        break
-                except Exception:
-                    pass
-            eng = eng or OcrEngine.try_create_from_user_profile_languages()
-            if eng is None:
-                return ""
-            res = await eng.recognize_async(bmp)
-            return "\n".join(line.text for line in res.lines) if res.lines else (res.text or "")
+    async def run():
+        global LAST_OCR_NOTE
+        f = await StorageFile.get_file_from_path_async(os.path.abspath(path))
+        stream = await f.open_async(FileAccessMode.READ)
+        dec = await BitmapDecoder.create_async(stream)
+        bmp = await dec.get_software_bitmap_async()
+        try:  # OCR надёжнее всего работает с BGRA8
+            if bmp.bitmap_pixel_format != BitmapPixelFormat.BGRA8:
+                bmp = SoftwareBitmap.convert(bmp, BitmapPixelFormat.BGRA8, BitmapAlphaMode.PREMULTIPLIED)
+        except Exception:
+            pass
+        eng, used = None, ""
+        for lang in ("ru", "ru-RU"):
+            try:
+                if OcrEngine.is_language_supported(Language(lang)):
+                    eng, used = OcrEngine.try_create_from_language(Language(lang)), "русский"
+                    break
+            except Exception:
+                pass
+        if eng is None:
+            eng = OcrEngine.try_create_from_user_profile_languages()
+            used = "язык Windows по умолчанию (русский пакет распознавания не установлен — цифры читаются, название банка определяется по БИК)"
+        if eng is None:
+            LAST_OCR_NOTE = "в Windows не установлен ни один язык распознавания текста"
+            return ""
+        res = await eng.recognize_async(bmp)
+        LAST_OCR_NOTE = f"распознавание: {used}"
+        return "\n".join(line.text for line in res.lines) if res.lines else (res.text or "")
+    try:
         return asyncio.run(run())
-    except Exception:
+    except Exception as e:  # noqa: BLE001
+        LAST_OCR_NOTE = f"ошибка распознавания: {e.__class__.__name__}: {str(e)[:80]}"
         return ""
 
 

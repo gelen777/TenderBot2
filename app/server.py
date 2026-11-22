@@ -762,10 +762,25 @@ def detail(tid):
     t["detail"] = det
     pct = re.search(r"(\d+(?:[.,]\d+)?)\s*%", (det.get("fields") or {}).get("_gopp", "") or "")
     pre = {"percent": pct.group(1).replace(",", ".") if pct else "", **load(F_ORGBANK, {}).get(t.get("org", ""), {})}
+    remembered = load(F_ORGBANK, {}).get(t.get("org", ""), {})
     bk = det.get("bank") or {}
-    if bk.get("found"):  # письмо заказчика к этому тендеру надёжнее запомненного
+    if bk.get("found"):  # найденное к этому тендеру надёжнее запомненного
         pre.update({k: bk[k] for k in ("account", "bank", "bik") if bk.get(k)})
         pre["from_letter"] = True
+        pre["source"] = bk.get("source") or "письмо заказчика"
+    elif any(remembered.get(k) for k in ("account", "bik")):
+        pre["source"] = "сохранённые ранее реквизиты этой организации"
+        (det.setdefault("bank_tried", [])).append({"source": "Сохранённые реквизиты", "ok": True, "note": "вы вводили их раньше для этой организации"})
+    oc = det.get("org_card") or {}
+    if oc:  # адрес/ИНН/телефон заказчика — пригодятся для договора после победы
+        ob = load(F_ORGBUYER, {})
+        cur = ob.get(t.get("org", ""), {})
+        for k_src, k_dst in (("inn", "buyer_inn"), ("address", "buyer_address"), ("head", "buyer_fio")):
+            if oc.get(k_src) and not cur.get(k_dst):
+                cur[k_dst] = oc[k_src]
+        if cur:
+            ob[t.get("org", "")] = cur
+            save(F_ORGBUYER, ob)
     t["gopp_prefill"] = pre
     t["out_number"] = COUNTER.peek()
     t["req_analysis"] = _req_analysis(det)
@@ -1155,6 +1170,10 @@ def afterwin_get(tid):
     buyer = dict(load(F_ORGBUYER, {}).get(t.get("org", ""), {}))
     oi, bk = det.get("org_info") or {}, det.get("bank") or {}
     buyer.setdefault("buyer_address", oi.get("address", ""))
+    if not bk.get("found"):  # реквизиты, найденные/введённые раньше для этой организации
+        rem = load(F_ORGBANK, {}).get(t.get("org", ""), {})
+        if rem.get("account") or rem.get("bik"):
+            bk = {**rem, "found": True}
     if bk.get("found"):
         buyer.setdefault("buyer_account", bk.get("account", ""))
         buyer.setdefault("buyer_bik", bk.get("bik", ""))
@@ -1703,6 +1722,95 @@ def sub_status():
 def sub_sync():
     j = sync_license()
     return jsonify(ok=j is not None, lic=lic_state())
+
+
+
+
+# ---------------------------------------------------------------- реквизиты заказчиков: поиск по названию/ИНН
+_oq = {}
+
+
+@app.post("/api/orgreq")
+def orgreq_start():
+    import orgreq
+    b = request.json or {}
+    q = (b.get("query") or "").strip()
+    if len(q) < 3:
+        return jsonify(ok=False, error="Введите название организации или ИНН"), 400
+    site = b.get("site") or "gov"
+    jid = secrets.token_hex(4)
+    _oq[jid] = {"busy": True, "log": "Запускаю браузер…", "result": None}
+    st_ = dict(DEFAULT_SETTINGS)
+    st_.update(load(F_SETTINGS, {}))
+
+    def run():
+        try:
+            res = orgreq.find_by_name(q, site, save_dir=os.path.join(DATA, "letters"), debug_dir=os.path.join(DATA, "debug"),
+                                      progress=lambda m: _oq[jid].update(log=m), headless=not st_.get("show_browser"))
+            name = ((res.get("card") or {}).get("name") or q)
+            rem = load(F_ORGBANK, {}).get(name, {}) or load(F_ORGBANK, {}).get(q, {})
+            if rem and not (res.get("card") or {}).get("found"):
+                res["remembered"] = rem
+            _oq[jid].update(result=res)
+        except Exception as e:  # noqa: BLE001
+            traceback.print_exc()
+            _oq[jid].update(result={"error": f"Не удалось открыть сайт: {e}"})
+        finally:
+            _oq[jid]["busy"] = False
+    threading.Thread(target=run, daemon=True).start()
+    return jsonify(ok=True, job=jid)
+
+
+@app.get("/api/orgreq/<jid>")
+def orgreq_get(jid):
+    j = _oq.get(jid)
+    if not j:
+        return jsonify(error="нет такой задачи"), 404
+    return jsonify(j)
+
+
+@app.post("/api/orgreq/save")
+def orgreq_save():
+    b = request.json or {}
+    org = (b.get("org") or "").strip()
+    if not org:
+        return jsonify(ok=False, error="Нет названия организации"), 400
+    ob = load(F_ORGBANK, {})
+    ob[org] = {k: (b.get(k) or "").strip() for k in ("account", "bank", "bik")}
+    save(F_ORGBANK, ob)
+    buy = load(F_ORGBUYER, {})
+    cur = buy.get(org, {})
+    for src, dst in (("inn", "buyer_inn"), ("address", "buyer_address"), ("head", "buyer_fio"), ("phone", "buyer_phone")):
+        if (b.get(src) or "").strip():
+            cur[dst] = b[src].strip()
+    cur.update({"buyer_account": ob[org]["account"], "buyer_bik": ob[org]["bik"], "buyer_bank": ob[org]["bank"]})
+    buy[org] = cur
+    save(F_ORGBUYER, buy)
+    return jsonify(ok=True)
+
+
+@app.get("/api/orgreq/saved")
+def orgreq_saved():
+    ob, buy = load(F_ORGBANK, {}), load(F_ORGBUYER, {})
+    out = []
+    for org in sorted(set(ob) | set(buy)):
+        a, c = ob.get(org, {}), buy.get(org, {})
+        if not any((a.get("account"), a.get("bik"), c.get("buyer_inn"))):
+            continue
+        out.append({"org": org, "account": a.get("account") or c.get("buyer_account", ""), "bik": a.get("bik") or c.get("buyer_bik", ""),
+                    "bank": a.get("bank") or c.get("buyer_bank", ""), "inn": c.get("buyer_inn", ""), "address": c.get("buyer_address", ""),
+                    "head": c.get("buyer_fio", ""), "phone": c.get("buyer_phone", "")})
+    return jsonify(items=out)
+
+
+@app.post("/api/orgreq/delete")
+def orgreq_delete():
+    org = (request.json or {}).get("org", "")
+    for f in (F_ORGBANK, F_ORGBUYER):
+        d = load(f, {})
+        if d.pop(org, None) is not None:
+            save(f, d)
+    return jsonify(ok=True)
 
 
 
