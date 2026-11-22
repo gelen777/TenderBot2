@@ -376,16 +376,50 @@ def _cover(req: str) -> str:
 
 
 # ---------------------------------------------------------------- шаблоны пользователя
+def short_fio(fio: str) -> str:
+    """«Ибрагимжанов Адилет Ибрагимжанович» → «Ибрагимжанов А.И.»."""
+    parts = (fio or "").split()
+    if len(parts) < 2:
+        return fio or ""
+    return parts[0] + " " + "".join(x[0].upper() + "." for x in parts[1:3] if x)
+
+
+_GEN = {"директор": "директора", "генеральный директор": "генерального директора", "председатель": "председателя",
+        "руководитель": "руководителя", "исполнительный директор": "исполнительного директора", "президент": "президента"}
+
+
+def party_names(c) -> dict:
+    """Наименование участника в разных формах — для ИП и для юрлица."""
+    lf = (c.get("legal_form") or "").strip()
+    name = (c.get("company_name") or "").strip()
+    fio = (c.get("director_name") or "").strip()
+    sfio = short_fio(fio)
+    ip = lf.lower() in ("ип", "индивидуальный предприниматель", "чп") or (not lf and not name and fio)
+    pos = (c.get("director_position") or "").strip()
+    basis = (c.get("basis") or "").strip()
+    if ip:
+        who = fio or name
+        return {"УчастникКратко": f"ИП {short_fio(who)}", "УчастникПолностью": f"ИП {who}",
+                "ПодписантДолжность": pos or "Индивидуальный предприниматель",
+                "ПоставщикПреамбула": f"Индивидуальный предприниматель {who}, действующий на основании {basis or 'Патента'}",
+                "РуководительКратко": short_fio(who)}
+    q = f"«{name}»" if name and not name.startswith(("«", '"')) else name
+    return {"УчастникКратко": f"{lf} {q}".strip(), "УчастникПолностью": f"{lf} {q}".strip(),
+            "ПодписантДолжность": pos or "Директор",
+            "ПоставщикПреамбула": f"{lf} {q}, в лице {_GEN.get((pos or 'директор').lower(), (pos or 'директора').lower())} {fio}, действующего на основании {basis or 'Устава'}".strip(),
+            "РуководительКратко": sfio}
+
+
 def placeholders(t, det, c, offer) -> dict:
     now = datetime.now()
-    m = {
+    m = {**party_names(c),
         "Компания": p(c, "company_name", ""), "ОПФ": p(c, "legal_form", ""),
-        "ИНН": p(c, "inn", ""), "ОКПО": p(c, "okpo", ""),
+        "ИНН": p(c, "inn", ""), "ОКПО": p(c, "okpo", ""), "РегНомер": p(c, "reg_number", ""),
         "Руководитель": p(c, "director_name", ""), "Должность": p(c, "director_position", ""),
         "Основание": p(c, "basis", "Устава"), "ЮрАдрес": p(c, "legal_address", ""),
         "ФактАдрес": p(c, "actual_address", ""), "Телефон": p(c, "phone", ""),
         "Email": p(c, "email", ""), "Банк": p(c, "bank_name", ""), "БИК": p(c, "bank_bik", ""),
-        "Счет": p(c, "bank_account", ""), "Бенефициары": p(c, "beneficiaries", ""),
+        "Счет": p(c, "bank_account", ""), "Бенефициары": p(c, "beneficiaries", "") or p(c, "director_name", ""),
         "НомерТендера": t.get("number", ""), "НазваниеТендера": t.get("name", ""),
         "Заказчик": t.get("org", ""), "ПланСумма": money(t.get("amount", 0)),
         "СрокПодачи": t.get("deadline", ""), "Метод": t.get("method_ru") or t.get("method", ""),
