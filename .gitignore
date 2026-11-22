@@ -1,0 +1,25 @@
+# --- секреты: НИКОГДА не коммитить ---
+*.pem
+*.key
+*.keystore
+*.jks
+.env
+secrets/
+activation_server/orders.json
+activation_server/feedback.json
+
+# --- сборка ---
+build/stage/
+build/out/
+android/build/
+*.apk
+*.exe
+*.zip
+*.idsig
+
+# --- данные пользователя и мусор ---
+data/
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

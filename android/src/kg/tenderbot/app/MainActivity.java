@@ -1,0 +1,378 @@
+package kg.tenderbot.app;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.DownloadManager;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Environment;
+import android.text.InputType;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.inputmethod.EditorInfo;
+import android.webkit.CookieManager;
+import android.webkit.DownloadListener;
+import android.webkit.URLUtil;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+/**
+ * TenderBot для Android. Подключается к программе TenderBot на компьютере
+ * по Wi-Fi (адрес и 6-значный код показаны на компьютере в разделе «Телефон»).
+ */
+public class MainActivity extends Activity {
+    private static final int DARK = 0xFF17231F, ACC = 0xFF0F6E56, LIGHT = 0xFFF3F5F2, MUTED = 0xFF8FA39B;
+    private static final int FILE_REQ = 7;
+
+    private SharedPreferences prefs;
+    private FrameLayout root;
+    private WebView web;
+    private ProgressBar progress;
+    private ValueCallback<Uri[]> fileCallback;
+    private boolean showingError = false;
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        prefs = getSharedPreferences("tenderbot", MODE_PRIVATE);
+        Window w = getWindow();
+        if (Build.VERSION.SDK_INT >= 21) {
+            w.setStatusBarColor(DARK);
+            w.setNavigationBarColor(DARK);
+        }
+        root = new FrameLayout(this);
+        root.setBackgroundColor(LIGHT);
+        setContentView(root);
+        Poller.schedule(this);
+        pendingTid = getIntent() != null ? getIntent().getStringExtra("tid") : null;
+        String addr = prefs.getString("addr", "");
+        if (addr.isEmpty()) showSetup(null); else openWeb(addr, null);
+    }
+
+    private String pendingTid;
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        String tid = intent.getStringExtra("tid");
+        if (tid != null && web != null) showTender(tid); else pendingTid = tid;
+    }
+
+    /** Нажали на уведомление — открываем итоги этого тендера. */
+    private void showTender(String tid) {
+        String safe = tid.replace("\\", "").replace("'", "");
+        web.evaluateJavascript("(function(){if(window.openOpening){go('res');openOpening('" + safe + "',true)}})()", null);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        new Thread(new Runnable() { @Override public void run() { try { Poller.poll(getApplicationContext()); } catch (Throwable ignored) { } } }).start();
+    }
+
+    private int dp(float v) {
+        return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics());
+    }
+
+    private GradientDrawable rounded(int color, float r) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(dp(r));
+        return g;
+    }
+
+    private TextView text(String s, float sp, int color, boolean bold) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        t.setTextColor(color);
+        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        return t;
+    }
+
+    private EditText field(String hint, String value, int type) {
+        EditText e = new EditText(this);
+        e.setHint(hint);
+        e.setText(value);
+        e.setInputType(type);
+        e.setSingleLine(true);
+        e.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        e.setTextColor(DARK);
+        e.setHintTextColor(0xFF9AA8A2);
+        e.setBackground(rounded(Color.WHITE, 12));
+        e.setPadding(dp(16), dp(14), dp(16), dp(14));
+        return e;
+    }
+
+    private LinearLayout.LayoutParams lp(int top) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        p.topMargin = dp(top);
+        return p;
+    }
+
+    /** Экран подключения к компьютеру. */
+    private void showSetup(String error) {
+        showingError = false;
+        root.removeAllViews();
+        if (web != null) { web.destroy(); web = null; }
+        ScrollView sv = new ScrollView(this);
+        sv.setBackgroundColor(DARK);
+        sv.setFillViewport(true);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER_VERTICAL);
+        box.setPadding(dp(24), dp(40), dp(24), dp(40));
+        sv.addView(box, new ScrollView.LayoutParams(-1, -1));
+
+        TextView title = text("TenderBot", 32, Color.WHITE, true);
+        box.addView(title);
+        box.addView(text("Поиск тендеров zakupki.gov.kg и подготовка документов", 15, 0xFFB9C6C1, false), lp(4));
+
+        TextView how = text("Как подключиться:\n1. На компьютере откройте TenderBot → «📱 Телефон» → «Включить».\n"
+                + "2. Телефон и компьютер — в одной сети Wi-Fi.\n3. Впишите адрес и код, которые показаны на компьютере.", 14, 0xFFCFD9D5, false);
+        how.setLineSpacing(0, 1.25f);
+        how.setBackground(rounded(0xFF24332E, 12));
+        how.setPadding(dp(14), dp(12), dp(14), dp(12));
+        box.addView(how, lp(22));
+
+        if (error != null) {
+            TextView err = text(error, 14, Color.WHITE, false);
+            err.setBackground(rounded(0xFF7A2620, 12));
+            err.setPadding(dp(14), dp(10), dp(14), dp(10));
+            box.addView(err, lp(14));
+        }
+
+        box.addView(text("Адрес компьютера", 14, MUTED, true), lp(20));
+        final EditText addr = field("например 192.168.1.5:8766", prefs.getString("addr", ""), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        box.addView(addr, lp(6));
+        box.addView(text("Код доступа (6 цифр)", 14, MUTED, true), lp(16));
+        final EditText code = field("••••••", "", InputType.TYPE_CLASS_NUMBER);
+        code.setGravity(Gravity.CENTER);
+        code.setLetterSpacing(0.4f);
+        code.setImeOptions(EditorInfo.IME_ACTION_GO);
+        box.addView(code, lp(6));
+
+        Button go = new Button(this);
+        go.setText("Подключиться");
+        go.setAllCaps(false);
+        go.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        go.setTextColor(Color.WHITE);
+        go.setTypeface(Typeface.DEFAULT_BOLD);
+        go.setBackground(rounded(0xFF2E9B78, 12));
+        LinearLayout.LayoutParams gp = lp(22);
+        gp.height = dp(56);
+        box.addView(go, gp);
+
+        final View.OnClickListener connect = new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                String a = addr.getText().toString().trim().replace("http://", "").replace("https://", "");
+                while (a.endsWith("/")) a = a.substring(0, a.length() - 1);
+                if (a.isEmpty()) { Toast.makeText(MainActivity.this, "Впишите адрес компьютера", Toast.LENGTH_SHORT).show(); return; }
+                if (!a.contains(":")) a = a + ":8766";
+                prefs.edit().putString("addr", a).apply();
+                openWeb(a, code.getText().toString().trim());
+            }
+        };
+        go.setOnClickListener(connect);
+        code.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+            @Override public boolean onEditorAction(TextView v, int actionId, KeyEvent e) { connect.onClick(v); return true; }
+        });
+        root.addView(sv);
+    }
+
+    /** Основной экран — интерфейс программы с компьютера. */
+    private void openWeb(final String addr, String code) {
+        showingError = false;
+        root.removeAllViews();
+        web = new WebView(this);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setLoadWithOverviewMode(true);
+        s.setUseWideViewPort(true);
+        s.setSupportZoom(false);
+        s.setTextZoom(100);
+        s.setMediaPlaybackRequiresUserGesture(true);
+        CookieManager.getInstance().setAcceptCookie(true);
+        if (Build.VERSION.SDK_INT >= 21) CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
+
+        final String base = "http://" + addr;
+        web.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView v, String url) {
+                if (url.startsWith(base)) return false;
+                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception ignored) { }
+                return true; // сайты закупок и внешние ссылки — в обычном браузере
+            }
+            @Override public void onPageFinished(WebView v, String url) {
+                progress.setVisibility(View.GONE);
+                CookieManager.getInstance().flush();
+                String ck = CookieManager.getInstance().getCookie(base);
+                if (ck != null && ck.length() > 0) prefs.edit().putString("cookie", ck).apply();
+                if (pendingTid != null && url.startsWith(base) && !url.contains("/m/login")) {
+                    final String t = pendingTid; pendingTid = null;
+                    v.postDelayed(new Runnable() { @Override public void run() { showTender(t); } }, 1500);
+                }
+            }
+            @Override public void onReceivedError(WebView v, WebResourceRequest req, WebResourceError err) {
+                if (req.isForMainFrame()) showOffline(addr);
+            }
+            @Override public void onReceivedError(WebView v, int errorCode, String description, String failingUrl) {
+                if (failingUrl != null && failingUrl.startsWith(base)) showOffline(addr);
+            }
+        });
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams params) {
+                if (fileCallback != null) fileCallback.onReceiveValue(null);
+                fileCallback = cb;
+                Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType("*/*");
+                i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                try { startActivityForResult(Intent.createChooser(i, "Выберите файл"), FILE_REQ); }
+                catch (Exception e) { fileCallback = null; return false; }
+                return true;
+            }
+            @Override public void onProgressChanged(WebView v, int p) {
+                progress.setVisibility(p < 100 ? View.VISIBLE : View.GONE);
+                progress.setProgress(p);
+            }
+        });
+        web.setDownloadListener(new DownloadListener() {
+            @Override public void onDownloadStart(String url, String ua, String cd, String mime, long len) {
+                try {
+                    DownloadManager.Request r = new DownloadManager.Request(Uri.parse(url));
+                    r.addRequestHeader("Cookie", CookieManager.getInstance().getCookie(url));
+                    r.addRequestHeader("User-Agent", ua);
+                    String name = URLUtil.guessFileName(url, cd, mime);
+                    if (url.contains("/api/download/")) {
+                        name = Uri.decode(url.substring(url.lastIndexOf('/') + 1));
+                    }
+                    r.setTitle(name);
+                    r.setDescription("TenderBot — пакет документов");
+                    r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                    r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "TenderBot/" + name);
+                    ((DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE)).enqueue(r);
+                    Toast.makeText(MainActivity.this, "Скачивается в «Загрузки/TenderBot»: " + name, Toast.LENGTH_LONG).show();
+                } catch (Exception e) {
+                    Toast.makeText(MainActivity.this, "Не удалось скачать: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                }
+            }
+        });
+
+        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progress.setMax(100);
+        progress.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFF2E9B78));
+        root.addView(web, new FrameLayout.LayoutParams(-1, -1));
+        root.addView(progress, new FrameLayout.LayoutParams(-1, dp(4), Gravity.TOP));
+
+        if (code != null && !code.isEmpty()) web.loadUrl(base + "/m/login?code=" + Uri.encode(code));
+        else web.loadUrl(base + "/");
+    }
+
+    /** Компьютер недоступен. */
+    private void showOffline(final String addr) {
+        if (showingError) return;
+        showingError = true;
+        root.removeAllViews();
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER);
+        box.setBackgroundColor(DARK);
+        box.setPadding(dp(28), dp(28), dp(28), dp(28));
+        box.addView(text("Нет связи с компьютером", 22, Color.WHITE, true));
+        TextView t = text("Адрес: " + addr + "\n\nПроверьте:\n• компьютер включён, TenderBot запущен;\n"
+                + "• в TenderBot → «📱 Телефон» доступ включён;\n• телефон в той же сети Wi-Fi, что и компьютер;\n"
+                + "• Windows разрешила доступ (брандмауэр → «Частные сети»).", 15, 0xFFCFD9D5, false);
+        t.setLineSpacing(0, 1.2f);
+        box.addView(t, lp(14));
+        Button retry = new Button(this);
+        retry.setText("Повторить");
+        retry.setAllCaps(false);
+        retry.setTextColor(Color.WHITE);
+        retry.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        retry.setBackground(rounded(0xFF2E9B78, 12));
+        LinearLayout.LayoutParams p1 = lp(24); p1.height = dp(54);
+        box.addView(retry, p1);
+        Button change = new Button(this);
+        change.setText("Изменить адрес или код");
+        change.setAllCaps(false);
+        change.setTextColor(0xFFCFD9D5);
+        change.setBackground(rounded(0xFF24332E, 12));
+        LinearLayout.LayoutParams p2 = lp(10); p2.height = dp(50);
+        box.addView(change, p2);
+        retry.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { openWeb(addr, null); } });
+        change.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { showSetup(null); } });
+        root.addView(box, new FrameLayout.LayoutParams(-1, -1));
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        if (req == FILE_REQ && fileCallback != null) {
+            Uri[] result = null;
+            if (res == RESULT_OK && data != null) {
+                if (data.getClipData() != null) {
+                    int n = data.getClipData().getItemCount();
+                    result = new Uri[n];
+                    for (int i = 0; i < n; i++) result[i] = data.getClipData().getItemAt(i).getUri();
+                } else if (data.getData() != null) {
+                    result = new Uri[]{data.getData()};
+                }
+            }
+            fileCallback.onReceiveValue(result);
+            fileCallback = null;
+        }
+        super.onActivityResult(req, res, data);
+    }
+
+    @Override
+    public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_BACK && web != null && !showingError) {
+            // сначала закрываем открытое окно внутри страницы, потом идём назад
+            web.evaluateJavascript("(function(){var m=[].slice.call(document.querySelectorAll('.mbg')).filter(function(x){return getComputedStyle(x).display!=='none'});"
+                    + "if(m.length){m.forEach(function(x){x.style.display='none'});return 'closed'}"
+                    + "var on=document.querySelector('.page.on');if(on&&on.id!=='p-search'&&window.go){go('search');return 'home'}return 'none'})()",
+                    new ValueCallback<String>() {
+                        @Override public void onReceiveValue(String value) {
+                            if (value != null && value.contains("none")) {
+                                if (web.canGoBack()) web.goBack(); else confirmExit();
+                            }
+                        }
+                    });
+            return true;
+        }
+        return super.onKeyDown(keyCode, event);
+    }
+
+    private void confirmExit() {
+        new AlertDialog.Builder(this).setMessage("Выйти из TenderBot?")
+                .setPositiveButton("Выйти", new android.content.DialogInterface.OnClickListener() {
+                    @Override public void onClick(android.content.DialogInterface d, int i) { finish(); } })
+                .setNegativeButton("Остаться", null)
+                .setNeutralButton("Сменить компьютер", new android.content.DialogInterface.OnClickListener() {
+                    @Override public void onClick(android.content.DialogInterface d, int i) { showSetup(null); } }).show();
+    }
+}

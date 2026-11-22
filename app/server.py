@@ -1,0 +1,1683 @@
+"""TenderBot — локальное приложение для поиска тендеров и подготовки документов."""
+from __future__ import annotations
+
+import json
+from datetime import datetime
+import re
+import os
+import secrets
+import subprocess
+import sys
+import threading
+import time
+import traceback
+import webbrowser
+
+import requests
+from flask import Flask, jsonify, make_response, redirect, request, send_file, send_from_directory
+
+sys.path.insert(0, os.path.dirname(__file__))
+import autofill  # noqa: E402
+import crypto  # noqa: E402
+import licensing  # noqa: E402
+import documents  # noqa: E402
+import library  # noqa: E402
+import phone  # noqa: E402
+import scraper  # noqa: E402
+import results as tresults  # noqa: E402
+import samples  # noqa: E402
+import search  # noqa: E402
+import vault  # noqa: E402
+
+try:
+    VERSION = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "version.txt")).read().strip()
+except Exception:
+    VERSION = "?"
+
+APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _user_root():
+    """Где хранить данные: рядом с программой (портативный режим) или в профиле пользователя."""
+    if os.environ.get("TENDERBOT_HOME"):
+        return os.environ["TENDERBOT_HOME"]
+    if os.path.exists(os.path.join(APP_DIR, "installed.flag")) or not os.access(APP_DIR, os.W_OK):
+        if sys.platform.startswith("win"):
+            docs = os.path.join(os.path.expanduser("~"), "Documents")
+            return os.path.join(docs if os.path.isdir(docs) else os.path.expanduser("~"), "TenderBot")
+        return os.path.join(os.path.expanduser("~"), "TenderBot")
+    return APP_DIR
+
+
+ROOT = _user_root()
+DATA = os.path.join(ROOT, "data")
+TEMPLATES = os.path.join(DATA, "templates")
+COMPANY_FILES = os.path.join(ROOT, "Документы_компании")
+OUTPUT = os.path.join(ROOT, "Готовые_пакеты")
+PROFILES = os.path.join(DATA, "browser_profiles")
+for d in (DATA, TEMPLATES, OUTPUT, PROFILES):
+    os.makedirs(d, exist_ok=True)
+library.ensure_folder(COMPANY_FILES)
+_old = os.path.join(DATA, "company_files")  # перенос со старой версии
+if os.path.isdir(_old):
+    import shutil as _sh
+    for _f in os.listdir(_old):
+        try:
+            _sh.move(os.path.join(_old, _f), os.path.join(COMPANY_FILES, "08_Прочее", _f))
+        except Exception:
+            pass
+    try:
+        os.rmdir(_old)
+    except OSError:
+        pass
+
+F_PROFILE = os.path.join(DATA, "profile.json")
+F_SETTINGS = os.path.join(DATA, "settings.json")
+F_CACHE = os.path.join(DATA, "tenders_cache_v2.json")  # v2: разбор под реальную вёрстку портала
+for _old in ("tenders_cache.json",):
+    try:
+        os.remove(os.path.join(DATA, _old))
+    except OSError:
+        pass
+F_HISTORY = os.path.join(DATA, "history.json")
+F_TRACK = os.path.join(DATA, "track.json")          # тендеры, за итогами которых следим
+F_NOTIFY = os.path.join(DATA, "notifications.json")  # уведомления (победа, вскрытие) для окна и телефона
+F_SITES = os.path.join(DATA, "sites.json")
+F_FAV = os.path.join(DATA, "favorites.json")
+F_ORGBANK = os.path.join(DATA, "org_bank.json")
+F_ORGBUYER = os.path.join(DATA, "org_buyer.json")
+TEMPLATES_AFTER = os.path.join(DATA, "templates_after")
+os.makedirs(TEMPLATES_AFTER, exist_ok=True)
+DOC_COUNTER = documents.OutNumber(os.path.join(DATA, "doc_counter.json"))
+_seed_a = os.path.join(os.path.dirname(os.path.abspath(__file__)), "default_templates_after")
+_seed_a_flag = os.path.join(DATA, "templates_after_seeded.flag")
+if os.path.isdir(_seed_a) and not os.path.exists(_seed_a_flag):
+    import shutil as _sh3
+    for _f in os.listdir(_seed_a):
+        if not os.path.exists(os.path.join(TEMPLATES_AFTER, _f)):
+            _sh3.copy2(os.path.join(_seed_a, _f), os.path.join(TEMPLATES_AFTER, _f))
+    open(_seed_a_flag, "w").close()
+COUNTER = documents.OutNumber(os.path.join(DATA, "counters.json"))
+# ваши шаблоны, подготовленные заранее, кладём в папку шаблонов при первом запуске
+_seed = os.path.join(os.path.dirname(os.path.abspath(__file__)), "default_templates")
+_seed_flag = os.path.join(DATA, "templates_seeded.flag")
+if os.path.isdir(_seed) and not os.path.exists(_seed_flag):
+    import shutil as _sh2
+    for _f in os.listdir(_seed):
+        if not os.path.exists(os.path.join(TEMPLATES, _f)):
+            _sh2.copy2(os.path.join(_seed, _f), os.path.join(TEMPLATES, _f))
+    open(_seed_flag, "w").close()
+DEBUG = os.path.join(DATA, "debug")
+F_LIBCACHE = os.path.join(DATA, "library_index.json")
+
+DEFAULT_SETTINGS = {
+    "categories": [
+        {"name": "Видеонаблюдение", "keywords": ["камер", "видеонаблюд", "видеокамер"], "exclude": []},
+        {"name": "Канцтовары", "keywords": ["канцеляр", "бумаг", "канц"], "exclude": []},
+    ],
+    "pages": 20, "only_open": True, "min_amount": 0, "max_amount": 0,
+    "auto_minutes": 0,
+    "activation_url": "",  # адрес вашего сервера активации и поддержки — впишите до раздачи программы
+}
+
+app = Flask(__name__, static_folder=os.path.join(os.path.dirname(__file__), "static"))
+state = {"running": False, "log": "", "found": 0, "last_run": None, "error": "", "root": ROOT}
+_last_ping = [time.time()]
+_notices: list = []
+_worker = [None]
+
+
+def notify(msg):
+    _notices.append({"t": time.time(), "msg": msg})
+    del _notices[:-20]
+
+
+def get_site(site_id):
+    return next((x for x in load(F_SITES, []) if x["id"] == site_id), None)
+
+
+def get_password(site_id):
+    site = get_site(site_id) or {}
+    return vault.decrypt(site.get("password_enc", ""))
+
+
+def worker():
+    if _worker[0] is None or not _worker[0].is_alive():
+        _worker[0] = autofill.BrowserWorker(PROFILES, get_site, get_password, notify)
+        _worker[0].start()
+    return _worker[0]
+session = requests.Session()
+
+
+# Чувствительные файлы шифруются на диске (реквизиты, сайты с паролями, история, уведомления).
+# Кэш объявлений и индекс библиотеки не шифруем — это публичные данные с сайтов, и так быстрее.
+_PLAIN = {"tenders_cache_v2.json", "library_index.json"}
+
+
+def _sensitive(path):
+    return os.path.basename(path) not in _PLAIN
+
+
+def load(path, default):
+    if _sensitive(path):
+        return crypto.secure_load(path, default)
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return default
+
+
+def save(path, data):
+    if _sensitive(path):
+        crypto.secure_save(path, data)
+        return
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, path)
+
+
+# ---------------------------------------------------------------- лицензия
+F_SEC = os.path.join(DATA, "security.json")
+LIC = licensing.License(DATA)
+_UNLOCKED: set = set()   # токены сессий, прошедших пароль (в памяти — после перезапуска нужен вход заново)
+# что недоступно без действующей лицензии (пробного периода/ключа)
+# Без лицензии блокируем только главные действия (поиск и подготовку документов).
+# Просмотр избранного, результатов и настройки остаются доступны, чтобы можно было открыть «Лицензию».
+_LOCKED_PREFIXES = ("/api/search", "/api/prepare", "/api/autofill", "/api/afterwin")
+
+
+def lic_state():
+    return LIC.status()
+
+
+def _has_password():
+    return bool(load(F_SEC, {}).get("password"))
+
+
+def _is_unlocked():
+    return not _has_password() or request.cookies.get("tb_unlock", "") in _UNLOCKED
+
+
+# ---------------------------------------------------------------- доступ с телефона
+PH: list = [None]
+
+
+def phone_access():
+    if PH[0] is None:
+        PH[0] = phone.PhoneAccess(app, DATA)
+    return PH[0]
+
+
+_FREE_PATHS = ("/favicon.ico", "/manifest.json", "/icon.svg", "/TenderBot.apk")
+_UNLOCK_OK = ("/api/lock", "/api/unlock", "/unlock", "/api/ping", "/icon.svg", "/api/notify")
+
+
+@app.before_request
+def _gate_lock():
+    """Пароль на вход: пока не ввели пароль — доступ закрыт (и на компьютере, и с телефона)."""
+    p = request.path
+    if p.startswith("/static") or p in _FREE_PATHS or p in _UNLOCK_OK or p.startswith("/m/login"):
+        return None
+    if not _is_unlocked():
+        if p.startswith("/api/"):
+            return jsonify(error="locked", need_password=True), 401
+        if request.method == "GET" and not p.startswith("/api/"):
+            return redirect("/unlock")
+    return None
+
+
+@app.before_request
+def _gate_license():
+    """Блокировка работы по истечении пробного периода без лицензии."""
+    if any(request.path.startswith(x) for x in _LOCKED_PREFIXES) and not LIC.active():
+        return jsonify(error="license", locked=True,
+                       message="Пробный период закончился. Введите ключ активации в разделе «Лицензия»."), 402
+    return None
+
+
+@app.before_request
+def _guard_remote():
+    ph = PH[0]
+    if ph is None or not ph.is_remote(request):
+        if request.remote_addr not in ("127.0.0.1", "::1", None) and ph is None:
+            return "Доступ запрещён", 403
+        return None
+    if request.path.startswith("/m/login") or request.path in ("/favicon.ico", "/manifest.json", "/icon.svg", "/TenderBot.apk"):
+        return None
+    if not ph.enabled:
+        return "Доступ с телефона выключен на компьютере", 403
+    if ph.authorized(request):
+        if request.path in ("/api/quit", "/api/phone"):
+            return jsonify(error="Недоступно с телефона"), 403
+        return None
+    if request.path.startswith("/api/"):
+        return jsonify(error="Нужен вход по коду"), 401
+    return redirect("/m/login")
+
+
+@app.route("/m/login", methods=["GET", "POST"])
+def phone_login():
+    ph = phone_access()
+    code = request.values.get("code", "")
+    err = ""
+    if code:
+        if ph.blocked(request):
+            err = "Слишком много попыток. Подождите 5 минут."
+        elif ph.try_code(request, code):
+            r = make_response(redirect("/"))
+            r.set_cookie(phone.COOKIE, ph.cfg["token"], max_age=365 * 86400, httponly=True, samesite="Lax")
+            return r
+        else:
+            err = "Неверный код. Посмотрите код в программе на компьютере."
+    html = phone.LOGIN_HTML.replace("__ERR__", f'<div class="e">{err}</div>' if err else "")
+    return html
+
+
+UNLOCK_HTML = """<!doctype html><html lang=ru><head><meta charset=utf-8>
+<meta name=viewport content=\"width=device-width,initial-scale=1\"><title>TenderBot — вход</title>
+<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#17231f;font-family:system-ui,Segoe UI,sans-serif}
+.box{background:#fff;border-radius:16px;padding:34px 30px;width:330px;box-shadow:0 20px 60px rgba(0,0,0,.4);text-align:center}
+h1{margin:0 0 4px;font-size:26px}.s{color:#0f6e56}.sub{color:#6b7a74;font-size:14px;margin-bottom:18px}
+input{width:100%;box-sizing:border-box;padding:13px 14px;font-size:20px;text-align:center;letter-spacing:2px;border:2px solid #e2e7e4;border-radius:10px;margin-bottom:12px}
+button{width:100%;padding:13px;font-size:16px;font-weight:700;color:#fff;background:#0f6e56;border:0;border-radius:10px;cursor:pointer}
+.e{color:#c0392b;font-size:14px;min-height:18px;margin-bottom:8px}</style></head>
+<body><div class=box><h1>Tender<span class=s>Bot</span></h1><div class=sub>Введите пароль для входа</div>
+<form onsubmit=\"return go(event)\"><input id=p type=password autofocus placeholder=\"Пароль\"><div class=e id=e></div>
+<button>Войти</button></form>
+<script>async function go(e){e.preventDefault();const r=await fetch('/api/unlock',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:document.getElementById('p').value})});
+if(r.ok){location.href='/'}else{document.getElementById('e').textContent='Неверный пароль';document.getElementById('p').select()}return false}</script>
+</div></body></html>"""
+
+
+@app.get("/api/phone")
+def phone_info():
+    return jsonify(phone_access().info())
+
+
+# ---------------------------------------------------------------- лицензия и активация
+@app.get("/api/license")
+def api_license():
+    st = lic_state()
+    st["server_url"] = _act_url()
+    st["has_password"] = _has_password()
+    st["update"] = _upd["data"]
+    return jsonify(st)
+
+
+@app.post("/api/license/key")
+def api_license_key():
+    """Вставить ключ-лицензию вручную (из файла или от продавца)."""
+    info = LIC.install((request.json or {}).get("key", ""))
+    if not info.get("ok"):
+        return jsonify(info), 400
+    return jsonify(state=lic_state(), **info)
+
+
+@app.post("/api/license/activate")
+def api_license_activate():
+    """Активация по коду заказа через ваш сервер активации."""
+    b = request.json or {}
+    url = _act_url() or (b.get("url") or "").strip().rstrip("/")
+    code = (b.get("code") or "").strip()
+    if not url:
+        return jsonify(ok=False, error="Не указан адрес сервера активации (раздел «Лицензия» → настройки)."), 400
+    try:
+        r = requests.post(url + "/api/activate", json={"code": code, "mid": LIC.mid}, timeout=30)
+        j = r.json()
+    except Exception as e:
+        return jsonify(ok=False, error=f"Нет связи с сервером активации: {e}"), 502
+    if not j.get("ok"):
+        return jsonify(ok=False, error=j.get("error", "Активация не удалась")), 400
+    info = LIC.install(j["license"])
+    if not info.get("ok"):
+        return jsonify(ok=False, error="Сервер прислал ключ, но он не подошёл: " + info.get("reason", "")), 400
+    return jsonify(state=lic_state(), **info)
+
+
+@app.post("/api/license/url")
+def api_license_url():
+    s = load(F_SETTINGS, {})
+    s["activation_url"] = (request.json or {}).get("url", "").strip()
+    save(F_SETTINGS, s)
+    return jsonify(ok=True)
+
+
+# ---------------------------------------------------------------- пароль на вход
+@app.get("/api/lock")
+def api_lock_status():
+    return jsonify(has_password=_has_password(), unlocked=_is_unlocked())
+
+
+@app.post("/api/unlock")
+def api_unlock():
+    pwd = (request.json or {}).get("password", "")
+    sec = load(F_SEC, {})
+    if not sec.get("password"):
+        return jsonify(ok=True)
+    if crypto.check_password(pwd, sec["password"]):
+        tok = secrets.token_urlsafe(24)
+        _UNLOCKED.add(tok)
+        r = make_response(jsonify(ok=True))
+        r.set_cookie("tb_unlock", tok, max_age=7 * 86400, httponly=True, samesite="Lax")
+        return r
+    return jsonify(ok=False, error="Неверный пароль"), 401
+
+
+@app.post("/api/password")
+def api_password():
+    """Установить, сменить или снять пароль на вход."""
+    b = request.json or {}
+    sec = load(F_SEC, {})
+    cur = sec.get("password")
+    if cur and not crypto.check_password(b.get("current", ""), cur):
+        return jsonify(ok=False, error="Текущий пароль неверный"), 401
+    new = b.get("new", "")
+    if b.get("remove"):
+        sec.pop("password", None)
+        save(F_SEC, sec)
+        _UNLOCKED.clear()
+        return jsonify(ok=True, has_password=False)
+    if len(new) < 4:
+        return jsonify(ok=False, error="Пароль слишком короткий (хотя бы 4 символа)"), 400
+    sec["password"] = crypto.hash_password(new)
+    save(F_SEC, sec)
+    tok = secrets.token_urlsafe(24)
+    _UNLOCKED.clear()
+    _UNLOCKED.add(tok)
+    r = make_response(jsonify(ok=True, has_password=True))
+    r.set_cookie("tb_unlock", tok, max_age=7 * 86400, httponly=True, samesite="Lax")
+    return r
+
+
+@app.get("/unlock")
+def unlock_page():
+    return UNLOCK_HTML
+
+
+@app.post("/api/phone")
+def phone_set():
+    ph = phone_access()
+    act = (request.json or {}).get("action")
+    try:
+        if act == "enable":
+            ph.start()
+        elif act == "disable":
+            ph.stop()
+        elif act == "newcode":
+            ph.new_code()
+    except OSError as e:
+        return jsonify(error=f"Не удалось открыть доступ (порт {phone.PHONE_PORT} занят?): {e}"), 500
+    return jsonify(ph.info())
+
+
+@app.get("/TenderBot.apk")
+def apk():
+    for d in (APP_DIR, os.path.join(APP_DIR, "android")):
+        f = os.path.join(d, "TenderBot.apk")
+        if os.path.exists(f):
+            return send_file(f, as_attachment=True, download_name="TenderBot.apk",
+                             mimetype="application/vnd.android.package-archive")
+    return "Файл приложения не найден", 404
+
+
+@app.get("/manifest.json")
+def manifest():
+    return jsonify({"name": "TenderBot", "short_name": "TenderBot", "start_url": "/", "display": "standalone",
+                    "background_color": "#f3f5f2", "theme_color": "#17231f",
+                    "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml"}]})
+
+
+@app.get("/icon.svg")
+def icon():
+    svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><rect x="8" y="8" width="240" height="240" rx="52" fill="#0f6e56"/>'
+           '<rect x="70" y="46" width="116" height="164" rx="12" fill="#fff"/><rect x="90" y="92" width="76" height="10" rx="5" fill="#b4d6c9"/>'
+           '<rect x="90" y="118" width="76" height="10" rx="5" fill="#b4d6c9"/><circle cx="170" cy="170" r="35" fill="#7fd1b4" stroke="#17231f" stroke-width="14"/>'
+           '<line x1="200" y1="200" x2="232" y2="232" stroke="#17231f" stroke-width="20" stroke-linecap="round"/></svg>')
+    return app.response_class(svg, mimetype="image/svg+xml")
+
+
+# ---------------------------------------------------------------- страницы
+@app.route("/")
+def index():
+    return send_from_directory(app.static_folder, "index.html")
+
+
+@app.get("/api/settings")
+def get_settings():
+    s = dict(DEFAULT_SETTINGS)
+    s.update(load(F_SETTINGS, {}))
+    s["tg_connected"] = bool(s.get("tg_token") and s.get("tg_chat"))
+    s.pop("tg_token", None)
+    s.pop("tg_chat", None)
+    return jsonify(s)
+
+
+@app.post("/api/settings")
+def set_settings():
+    new = dict(request.json or {})
+    old = load(F_SETTINGS, {})
+    new.pop("tg_connected", None)
+    for k in ("tg_token", "tg_chat"):  # Telegram настраивается отдельно — не затираем
+        if k in old:
+            new[k] = old[k]
+    save(F_SETTINGS, new)
+    return jsonify(ok=True)
+
+
+@app.get("/api/profile")
+def get_profile():
+    return jsonify(load(F_PROFILE, {}))
+
+
+@app.post("/api/profile")
+def set_profile():
+    save(F_PROFILE, request.json)
+    return jsonify(ok=True)
+
+
+# ---------------------------------------------------------------- поиск
+def _all_keywords(settings, extra):
+    kws = list(extra)
+    for cat in settings.get("categories", []):
+        if cat.get("active", True):
+            kws += cat.get("keywords", [])
+    return [k for k in dict.fromkeys(k.strip() for k in kws) if k]
+
+
+def run_search(settings, query="", mode="refresh"):
+    """mode=query — поиск по словам пользователя через поиск сайта;
+    mode=refresh — свежие объявления + поиск сайта по словам активных категорий."""
+    state.update(running=True, error="", warn="", log="Запуск…", report={})
+    try:
+        terms = []
+        for phrase in (query or "").split(","):
+            terms += search.site_terms(phrase)
+        cache_age = (time.time() - os.path.getmtime(F_CACHE)) / 60 if os.path.exists(F_CACHE) else 1e9
+        if mode == "refresh":
+            for cat in settings.get("categories", []):
+                if cat.get("active", True):
+                    for kw in cat.get("keywords", []):
+                        terms += search.site_terms(kw)
+        terms = list(dict.fromkeys(t for t in terms if t))[:20]
+        latest = mode == "refresh" or cache_age > 60
+        pages = int(settings.get("pages", 20)) if mode == "refresh" else 4
+        srcs = search_sources()
+        if not srcs:
+            raise RuntimeError("Не выбрано ни одного сайта для поиска. Откройте «Сайты и пароли» и отметьте «Искать тендеры».")
+        items, report = scraper.fetch_all(srcs, pages=pages, keywords=terms, progress=lambda m: state.update(log=m),
+                                          kw_pages=3 if mode == "query" else 1, debug_dir=DEBUG, latest=latest,
+                                          headless=not settings.get("show_browser"))
+        state["report"] = report
+        cache = {t["id"]: t for t in load(F_CACHE, [])}
+        for t in items:
+            old = cache.get(t["id"], {})
+            fb = list(dict.fromkeys(old.get("found_by", []) + t.get("found_by", [])))
+            cache[t["id"]] = {**old, **t, "found_by": fb}
+        save(F_CACHE, list(cache.values()))
+        _refresh_fav_from(items)
+        errs = [f'{r["name"]}: {r["error"]}' for r in report.values() if r.get("error")]
+        if errs and items:
+            state["warn"] = "Не со всех сайтов удалось получить объявления — " + "; ".join(errs)
+        if not items:
+            state.update(error="Ни с одного сайта не удалось получить объявления. " + "; ".join(errs)
+                         + ". Проверьте интернет. Снимки страниц сохранены в папке " + DEBUG + ".")
+        per = " · ".join(f'{r["name"]}: {r["new"]}' for r in report.values())
+        state.update(found=len(items), last_run=time.strftime("%d.%m.%Y %H:%M"),
+                     log=f"Готово, получено объявлений: {len(items)} ({per})")
+    except Exception as e:
+        traceback.print_exc()
+        msg = str(e)
+        if "net::" in msg or "Timeout" in msg or "ERR_" in msg:
+            msg = ("Нет связи с сайтом zakupki.gov.kg. Проверьте интернет и откройте сайт в браузере — "
+                   "если он открывается, нажмите «Найти» ещё раз (сайт иногда отвечает медленно).")
+        elif "браузер" in msg:
+            pass
+        else:
+            msg = f"{e.__class__.__name__}: {msg.splitlines()[0][:300]}"
+        state.update(error=msg, log="Ошибка поиска")
+    finally:
+        state["running"] = False
+
+
+@app.post("/api/search")
+def search_site():
+    if state["running"]:
+        return jsonify(ok=False, msg="Поиск уже идёт — подождите")
+    body = request.json or {}
+    settings = dict(DEFAULT_SETTINGS)
+    settings.update(load(F_SETTINGS, {}))
+    q = (body.get("query") or "").strip()
+    mode = "query" if q and body.get("mode") != "refresh" else "refresh"
+    threading.Thread(target=run_search, args=(settings, q, mode), daemon=True).start()
+    return jsonify(ok=True, mode=mode)
+
+
+@app.get("/api/ping")
+def ping():
+    _last_ping[0] = time.time()
+    return jsonify(ok=True)
+
+
+@app.post("/api/quit")
+def quit_app():
+    threading.Timer(0.5, lambda: os._exit(0)).start()
+    return jsonify(ok=True)
+
+
+@app.get("/api/status")
+def status():
+    st = {k: v for k, v in state.items() if not k.startswith("_")}
+    st["output"] = OUTPUT
+    st["version"] = VERSION
+    st["detail_log"] = state.get("detail_log", "")
+    st["remote"] = bool(PH[0] and PH[0].is_remote(request))
+    st["library"] = COMPANY_FILES
+    since = float(request.args.get("since") or 0)
+    st["notices"] = [n for n in _notices if n["t"] > since]
+    st["now"] = time.time()
+    st["first_run"] = not os.path.exists(F_PROFILE)
+    st["lic"] = lic_state()
+    st["has_password"] = _has_password()
+    st["update"] = _upd["data"]
+    tr = load(F_TRACK, {})
+    st["wins"] = [k for k, v in tr.items() if (v.get("summary") or {}).get("win")]
+    st["opened"] = [k for k, v in tr.items() if v.get("stage") in ("opened", "evaluated")]
+    st["tracked"] = list(tr.keys())
+    st["alerts"] = [n for n in load(F_NOTIFY, []) if not n.get("read")][-5:]
+    st["cache_age_min"] = round((time.time() - os.path.getmtime(F_CACHE)) / 60) if os.path.exists(F_CACHE) else None
+    if st["cache_age_min"] is not None and not st.get("last_run"):
+        st["last_run"] = time.strftime("%d.%m.%Y %H:%M", time.localtime(os.path.getmtime(F_CACHE)))
+    return jsonify(st)
+
+
+def _cat_names(t, cats):
+    return [c["name"] for c in cats if scraper.match_tender(t, c.get("keywords", []), c.get("exclude", []))]
+
+
+@app.post("/api/results")
+def results():
+    b = request.json or {}
+    settings = dict(DEFAULT_SETTINGS)
+    settings.update(load(F_SETTINGS, {}))
+    query = (b.get("query") or "").strip()
+    cats_all = settings["categories"]
+    cats = [c for c in cats_all if c["name"] in (b.get("categories") or [])]
+    kws, excl = [], [x for x in (b.get("exclude") or "").split(",") if x.strip()]
+    for c in cats:
+        kws += c.get("keywords", [])
+        excl += c.get("exclude", [])
+    tenders = load(F_CACHE, [])
+    out = []
+    for phrase in (query.split(",") if query else [""]):
+        out += scraper.filter_and_sort(
+            tenders, [] if phrase.strip() else kws, excl, float(b.get("min_amount") or 0),
+            float(b.get("max_amount") or 0), b.get("types") or [], False,
+            b.get("sort", "relevance"), query=phrase)
+    seen, uniq = set(), []
+    for t in out:
+        if t["id"] not in seen:
+            seen.add(t["id"])
+            uniq.append(t)
+    src_counts = {}
+    for t in uniq:
+        k = t.get("source") or "gov"
+        src_counts[k] = src_counts.get(k, 0) + 1
+    want = b.get("sources")
+    if want:
+        uniq = [t for t in uniq if (t.get("source") or "gov") in want]
+    hist, fav = load(F_HISTORY, {}), load(F_FAV, {})
+    for t in uniq:
+        t.setdefault("source_name", "Госзакупки КР")
+        t["site_category"] = t.get("category", "")
+        t["category"] = ", ".join(_cat_names(t, cats_all))
+        t["prepared"] = hist.get(t["id"])
+        t["fav"] = t["id"] in fav
+    open_, closed = [], []
+    for t in uniq:
+        st = t.get("status") or ""
+        is_closed = (t.get("days_left") is not None and t["days_left"] < 0) or (st and st != "Приём заявок")
+        (closed if is_closed else open_).append(t)
+    if not b.get("only_open", True):
+        open_, closed = open_ + closed, []
+    return jsonify(items=open_, closed=closed[:150], total_cached=len(tenders), query=query,
+                   src_counts=src_counts, sources=[{"id": x["id"], "name": x["name"]} for x in search_sources()])
+
+
+# ---------------------------------------------------------------- избранное
+def _fav_groups(t, cats):
+    from datetime import datetime as _dt
+    names = _cat_names(t, cats)
+    dl = scraper.parse_date(t.get("deadline", ""))
+    if dl is None:
+        st = "Срок не указан"
+    else:
+        d = (dl - _dt.now()).total_seconds() / 86400
+        st = "Приём закрыт" if d < 0 else "Срочно (до 3 дней)" if d < 3 else "Идёт приём заявок"
+    return {"category": names or ["Без категории"], "type": t.get("type") or "Вид не указан",
+            "org": t.get("org") or "—",
+            "method": scraper.METHODS_RU.get(t.get("method", ""), t.get("method") or "—"),
+            "status": st, "site": t.get("source_name") or "Госзакупки КР"}
+
+
+@app.post("/api/fav/<tid>")
+def fav_toggle(tid):
+    fav = load(F_FAV, {})
+    b = request.json or {}
+    if tid in fav and "note" not in b:
+        fav.pop(tid)
+        on = False
+    else:
+        t = next((x for x in load(F_CACHE, []) if x["id"] == tid), None) or fav.get(tid)
+        if not t:
+            return jsonify(error="Тендер не найден"), 404
+        fav[tid] = {**fav.get(tid, {}), **{k: v for k, v in t.items() if k != "detail"},
+                    "added": fav.get(tid, {}).get("added") or time.strftime("%d.%m.%Y %H:%M")}
+        if "note" in b:
+            fav[tid]["note"] = b["note"]
+        on = True
+    save(F_FAV, fav)
+    return jsonify(ok=True, fav=on)
+
+
+@app.get("/api/favorites")
+def favorites():
+    from datetime import datetime as _dt
+    settings = dict(DEFAULT_SETTINGS)
+    settings.update(load(F_SETTINGS, {}))
+    hist = load(F_HISTORY, {})
+    items = []
+    for tid, t in load(F_FAV, {}).items():
+        t = dict(t)
+        t["groups"] = _fav_groups(t, settings["categories"])
+        dl = scraper.parse_date(t.get("deadline", ""))
+        t["days_left"] = round((dl - _dt.now()).total_seconds() / 86400, 1) if dl else None
+        t["method_ru"] = scraper.METHODS_RU.get(t.get("method", ""), t.get("method", ""))
+        t["prepared"] = hist.get(tid)
+        items.append(t)
+    items.sort(key=lambda x: (x["days_left"] is None or x["days_left"] < 0,
+                              x["days_left"] if x["days_left"] is not None else 1e9))
+    return jsonify(items=items, refreshing=state.get("fav_running", False), log=state.get("fav_log", ""))
+
+
+def _refresh_fav_from(items):
+    fav = load(F_FAV, {})
+    by = {t["id"]: t for t in items}
+    changed = False
+    for tid in fav:
+        if tid in by:
+            fav[tid].update({k: v for k, v in by[tid].items()
+                             if k in ("deadline", "amount", "name", "org", "method", "type")})
+            changed = True
+    if changed:
+        save(F_FAV, fav)
+
+
+def _refresh_favorites():
+    state.update(fav_running=True, fav_log="Обновляю избранное…")
+    fav = load(F_FAV, {})
+    ok = 0
+    try:
+        for i, (tid, t) in enumerate(list(fav.items()), 1):
+            state["fav_log"] = f"Проверяю {i} из {len(fav)}: {t.get('name', '')[:60]}"
+            try:
+                det = scraper.fetch_detail(t, session)
+                f = det.get("fields", {})
+                if f.get("_deadline"):
+                    t["deadline"] = f["_deadline"]
+                for key in ("Статус", "Status", "status", "Статус объявления"):
+                    if f.get(key):
+                        t["site_status"] = f[key]
+                t["updated"] = time.strftime("%d.%m.%Y %H:%M")
+                t.pop("update_error", None)
+                ok += 1
+            except Exception:
+                t["update_error"] = time.strftime("%d.%m.%Y %H:%M")
+        save(F_FAV, fav)
+    finally:
+        state.update(fav_running=False, fav_log=f"Обновлено: {ok} из {len(fav)} ({time.strftime('%H:%M')})")
+
+
+@app.post("/api/favorites/refresh")
+def favorites_refresh():
+    if not state.get("fav_running"):
+        threading.Thread(target=_refresh_favorites, daemon=True).start()
+    return jsonify(ok=True)
+
+
+@app.get("/api/detail/<tid>")
+def detail(tid):
+    t = next((x for x in load(F_CACHE, []) if x["id"] == tid), None)
+    if not t:
+        return jsonify(error="Тендер не найден в базе"), 404
+    try:
+        st_ = dict(DEFAULT_SETTINGS)
+        st_.update(load(F_SETTINGS, {}))
+        det = scraper.fetch_detail_full(t, progress=lambda m: state.update(detail_log=m),
+                                        headless=not st_.get("show_browser"), save_dir=os.path.join(DATA, "letters"))
+    except Exception as e:
+        det = {"fields": {}, "lots": [{"number": "1", "name": t["name"], "amount": t["amount"]}],
+               "requirements": [], "attachments": [], "warning": f"Карточку не удалось загрузить: {e}"}
+    t["detail"] = det
+    pct = re.search(r"(\d+(?:[.,]\d+)?)\s*%", (det.get("fields") or {}).get("_gopp", "") or "")
+    pre = {"percent": pct.group(1).replace(",", ".") if pct else "", **load(F_ORGBANK, {}).get(t.get("org", ""), {})}
+    bk = det.get("bank") or {}
+    if bk.get("found"):  # письмо заказчика к этому тендеру надёжнее запомненного
+        pre.update({k: bk[k] for k in ("account", "bank", "bik") if bk.get(k)})
+        pre["from_letter"] = True
+    t["gopp_prefill"] = pre
+    t["out_number"] = COUNTER.peek()
+    t["req_analysis"] = _req_analysis(det)
+    cache = load(F_CACHE, [])
+    for i, x in enumerate(cache):
+        if x["id"] == tid:
+            cache[i] = t
+    save(F_CACHE, cache)
+    return jsonify(t)
+
+
+def _req_analysis(det):
+    st_ = dict(DEFAULT_SETTINGS)
+    st_.update(load(F_SETTINGS, {}))
+    tpls = [f for f in os.listdir(TEMPLATES) if not f.startswith(("~$", "."))]
+    std = st_.get("std_docs", "auto") == "always" or (st_.get("std_docs", "auto") == "auto" and not tpls)
+    try:
+        lib_items = library.scan(COMPANY_FILES, F_LIBCACHE)
+    except Exception:
+        lib_items = []
+    return samples.analyze(det.get("requirements") or [], lib_items, tpls, std)
+
+
+@app.post("/api/prepare/<tid>")
+def prepare(tid):
+    t = next((x for x in load(F_CACHE, []) if x["id"] == tid), None)
+    if not t:
+        return jsonify(error="Тендер не найден"), 404
+    b = request.json or {}
+    det = t.get("detail") or {"fields": {}, "lots": [], "requirements": [], "attachments": []}
+    lots = []
+    for l in b.get("lots", []):
+        price = float(l.get("price") or 0)
+        lots.append({"number": l.get("number", ""), "name": l.get("name", ""),
+                     "qty": float(l.get("qty") or 1), "unit": l.get("unit") or "компл.",
+                     "price": price, "planned": float(l.get("planned") or 0)})
+    g = b.get("gopp") or {}
+    offer = {"lots": lots, "total": sum(l["price"] for l in lots),
+             "delivery": b.get("delivery", ""), "warranty": b.get("warranty", ""), "gopp": g}
+    if t.get("org") and any(g.get(k) for k in ("account", "bank", "bik")):
+        ob = load(F_ORGBANK, {})
+        ob[t["org"]] = {k: g.get(k, "") for k in ("account", "bank", "bik")}
+        save(F_ORGBANK, ob)
+    t["method_ru"] = scraper.METHODS_RU.get(t.get("method", ""), t.get("method", ""))
+    company = load(F_PROFILE, {})
+    att = (lambda folder: scraper.download_attachments(det, folder, session)) if b.get("download", True) else None
+    lib = library.select_for_tender(library.scan(COMPANY_FILES, F_LIBCACHE), t, det.get("requirements", []))
+    try:
+        st_ = dict(DEFAULT_SETTINGS)
+        st_.update(load(F_SETTINGS, {}))
+        ana = _req_analysis(det)
+        want = b["sample_keys"] if "sample_keys" in b else ana["samples"]
+        keys = [k for k in ana["samples"] if k in want] if b.get("samples", True) else []
+        for row in ana["rows"]:
+            msgs = []
+            for dd in row["docs"]:
+                if dd["status"] == "sample" and dd["key"] in keys:
+                    msgs.append(f'Образец подготовлен: «{dd["name"]}» (папка Образцы_недостающих_документов)')
+                elif dd["status"] in ("get", "expired"):
+                    msgs.append(f'НУЖНО ПОЛУЧИТЬ: {dd["name"]}. {dd["note"]}')
+            if msgs:
+                lib.setdefault("notes", {})[row["req"]] = "; ".join(msgs)
+        extra = (lambda folder: samples.generate(keys, t, det, company, offer,
+                                                  os.path.join(folder, "Образцы_недостающих_документов"))) if keys else None
+        folder, zpath, files = documents.build_package(t, det, company, offer, OUTPUT, TEMPLATES, att, lib,
+                                                       std_docs=st_.get("std_docs", "auto"), counter=COUNTER,
+                                                       extra_func=extra)
+    except Exception as e:
+        traceback.print_exc()
+        return jsonify(error=str(e)), 500
+    hist = load(F_HISTORY, {})
+    hist[tid] = {"date": time.strftime("%d.%m.%Y %H:%M"), "folder": folder, "zip": zpath,
+                 "total": offer["total"], "name": t.get("name", ""), "number": t.get("number", ""),
+                 "org": t.get("org", ""), "deadline": t.get("deadline", ""), "url": t.get("url", ""),
+                 "prices": [l["price"] for l in lots], "delivery": offer["delivery"], "warranty": offer["warranty"],
+                 "lots": lots, "place": next((l.get("place") for l in det.get("lots", []) if l.get("place")), ""),
+                 "lib_files": [{"path": f["path"], "type": f["type"]} for f in lib["files"]]}
+    save(F_HISTORY, hist)
+    track_add(tid, t, auto=True)
+    return jsonify(folder=folder, zip=os.path.basename(zpath), files=[os.path.relpath(f, folder) for f in files],
+                   lib_missing=lib["missing"],
+                   lib_files=[{"file": f["file"], "type_name": f["type_name"], "why": f.get("why", "")} for f in lib["files"]])
+
+
+@app.get("/api/history")
+def history():
+    hist = load(F_HISTORY, {})
+    items = []
+    for tid, h in hist.items():
+        if os.path.exists(h.get("folder", "")):
+            items.append({"id": tid, **h, "zip": os.path.basename(h.get("zip", ""))})
+    items.sort(key=lambda x: x.get("date", "")[6:10] + x.get("date", "")[3:5] + x.get("date", "")[:2] + x.get("date", "")[11:], reverse=True)
+    return jsonify(items=items)
+
+
+@app.get("/api/download/<path:name>")
+def download(name):
+    return send_from_directory(OUTPUT, name, as_attachment=True)
+
+
+@app.post("/api/open_folder")
+def open_folder():
+    return _open_path((request.json or {}).get("path") or OUTPUT)
+
+
+def _open_path(path):
+    if not os.path.abspath(path).startswith(os.path.abspath(ROOT)):
+        return jsonify(ok=False), 400
+    try:
+        if sys.platform.startswith("win"):
+            os.startfile(path)  # noqa
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", path])
+        else:
+            subprocess.Popen(["xdg-open", path])
+    except Exception:
+        return jsonify(ok=False, path=path)
+    return jsonify(ok=True, path=path)
+
+
+# ---------------------------------------------------------------- шаблоны и файлы компании
+def _dir(kind):
+    if kind == "after":
+        return TEMPLATES_AFTER
+    return TEMPLATES if kind == "templates" else os.path.join(COMPANY_FILES, "08_Прочее")
+
+
+@app.get("/api/counter")
+def counter_get():
+    st_ = dict(DEFAULT_SETTINGS)
+    st_.update(load(F_SETTINGS, {}))
+    return jsonify(next=COUNTER.peek(), std_docs=st_.get("std_docs", "auto"))
+
+
+@app.post("/api/counter")
+def counter_set():
+    b = request.json or {}
+    if b.get("next"):
+        COUNTER.set_next(int(b["next"]), b.get("pad"))
+    if b.get("std_docs"):
+        st_ = load(F_SETTINGS, {})
+        st_["std_docs"] = b["std_docs"]
+        save(F_SETTINGS, st_)
+    return counter_get()
+
+
+@app.get("/api/templates_info")
+def templates_info():
+    import officefill
+    out = []
+    folder = TEMPLATES_AFTER if request.args.get("kind") == "after" else TEMPLATES
+    for fn in sorted(os.listdir(folder)):
+        path = os.path.join(folder, fn)
+        if fn.startswith(("~$", ".")) or not os.path.isfile(path):
+            continue
+        try:
+            if fn.lower().endswith(".docx"):
+                marks = sorted(officefill.docx_placeholders(path))
+            elif fn.lower().endswith((".xlsx", ".xlsm")):
+                marks = sorted(officefill.xlsx_placeholders(path))
+            else:
+                marks = []
+        except Exception:
+            marks = []
+        out.append({"file": fn, "marks": marks})
+    return jsonify(items=out)
+
+
+@app.get("/api/files/<kind>")
+def list_files(kind):
+    d = _dir(kind)
+    return jsonify(files=sorted(f for f in os.listdir(d) if not f.startswith("~$")),
+                   placeholders=documents.PLACEHOLDER_HELP)
+
+
+@app.post("/api/files/<kind>")
+def upload_files(kind):
+    d = _dir(kind)
+    for f in request.files.getlist("files"):
+        name = os.path.basename(f.filename)
+        if name:
+            f.save(os.path.join(d, name))
+    return jsonify(ok=True)
+
+
+@app.delete("/api/files/<kind>/<name>")
+def delete_file(kind, name):
+    path = os.path.join(_dir(kind), os.path.basename(name))
+    if os.path.exists(path):
+        os.remove(path)
+    return jsonify(ok=True)
+
+
+@app.get("/api/library")
+def library_list():
+    items = library.scan(COMPANY_FILES, F_LIBCACHE)
+    summ = library.summary(items)
+    for i in items:
+        i.pop("text", None)
+    summ["expired"] = [{"file": e["file"], "type_name": e["type_name"], "age_days": e["age_days"]} for e in summ["expired"]]
+    return jsonify(items=items, summary=summ, root=COMPANY_FILES,
+                   folders=library.FOLDERS, types={k: v[0] for k, v in library.DOC_TYPES.items()})
+
+
+@app.post("/api/library/open")
+def library_open():
+    sub = (request.json or {}).get("sub") or ""
+    path = os.path.join(COMPANY_FILES, sub) if sub in library.FOLDERS else COMPANY_FILES
+    return _open_path(path)
+
+
+# ---------------------------------------------------------------- сайты и автозаполнение
+SITE_FIELDS = ("name", "url", "login_url", "login", "mode", "keepalive", "keepalive_url", "ok_marker",
+               "logout_marker", "sel_login", "sel_password", "sel_submit", "rules", "search", "kind")
+
+
+DEFAULT_SITES = [
+    {"id": "zakupki", "name": "Госзакупки КР", "url": "https://zakupki.gov.kg/popp/", "mode": "manual",
+     "keepalive": "10", "login": "", "rules": "", "search": True, "kind": "popp", "src": "gov"},
+    {"id": "okmot", "name": "Муниципальные закупки", "url": "https://zakupki.okmot.kg/popp/", "mode": "manual",
+     "keepalive": "10", "login": "", "rules": "", "search": True, "kind": "popp", "src": "okmot"},
+    {"id": "tenderskg", "name": "Tenders.kg", "url": "https://www.tenders.kg/", "mode": "auto",
+     "keepalive": "10", "login": "", "rules": "", "search": True, "kind": "tenderskg", "src": "tenderskg"},
+]
+
+
+def _migrate_sites():
+    sites = load(F_SITES, None)
+    if sites is None:
+        save(F_SITES, DEFAULT_SITES)
+        return
+    changed = False
+    for x in sites:
+        if "kind" not in x:
+            x["kind"] = scraper.detect_kind(x.get("url", ""))
+            changed = True
+        if "search" not in x:
+            x["search"] = x["kind"] in ("popp", "tenderskg")
+            changed = True
+        if x.get("id") == "zakupki" and not x.get("src"):
+            x["src"] = "gov"
+            changed = True
+    hosts = {(scraper._up(x.get("url", "")).hostname or "").replace("www.", "") for x in sites}
+    for d in DEFAULT_SITES:
+        h = (scraper._up(d["url"]).hostname or "").replace("www.", "")
+        if h not in hosts:
+            sites.append(dict(d))
+            changed = True
+    if changed:
+        save(F_SITES, sites)
+
+
+def search_sources():
+    _migrate_sites()
+    out = []
+    for x in load(F_SITES, []):
+        if x.get("search") and x.get("url"):
+            out.append({"id": x.get("src") or x["id"], "name": x.get("name") or x["url"], "url": x["url"],
+                        "kind": x.get("kind") or scraper.detect_kind(x["url"])})
+    return out
+
+
+@app.get("/api/sites")
+def sites_list():
+    _migrate_sites()
+    w = _worker[0]
+    out = []
+    for x in load(F_SITES, []):
+        y = {k: x.get(k, "") for k in SITE_FIELDS}
+        y["id"] = x["id"]
+        y["src"] = x.get("src") or x["id"]
+        y["has_password"] = bool(x.get("password_enc"))
+        y["status"] = (w.status.get(x["id"]) if w else None) or {"state": "idle", "msg": "Окно не открыто"}
+        out.append(y)
+    return jsonify(items=out)
+
+
+@app.post("/api/sites")
+def sites_save():
+    b = request.json or {}
+    sites = load(F_SITES, [])
+    site = next((x for x in sites if x["id"] == b.get("id")), None)
+    if site is None:
+        site = {"id": "s" + str(int(time.time() * 1000))[-9:]}
+        sites.append(site)
+    for k in SITE_FIELDS:
+        if k in b:
+            site[k] = b[k]
+    site["kind"] = scraper.detect_kind(site.get("url", ""))
+    if not site.get("src"):
+        h = scraper._up(site.get("url", "")).hostname or ""
+        site["src"] = {"zakupki.gov.kg": "gov", "zakupki.okmot.kg": "okmot", "tenders.kg": "tenderskg"}.get(
+            h.replace("www.", ""), site["id"])
+    if b.get("password"):
+        site["password_enc"] = vault.encrypt(b["password"])
+    if b.get("clear_password"):
+        site["password_enc"] = ""
+    save(F_SITES, sites)
+    return jsonify(ok=True, id=site["id"])
+
+
+@app.delete("/api/sites/<sid>")
+def sites_delete(sid):
+    save(F_SITES, [x for x in load(F_SITES, []) if x["id"] != sid])
+    import shutil as _sh
+    _sh.rmtree(os.path.join(PROFILES, sid), ignore_errors=True)
+    return jsonify(ok=True)
+
+
+@app.post("/api/sites/<sid>/login")
+def sites_login(sid):
+    return jsonify(job=worker().submit("login", site_id=sid))
+
+
+@app.post("/api/sites/<sid>/close")
+def sites_close(sid):
+    return jsonify(job=worker().submit("close", site_id=sid))
+
+
+@app.get("/api/jobs/<jid>")
+def job_status(jid):
+    w = _worker[0]
+    return jsonify((w.jobs.get(jid) if w else None) or {"state": "error", "msg": "Задание не найдено"})
+
+
+@app.post("/api/autofill/<tid>")
+def autofill_start(tid):
+    b = request.json or {}
+    site = get_site(b.get("site_id", ""))
+    if not site:
+        return jsonify(error="Выберите сайт"), 400
+    t = next((x for x in load(F_CACHE, []) if x["id"] == tid), {}) or {}
+    h = load(F_HISTORY, {}).get(tid, {})
+    company = load(F_PROFILE, {})
+    files = []
+    if h.get("folder") and os.path.isdir(h["folder"]):
+        for root, _, fns in os.walk(h["folder"]):
+            for fn in fns:
+                files.append({"path": os.path.join(root, fn), "type": ""})
+    for f in h.get("lib_files", []):
+        files.append(f)
+    for f in files:  # тип для файлов компании
+        if not f.get("type"):
+            f["type"] = next((x["type"] for x in h.get("lib_files", []) if os.path.basename(x["path"]) == os.path.basename(f["path"])), "")
+    offer = {"total": sum(h.get("prices") or [0]), "delivery": h.get("delivery", ""), "warranty": h.get("warranty", "")}
+    data = {"profile": company, "prices": h.get("prices") or [], "delivery": h.get("delivery", ""),
+            "warranty": h.get("warranty", ""), "files": files, "rules": site.get("rules", ""),
+            "placeholders": documents.placeholders(t, {"fields": {}}, company, offer)}
+    url = b.get("url") or ""
+    return jsonify(job=worker().submit("fill", site_id=site["id"], url=url, data=data))
+
+
+# ---------------------------------------------------------------- после победы
+def _find_tender(tid):
+    t = next((x for x in load(F_CACHE, []) if x["id"] == tid), None)
+    return t or load(F_FAV, {}).get(tid) or load(F_HISTORY, {}).get(tid)
+
+
+@app.get("/api/afterwin/<tid>")
+def afterwin_get(tid):
+    t = _find_tender(tid)
+    if not t:
+        return jsonify(error="Тендер не найден"), 404
+    h = load(F_HISTORY, {}).get(tid, {})
+    items = []
+    for l in h.get("lots") or []:
+        q = float(l.get("qty") or 1) or 1
+        items.append({"name": l.get("name", ""), "unit": l.get("unit") or "шт", "qty": q,
+                      "price": round(float(l.get("price") or 0) / q, 2)})
+    if not items:
+        items = [{"name": t.get("name", ""), "unit": "шт", "qty": 1, "price": t.get("amount", 0)}]
+    det = t.get("detail") or {}
+    by_no = {l.get("number"): l for l in det.get("lots", [])}
+    if h.get("lots") and det.get("lots"):
+        items = []
+        for l in h["lots"]:
+            src = by_no.get(l.get("number")) or {}
+            prods = src.get("products") or []
+            if prods:
+                for pr in prods:
+                    items.append({"name": pr["name"], "unit": pr["unit"], "qty": pr["qty"],
+                                  "price": round(float(l.get("price") or 0) / pr["qty"], 2) if len(prods) == 1 and pr["qty"] else ""})
+            else:
+                q = float(l.get("qty") or 1) or 1
+                items.append({"name": l.get("name", ""), "unit": l.get("unit") or "шт", "qty": q,
+                              "price": round(float(l.get("price") or 0) / q, 2)})
+    buyer = dict(load(F_ORGBUYER, {}).get(t.get("org", ""), {}))
+    oi, bk = det.get("org_info") or {}, det.get("bank") or {}
+    buyer.setdefault("buyer_address", oi.get("address", ""))
+    if bk.get("found"):
+        buyer.setdefault("buyer_account", bk.get("account", ""))
+        buyer.setdefault("buyer_bik", bk.get("bik", ""))
+        buyer.setdefault("buyer_bank", bk.get("bank", ""))
+        if bk.get("inn"):
+            buyer.setdefault("buyer_inn", bk["inn"])
+    today = time.strftime("%d.%m.%Y")
+    deal = {"contract_no": "", "contract_date": today, "doc_no": DOC_COUNTER.peek(), "doc_date": today,
+            "subject": t.get("name", ""), "delivery_address": h.get("place", ""),
+            "buyer": t.get("org", ""), **buyer}
+    tpls = sorted(f for f in os.listdir(TEMPLATES_AFTER) if not f.startswith(("~$", ".")))
+    return jsonify(tender={k: t.get(k) for k in ("id", "number", "name", "org", "amount", "deadline")},
+                   deal=deal, items=items, templates=tpls)
+
+
+@app.post("/api/afterwin/<tid>")
+def afterwin_build(tid):
+    import zipfile
+    t = _find_tender(tid)
+    if not t:
+        return jsonify(error="Тендер не найден"), 404
+    b = request.json or {}
+    deal, items = b.get("deal") or {}, [i for i in (b.get("items") or []) if (i.get("name") or "").strip()]
+    if not items:
+        return jsonify(error="Добавьте хотя бы одну позицию"), 400
+    if deal.get("doc_no") == DOC_COUNTER.peek():
+        deal["doc_no"] = DOC_COUNTER.take()
+    keys = ("buyer_address", "buyer_inn", "buyer_bik", "buyer_bank", "buyer_account", "buyer_position",
+            "buyer_fio", "buyer_by", "buyer_basis")
+    if t.get("org"):
+        ob = load(F_ORGBUYER, {})
+        ob[t["org"]] = {k: deal.get(k, "") for k in keys if deal.get(k)} | {"buyer": deal.get("buyer", "")}
+        save(F_ORGBUYER, ob)
+    h = load(F_HISTORY, {}).get(tid, {})
+    base = h.get("folder") if h.get("folder") and os.path.isdir(h["folder"]) else \
+        os.path.join(OUTPUT, f'{t.get("number")}_{documents.safe_name(t.get("name", ""), 50)}')
+    folder = os.path.join(base, "После_победы")
+    try:
+        files, vals = documents.build_after_win(t, load(F_PROFILE, {}), deal, items, folder, TEMPLATES_AFTER, COUNTER)
+    except Exception as e:
+        traceback.print_exc()
+        return jsonify(error=f"Не удалось сформировать: {e}"), 500
+    zpath = base + "_после_победы.zip"
+    with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
+        for f in files:
+            z.write(f, os.path.basename(f))
+    return jsonify(folder=folder, zip=os.path.relpath(zpath, OUTPUT), files=[os.path.basename(f) for f in files],
+                   total=vals["ИтогоТекст"], doc_no=deal.get("doc_no"))
+
+
+@app.get("/api/sample_template")
+def sample_template():
+    """Пример шаблона с метками, чтобы было видно, как это работает."""
+    from docx import Document
+    path = os.path.join(DATA, "Пример_шаблона.docx")
+    d = Document()
+    d.add_heading("Сопроводительное письмо", 1)
+    d.add_paragraph("Кому: {{Заказчик}}")
+    d.add_paragraph("{{ОПФ}} «{{Компания}}» (ИНН {{ИНН}}) направляет конкурсную заявку по закупке "
+                    "№ {{НомерТендера}} «{{НазваниеТендера}}» на сумму {{ЦенаПредложения}} сом "
+                    "({{ЦенаПрописью}}).")
+    d.add_paragraph("{{Должность}} ______________ {{Руководитель}}        {{Дата}}")
+    d.save(path)
+    return send_file(path, as_attachment=True)
+
+
+# ---------------------------------------------------------------- автопоиск
+
+# ---------------------------------------------------------------- вскрытие и итоги
+_rcheck = {"busy": set(), "log": {}}
+CHECK_EVERY_MIN = 30     # как часто проверять итоги в фоне
+TRACK_DAYS = 45          # сколько дней после срока подачи следить
+
+
+def track_add(tid, t, auto=False):
+    tr = load(F_TRACK, {})
+    old = tr.get(tid, {})
+    tr[tid] = {**old, "tid": tid, "number": t.get("number", ""), "name": t.get("name", ""), "org": t.get("org", ""),
+               "url": t.get("url", ""), "kind": t.get("kind", ""), "src": t.get("src", ""),
+               "deadline": t.get("deadline", ""), "added": old.get("added") or time.strftime("%d.%m.%Y %H:%M"),
+               "auto": old.get("auto", auto), "stage": old.get("stage", "wait")}
+    save(F_TRACK, tr)
+    return tr[tid]
+
+
+def push_notice(kind, tid, title, text):
+    items = load(F_NOTIFY, [])
+    nid = (items[-1]["id"] + 1) if items else 1
+    items.append({"id": nid, "t": time.time(), "time": time.strftime("%d.%m.%Y %H:%M"), "kind": kind, "tid": tid,
+                  "title": title, "text": text, "read": False})
+    save(F_NOTIFY, items[-200:])
+    notify(f"{title}. {text}")
+    threading.Thread(target=telegram_send, args=(f"{title}\n{text}",), daemon=True).start()
+    if kind == "win" and time.time() - _last_ping[0] > 90 and not os.environ.get("TENDERBOT_NO_BROWSER"):
+        try:  # окно программы закрыто — открываем его, чтобы сообщение о победе было видно
+            open_window(f"http://127.0.0.1:{os.environ.get('TENDERBOT_PORT', 8765)}/#win")
+        except Exception:
+            pass
+
+
+def _money(x):
+    return f"{x:,.2f}".replace(",", " ").replace(".00", "") if x else "—"
+
+
+def check_results(tid, manual=False, owned=False):
+    """Проверяет протокол вскрытия и итоги по одному тендеру, сохраняет и при изменениях шлёт уведомления."""
+    rec0 = load(F_TRACK, {}).get(tid)
+    t = _find_tender(tid) or rec0
+    if not t:
+        _rcheck["busy"].discard(tid)
+        return {"error": "Тендер не найден — откройте его из поиска ещё раз."}
+    if tid in _rcheck["busy"] and not owned:
+        return {"error": "Уже проверяю, подождите…"}
+    _rcheck["busy"].add(tid)
+    try:
+        def say(m):
+            _rcheck["log"][tid] = m
+        res = tresults.fetch_results(t, progress=say)
+    except Exception as e:
+        traceback.print_exc()
+        res = {"error": f"Не удалось открыть сайт: {e}", "opening": None, "evaluation": None,
+               "checked": time.strftime("%d.%m.%Y %H:%M"), "supported": True}
+    finally:
+        _rcheck["busy"].discard(tid)
+        _rcheck["log"].pop(tid, None)
+    summ = tresults.summarize(res.get("opening"), res.get("evaluation"), tresults.my_names(load(F_PROFILE, {})))
+    if tid not in load(F_TRACK, {}):
+        track_add(tid, t, auto=not manual)
+    tr = load(F_TRACK, {})
+    rec = tr[tid]
+    prev_stage = rec.get("stage", "wait")
+    if res.get("opening") or res.get("evaluation") or not res.get("error"):
+        rec.update({"opening": res.get("opening"), "evaluation": res.get("evaluation"), "summary": summ,
+                    "site_status": res.get("status", ""), "stage": summ["stage"] if summ["stage"] != "none" else "wait"})
+    rec["last_check"] = res.get("checked")
+    rec["error"] = res.get("error", "")
+    rec["supported"] = res.get("supported", True)
+    nm = f'№ {rec.get("number", "")} «{(rec.get("name") or "")[:80]}»'
+    sent = rec.setdefault("sent", {})
+    if summ["stage"] in ("opened", "evaluated") and not sent.get("opened"):
+        n = len((res.get("opening") or {}).get("participants", []))
+        mine = summ["my_lots"]
+        txt = f"{nm}: участников — {n}." + (" Ваше место по цене: " + ", ".join(
+            f'{m["lot"]} — {m["rank"]} из {m["of"]} ({_money(m["price"])} сом)' for m in mine) if mine else "")
+        if summ["stage"] == "opened":
+            push_notice("opened", tid, "Тендер вскрыт", txt)
+        sent["opened"] = True
+    if summ["stage"] == "evaluated" and not sent.get("result"):
+        if summ["win"]:
+            txt = f"{nm}. Выигранные лоты: " + "; ".join(f'{w["lot"]} {w["name"]} — {_money(w["price"])} сом' for w in summ["won_lots"])
+            push_notice("win", tid, "🏆 Вы выиграли тендер!", txt)
+        elif summ["participated"]:
+            parts = []
+            if summ["reserve_lots"]:
+                parts.append("вы в резерве: " + ", ".join(f'{r["lot"]} — {r["place"]} место' for r in summ["reserve_lots"]))
+            if summ["lost_lots"]:
+                parts.append("победил: " + "; ".join(f'{l["lot"]} — {l["winner"] or "нет"}' for l in summ["lost_lots"]))
+            push_notice("result", tid, "Итоги тендера", f"{nm}: " + ("; ".join(parts) or "победа не у вас"))
+        else:
+            push_notice("result", tid, "Итоги тендера опубликованы", nm)
+        sent["result"] = True
+    tr = load(F_TRACK, {})
+    tr[tid] = {**tr.get(tid, {}), **rec}
+    save(F_TRACK, tr)
+    return {"ok": True, **tr[tid]}
+
+
+def results_loop():
+    """Фоновая проверка: после срока подачи — раз в 30 минут, пока не появятся итоги."""
+    time.sleep(40)
+    while True:
+        try:
+            if load(F_SETTINGS, {}).get("watch_results", True):
+                for tid, rec in list(load(F_TRACK, {}).items()):
+                    if (rec.get("sent") or {}).get("result") or rec.get("supported") is False:
+                        continue
+                    if not tresults.deadline_passed(rec):
+                        continue
+                    d = scraper.parse_any_date(rec.get("deadline", ""))
+                    try:
+                        if d and (datetime.now() - datetime.strptime(d[:10], "%d.%m.%Y")).days > TRACK_DAYS:
+                            continue
+                    except ValueError:
+                        pass
+                    if time.time() - rec.get("_ts", 0) < CHECK_EVERY_MIN * 60:
+                        continue
+                    tr = load(F_TRACK, {})
+                    if tid in tr:
+                        tr[tid]["_ts"] = time.time()
+                        save(F_TRACK, tr)
+                    check_results(tid)
+        except Exception:
+            traceback.print_exc()
+        time.sleep(20 if CHECK_EVERY_MIN == 0 else 120)
+
+
+@app.get("/api/track")
+def track_list():
+    tr = load(F_TRACK, {})
+
+    def key(r):
+        a = r.get("added", "")
+        return (0 if (r.get("summary") or {}).get("win") else 1, "".join(reversed([a[6:10], a[3:5], a[:2], a[11:]])))
+    items = sorted(tr.values(), key=key)
+    items.sort(key=lambda r: 0 if (r.get("summary") or {}).get("win") else 1)
+    return jsonify(items=items)
+
+
+@app.post("/api/track/<tid>")
+def track_toggle(tid):
+    b = request.json or {}
+    tr = load(F_TRACK, {})
+    if b.get("off"):
+        tr.pop(tid, None)
+        save(F_TRACK, tr)
+        return jsonify(ok=True, tracked=False)
+    t = _find_tender(tid)
+    if not t:
+        return jsonify(error="Тендер не найден"), 404
+    track_add(tid, t)
+    return jsonify(ok=True, tracked=True)
+
+
+@app.post("/api/opening/<tid>")
+def opening_check(tid):
+    """Кнопка «Посмотреть вскрытие»: проверить сейчас (в фоне); ответ забирается через GET."""
+    if tid not in _rcheck["busy"]:
+        t = _find_tender(tid)
+        if t and tid not in load(F_TRACK, {}):
+            track_add(tid, t)
+        _rcheck["busy"].add(tid)
+
+        threading.Thread(target=check_results, args=(tid, True, True), daemon=True).start()
+    return jsonify(ok=True)
+
+
+@app.get("/api/opening/<tid>")
+def opening_get(tid):
+    rec = load(F_TRACK, {}).get(tid) or {}
+    return jsonify(busy=tid in _rcheck["busy"], log=_rcheck["log"].get(tid, ""), rec=rec,
+                   tender=_find_tender(tid) or {})
+
+
+@app.get("/api/notify")
+def notify_list():
+    since = int(request.args.get("since") or 0)
+    allx = load(F_NOTIFY, [])
+    return jsonify(items=[n for n in allx if n["id"] > since][-20:], last=allx[-1]["id"] if allx else 0)
+
+
+@app.post("/api/notify/read")
+def notify_read():
+    b = request.json or {}
+    items = load(F_NOTIFY, [])
+    for n in items:
+        if b.get("all") or n["id"] in (b.get("ids") or []):
+            n["read"] = True
+    save(F_NOTIFY, items)
+    return jsonify(ok=True)
+
+
+# ---------- Telegram (необязательно: уведомления где угодно, не только в домашнем Wi-Fi)
+def telegram_send(text):
+    s = load(F_SETTINGS, {})
+    tok, chat = (s.get("tg_token") or "").strip(), str(s.get("tg_chat") or "").strip()
+    if not tok or not chat:
+        return False
+    try:
+        return requests.post(f"https://api.telegram.org/bot{tok}/sendMessage",
+                             json={"chat_id": chat, "text": text}, timeout=20).ok
+    except Exception:
+        return False
+
+
+@app.post("/api/telegram")
+def telegram_setup():
+    b = request.json or {}
+    s = load(F_SETTINGS, {})
+    if b.get("off"):
+        s["tg_token"], s["tg_chat"] = "", ""
+        save(F_SETTINGS, s)
+        return jsonify(ok=True, connected=False)
+    if b.get("token"):
+        s["tg_token"], s["tg_chat"] = b["token"].strip(), ""
+    tok = s.get("tg_token", "")
+    if not tok:
+        return jsonify(error="Вставьте токен бота")
+    save(F_SETTINGS, s)
+    try:
+        r = requests.get(f"https://api.telegram.org/bot{tok}/getUpdates", timeout=20).json()
+    except Exception as e:
+        return jsonify(error=f"Нет связи с Telegram: {e}")
+    if not r.get("ok"):
+        return jsonify(error="Токен неверный — скопируйте его из @BotFather ещё раз")
+    chats = [u["message"]["chat"]["id"] for u in r.get("result", []) if u.get("message", {}).get("chat")]
+    if not chats:
+        return jsonify(error="Токен принят. Теперь откройте своего бота в Telegram, нажмите «Старт» и снова нажмите «Подключить»")
+    s["tg_chat"] = chats[-1]
+    save(F_SETTINGS, s)
+    ok = telegram_send("✅ TenderBot подключён. Сюда будут приходить сообщения о вскрытии и победах в тендерах.")
+    return jsonify(ok=ok, connected=True)
+
+
+# ---------- работа в фоне и автозапуск вместе с Windows
+def _startup_link():
+    return os.path.join(os.environ.get("APPDATA", ""), r"Microsoft\Windows\Start Menu\Programs\Startup", "TenderBot (проверка итогов).lnk")
+
+
+@app.post("/api/autostart")
+def autostart():
+    b = request.json or {}
+    if not sys.platform.startswith("win"):
+        return jsonify(error="Только для Windows")
+    link = _startup_link()
+    if not b.get("on"):
+        if os.path.exists(link):
+            os.remove(link)
+        return jsonify(ok=True, on=False)
+    script = os.path.abspath(__file__)
+    ps = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:TB_LNK);$s.TargetPath=$env:TB_EXE;"
+          "$s.Arguments='\"'+$env:TB_SCR+'\" --background';$s.WorkingDirectory=$env:TB_WD;$s.WindowStyle=7;$s.Save()")
+    env = dict(os.environ, TB_LNK=link, TB_EXE=sys.executable, TB_SCR=script, TB_WD=os.path.dirname(script))
+    r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps], env=env,
+                       capture_output=True, timeout=60, creationflags=0x08000000)
+    return jsonify(ok=os.path.exists(link), on=os.path.exists(link), err=(r.stderr or b"").decode("cp866", "ignore")[:300])
+
+
+@app.get("/api/autostart")
+def autostart_get():
+    return jsonify(on=sys.platform.startswith("win") and os.path.exists(_startup_link()),
+                   windows=sys.platform.startswith("win"))
+
+
+
+
+# ---------------------------------------------------------------- обратная связь и обновления
+F_MYFB = os.path.join(DATA, "my_feedback.json")
+_upd = {"t": 0, "data": None}
+
+
+def _act_url():
+    return (load(F_SETTINGS, {}).get("activation_url") or DEFAULT_SETTINGS.get("activation_url") or "").strip().rstrip("/")
+
+
+_SCRUB = [(re.compile(r"(?i)(password|пароль|token|токен|cookie|secret|ключ)\s*[=:]\s*\S+"), r"\1=***"),
+          (re.compile(r"[A-Za-z0-9+/_\-]{40,}={0,2}"), "***"),
+          (re.compile(r"\b\d{12,16}\b"), "***")]  # длинные номера (счета, ИНН) не отправляем
+
+
+def _diag_text():
+    import platform
+    lic = lic_state()
+    lines = [f"Версия TenderBot: {VERSION}", f"Windows: {platform.platform()}", f"Python: {platform.python_version()}",
+             f"Лицензия: {lic.get('state')}", f"Сайтов добавлено: {len(load(F_SITES, []))}",
+             f"Шаблонов: {len([f for f in os.listdir(TEMPLATES) if not f.startswith(('~$', '.'))]) if os.path.isdir(TEMPLATES) else 0}",
+             f"Последний поиск: {state.get('last_run') or '—'}", f"Ошибка поиска: {state.get('error') or '—'}", "",
+             "--- последние строки журнала ---"]
+    try:
+        with open(os.path.join(DATA, "tenderbot.log"), encoding="utf-8", errors="ignore") as f:
+            tail = f.readlines()[-80:]
+        tail = [l for l in tail if '"GET /api/' not in l and '"POST /api/' not in l and '"GET /' not in l]
+        lines += [l.rstrip() for l in tail[-60:]]
+    except Exception:
+        lines.append("(журнал пуст)")
+    text = "\n".join(lines)
+    for rx, rep in _SCRUB:
+        text = rx.sub(rep, text)
+    return text
+
+
+@app.get("/api/feedback/diag")
+def fb_diag():
+    return jsonify(text=_diag_text())
+
+
+@app.post("/api/feedback")
+def fb_send():
+    b = request.json or {}
+    url = _act_url()
+    if not url:
+        return jsonify(ok=False, error="Не задан адрес сервера поддержки (раздел «Лицензия» → «Настройка»)."), 400
+    prof = load(F_PROFILE, {})
+    payload = {"kind": b.get("kind", "bug"), "text": (b.get("text") or "").strip(), "contact": (b.get("contact") or "").strip(),
+               "version": VERSION, "mid": LIC.mid,
+               "client": f'{prof.get("legal_form", "")} {prof.get("company_name", "")}'.strip(),
+               "diag": _diag_text() if b.get("diag") else ""}
+    if len(payload["text"]) < 5:
+        return jsonify(ok=False, error="Опишите проблему подробнее"), 400
+    try:
+        r = requests.post(url + "/api/feedback", json=payload, timeout=30)
+        j = r.json()
+    except Exception as e:
+        return jsonify(ok=False, error=f"Нет связи с сервером поддержки: {e}"), 502
+    if not j.get("ok"):
+        return jsonify(ok=False, error=j.get("error", "Не удалось отправить")), 400
+    mine = load(F_MYFB, [])
+    mine.append({"id": j["id"], "time": time.strftime("%d.%m.%Y %H:%M"), "kind": payload["kind"],
+                 "text": payload["text"][:500], "status": "new"})
+    save(F_MYFB, mine[-100:])
+    return jsonify(ok=True, id=j["id"])
+
+
+@app.get("/api/feedback/mine")
+def fb_mine():
+    mine = load(F_MYFB, [])
+    url = _act_url()
+    open_ids = [m["id"] for m in mine if m.get("status") != "done"]
+    if url and open_ids:
+        try:
+            st = requests.get(url + "/api/feedback/status", params={"ids": ",".join(open_ids)}, timeout=15).json()["items"]
+            for m in mine:
+                if m["id"] in st:
+                    m["status"] = st[m["id"]]["status"]
+                    m["reply"] = st[m["id"]].get("reply", "")
+            save(F_MYFB, mine)
+        except Exception:
+            pass
+    return jsonify(items=list(reversed(mine)))
+
+
+def check_update(force=False):
+    if not force and time.time() - _upd["t"] < 6 * 3600:
+        return _upd["data"]
+    url = _act_url()
+    _upd["t"] = time.time()
+    if not url:
+        return None
+    try:
+        j = requests.get(url + "/api/update", params={"v": VERSION}, timeout=20).json()
+        _upd["data"] = j if j.get("newer") else None
+    except Exception:
+        pass
+    return _upd["data"]
+
+
+@app.get("/api/update")
+def api_update():
+    return jsonify(update=check_update(force=request.args.get("force") == "1"), version=VERSION)
+
+
+def update_loop():
+    time.sleep(30)
+    while True:
+        try:
+            check_update()
+        except Exception:
+            pass
+        time.sleep(3600)
+
+
+
+def auto_loop():
+    while True:
+        time.sleep(60)
+        s = dict(DEFAULT_SETTINGS)
+        s.update(load(F_SETTINGS, {}))
+        mins = int(s.get("auto_minutes") or 0)
+        if mins <= 0 or state["running"]:
+            continue
+        last = state.get("_last_auto", 0)
+        if time.time() - last >= mins * 60:
+            state["_last_auto"] = time.time()
+            run_search(s, "", "refresh")
+
+
+def open_window(url):
+    """Открывает программу в отдельном окне (Edge/Chrome в режиме приложения), иначе в браузере."""
+    if sys.platform.startswith("win"):
+        cands = []
+        for base in (os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"),
+                     os.environ.get("ProgramFiles", r"C:\Program Files"),
+                     os.environ.get("LOCALAPPDATA", "")):
+            cands += [os.path.join(base, r"Microsoft\Edge\Application\msedge.exe"),
+                      os.path.join(base, r"Google\Chrome\Application\chrome.exe")]
+        for exe in cands:
+            if exe and os.path.exists(exe):
+                profile = os.path.join(DATA, "window_profile")
+                subprocess.Popen([exe, f"--app={url}", "--window-size=1366,860",
+                                  f"--user-data-dir={profile}", "--no-first-run",
+                                  "--disable-features=Translate"])
+                return
+    webbrowser.open(url)
+
+
+BACKGROUND = "--background" in sys.argv
+
+
+def watchdog():
+    """Если окно программы закрыто и автопоиск выключен — тихо завершаемся."""
+    while True:
+        time.sleep(20)
+        s = load(F_SETTINGS, {})
+        watching = s.get("watch_results", True) and s.get("bg_run", True) and any(
+            not (r.get("sent") or {}).get("result") for r in load(F_TRACK, {}).values())
+        if watching or BACKGROUND or int(s.get("auto_minutes") or 0) > 0 or state["running"] or (_worker[0] and _worker[0].has_open()) or (PH[0] and PH[0].enabled):
+            continue
+        if time.time() - _last_ping[0] > 120:
+            os._exit(0)
+
+
+def main():
+    import socket
+    port = int(os.environ.get("TENDERBOT_PORT", 8765))
+    url = f"http://127.0.0.1:{port}"
+    with socket.socket() as sock:
+        busy = sock.connect_ex(("127.0.0.1", port)) == 0
+    if busy:  # программа уже запущена — просто показываем окно
+        open_window(url)
+        return
+    if sys.stdout is None or "pythonw" in os.path.basename(sys.executable).lower():
+        log = open(os.path.join(DATA, "tenderbot.log"), "a", encoding="utf-8", buffering=1)
+        sys.stdout = sys.stderr = log
+    threading.Thread(target=auto_loop, daemon=True).start()
+    threading.Thread(target=results_loop, daemon=True).start()
+    threading.Thread(target=update_loop, daemon=True).start()
+    phone_access()
+    if not os.environ.get("TENDERBOT_NO_BROWSER"):
+        threading.Thread(target=watchdog, daemon=True).start()
+        if not BACKGROUND:
+            threading.Timer(1.2, lambda: open_window(url)).start()
+    print(f"TenderBot запущен: {url}  (данные: {ROOT})", flush=True)
+    app.run(host="127.0.0.1", port=port, debug=False, threaded=True)
+
+
+if __name__ == "__main__":
+    main()

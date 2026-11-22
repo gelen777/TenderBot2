@@ -1,0 +1,1353 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>TenderBot — тендеры Кыргызстана</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#17231f"><link rel="manifest" href="/manifest.json"><link rel="icon" href="/icon.svg">
+<meta name="mobile-web-app-capable" content="yes">
+<style>
+:root{--bg:#f3f5f2;--card:#fff;--ink:#17231f;--muted:#64716c;--line:#e2e6e0;--acc:#0f6e56;--acc-d:#0b5442;--acc2:#e7f3ee;--warn:#a5520f;--warn2:#fdf3e7;--red:#b3261e;--red2:#fcebea;--side:#17231f}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;font:14px/1.5 "Segoe UI",system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);display:flex}
+a{color:var(--acc)}
+/* ---- боковое меню ---- */
+aside{width:250px;flex:0 0 250px;background:var(--side);color:#cfd9d5;display:flex;flex-direction:column;height:100vh;position:sticky;top:0}
+.logo{padding:22px 22px 18px;font-size:21px;font-weight:700;color:#fff;letter-spacing:.2px}
+.logo span{color:#7fd1b4}.logo small{display:block;font-size:12px;font-weight:400;color:#8fa39b;margin-top:2px}
+.nav{flex:1;padding:4px 12px;overflow:auto}
+.nav-h{font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:#71857d;margin:14px 10px 6px}
+.nav button{display:flex;align-items:center;gap:11px;width:100%;background:none;border:0;color:inherit;font:inherit;text-align:left;padding:9px 10px;border-radius:8px;cursor:pointer;margin-bottom:2px}
+.nav button:hover{background:#24332e;color:#fff}
+.nav button.on{background:#2b3d37;color:#fff}
+.nav .n{width:24px;height:24px;border-radius:50%;border:1.5px solid #4d625a;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex:0 0 24px}
+.nav button.ok .n{background:#2e9b78;border-color:#2e9b78;color:#fff}
+.nav .ic{width:24px;text-align:center;flex:0 0 24px;font-size:15px}
+.nav .t{line-height:1.25}.nav .t small{display:block;font-size:11.5px;color:#8fa39b}
+.side-foot{padding:14px 16px;border-top:1px solid #2b3a35;font-size:12px;color:#8fa39b}
+.side-foot button{background:none;border:1px solid #3e524b;color:#cfd9d5;border-radius:6px;padding:6px 10px;font:inherit;cursor:pointer;width:100%;margin-top:8px}
+.side-foot button:hover{background:#24332e}
+/* ---- контент ---- */
+main{flex:1;min-width:0;height:100vh;overflow:auto}
+.page{display:none;padding:26px 32px 60px;max-width:1380px}
+.page.on{display:block}
+.ph{margin-bottom:18px}
+.ph h1{font-size:23px;margin:0 0 4px}
+.ph p{margin:0;color:var(--muted);max-width:820px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:16px}
+.card h2{font-size:16px;margin:0 0 4px}
+.card .desc{color:var(--muted);font-size:13px;margin:0 0 12px}
+label.f{display:block;font-size:13px;font-weight:600;margin:12px 0 4px}
+label.f .req{color:var(--red)}
+.help{font-size:12px;color:var(--muted);margin-top:3px}
+input[type=text],input[type=number],input[type=email],input[type=password],select,textarea{width:100%;padding:9px 11px;border:1px solid #cdd4cd;border-radius:8px;font:inherit;background:#fff;color:var(--ink)}
+input:focus,select:focus{outline:2px solid #9fd8c3;border-color:var(--acc)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;background:var(--acc);color:#fff;border:0;border-radius:8px;padding:10px 18px;font:inherit;font-weight:600;cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn:hover{background:var(--acc-d)}.btn:disabled{opacity:.5;cursor:default}
+.btn.big{padding:13px 26px;font-size:15px}
+.btn.ghost{background:#fff;color:var(--acc);border:1.5px solid var(--acc)}.btn.ghost:hover{background:var(--acc2)}
+.btn.sm{padding:6px 12px;font-size:13px}
+.btn.del{background:#fff;color:var(--red);border:1px solid #e9bdb9}.btn.del:hover{background:var(--red2)}
+.btn.link{background:none;color:var(--acc);padding:4px 6px;font-weight:600}
+.row{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:0 20px}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:0 20px}
+.chips{display:flex;flex-wrap:wrap;gap:7px}
+.chip{border:1.5px solid var(--line);border-radius:20px;padding:6px 13px;cursor:pointer;user-select:none;background:#fff;font-size:13px}
+.chip:hover{border-color:#a9c9bc}
+.chip.on{background:var(--acc2);border-color:var(--acc);color:var(--acc);font-weight:600}
+.chip.on::before{content:"✓ "}
+.note{font-size:13px;border-radius:8px;padding:11px 14px;margin:10px 0;background:var(--acc2);border-left:4px solid var(--acc)}
+.note.warn{background:var(--warn2);border-color:var(--warn)}
+.note.err{background:var(--red2);border-color:var(--red)}
+.note>b:first-child{display:block;margin-bottom:2px}
+code{background:#eef1ec;padding:1px 6px;border-radius:4px;font-size:12.5px;font-family:Consolas,monospace}
+/* поиск */
+.searchbar{display:flex;gap:10px}
+.searchbar input{font-size:16px;padding:13px 16px}
+.filters{display:grid;grid-template-columns:2fr 1fr 1fr 1.4fr;gap:0 18px;margin-top:6px}
+.progress{height:6px;background:#e4ebe7;border-radius:4px;overflow:hidden;margin-top:12px;display:none}
+.progress div{height:100%;width:40%;background:var(--acc);border-radius:4px;animation:pr 1.3s ease-in-out infinite}
+@keyframes pr{0%{margin-left:-40%}100%{margin-left:100%}}
+@keyframes winblink{0%,100%{background:#f5b301;color:#3a2a00;box-shadow:0 0 0 0 rgba(245,179,1,.7)}50%{background:#ffd75e;color:#3a2a00;box-shadow:0 0 0 8px rgba(245,179,1,0)}}
+.btn.win,.win-blink{animation:winblink 1s ease-in-out infinite;border-color:#d99a00!important;font-weight:800}
+.nav button.win-blink .t{color:#3a2a00}
+.btn.opened{background:#e8f3ef;color:var(--acc);border:1px solid #bcdccf}
+.res-me{background:#fff6d6!important}.res-me td{font-weight:700}
+.res-win{background:#e3f6ea}
+.winbox{text-align:center;padding:10px 6px}.winbox .cup{font-size:76px;line-height:1;animation:winblink 1s infinite;display:inline-block;border-radius:50%;padding:10px 18px}
+.winbox h2{font-size:30px;margin:14px 0 6px}
+.chk{display:flex;gap:10px;align-items:flex-start;margin:8px 0;font-size:14px;cursor:pointer}.chk input{margin-top:3px;width:18px;height:18px;flex:0 0 auto}
+.dl:not(.ok):not(.soon):not(.late){background:#eef1ec;color:var(--muted)}
+.mh{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}.mh h2{margin:0;font-size:21px}
+.mh .x{border:0;background:#eef1ec;border-radius:8px;width:36px;height:36px;font-size:17px;cursor:pointer}
+.loading{padding:30px 0;text-align:center;color:var(--muted)}.loading .bar{height:4px;background:#eef1ec;border-radius:3px;overflow:hidden;max-width:320px;margin:0 auto 12px}
+.loading .bar i{display:block;height:100%;width:40%;background:var(--acc);animation:pr 1.2s linear infinite}
+#omodal table{width:100%}
+.licbar{margin:0 0 14px;padding:11px 16px;border-radius:10px;font-size:14px;display:flex;align-items:center;gap:12px;justify-content:space-between}
+.licbar.trial{background:#eef7f2;color:#0c5a45;border:1px solid #bfe0d1}.licbar.warn{background:#fff6e0;color:#8a5a00;border:1px solid #f0d58a}
+.licbar.exp{background:#fdeaea;color:#a02020;border:1px solid #f0bcbc}.licbar .btn{flex:0 0 auto}
+.midbox{font-family:Consolas,monospace;font-size:19px;font-weight:700;letter-spacing:1px;background:#f3f5f2;border:1px dashed #cfd9d4;border-radius:8px;padding:10px 14px;display:inline-block;user-select:all}
+.trk{display:flex;gap:14px;align-items:flex-start;justify-content:space-between;padding:14px 0;border-bottom:1px solid var(--line)}
+.status{font-size:13px;color:var(--muted);margin-top:8px;min-height:20px}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:11px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;color:var(--muted);font-weight:600;white-space:nowrap;background:#fafbf9}
+th.s{cursor:pointer}th.s:hover{color:var(--acc)}
+tr:hover td{background:#fbfcfa}
+td.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:600}
+td a.tn{color:var(--ink);text-decoration:none;font-weight:600}td a.tn:hover{color:var(--acc);text-decoration:underline}
+.sub{font-size:12px;color:var(--muted)}
+.tag{display:inline-block;font-size:11px;background:var(--acc2);color:var(--acc);border-radius:4px;padding:1px 7px;margin:4px 3px 0 0;font-weight:600}
+.dl{display:inline-block;font-size:12px;font-weight:700;border-radius:4px;padding:1px 7px;margin-top:3px}
+.dl.ok{background:var(--acc2);color:var(--acc)}.dl.soon{background:var(--warn2);color:var(--warn)}.dl.late{background:var(--red2);color:var(--red)}
+.done{font-size:12px;color:var(--acc);font-weight:600;margin-top:3px}
+.empty{padding:46px 20px;text-align:center;color:var(--muted)}
+.empty b{display:block;font-size:16px;color:var(--ink);margin-bottom:6px}
+/* модалки */
+.mbg{position:fixed;inset:0;background:rgba(15,25,22,.5);display:none;align-items:flex-start;justify-content:center;padding:34px 20px;overflow:auto;z-index:20}
+.modal{background:#fff;border-radius:14px;max-width:1020px;width:100%;padding:24px 28px;box-shadow:0 20px 60px rgba(0,0,0,.25)}
+.modal h3{margin:0 0 4px;font-size:19px}
+.step{display:flex;gap:14px;margin-top:22px}
+.step .sn{flex:0 0 30px;height:30px;border-radius:50%;background:var(--acc);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center}
+.step .sb{flex:1;min-width:0}
+.step h4{margin:3px 0 4px;font-size:15px}
+.files li{font-family:Consolas,monospace;font-size:12.5px;margin:2px 0}
+.cat{border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin-bottom:12px;background:#fcfdfb}
+.star{background:none;border:0;font-size:22px;cursor:pointer;color:#c3cbc6;line-height:1;padding:2px 4px}
+.star:hover{color:#e0a800;transform:scale(1.15)}.star.on{color:#f0b400}
+mark{background:#fff1a8;color:inherit;border-radius:3px;padding:0 1px}
+.grp{margin-bottom:18px}.grp h3{font-size:15px;margin:0 0 8px;display:flex;align-items:center;gap:8px}
+.grp h3 .cnt{background:var(--acc2);color:var(--acc);border-radius:10px;padding:0 9px;font-size:12px}
+.fitem{display:flex;gap:14px;align-items:flex-start;background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:8px}
+#lots tr.off td{opacity:.45}#lots tr.lot td{border-bottom:0;padding-bottom:4px}#lots tr.lotinfo td{padding-top:0}
+#lots input[data-k=qty],#lots input[data-k=price],#lots input[data-k=planned]{font-variant-numeric:tabular-nums;padding-left:8px;padding-right:8px}
+#lots td{padding-left:6px;padding-right:6px}#lots tr.off td:first-child{opacity:1}
+tr.closed td{opacity:.62}tr.closed:hover td{opacity:1}
+.srcb{display:inline-block;background:#eef1ec;color:var(--ink);border-radius:4px;padding:0 6px;font-size:11px;font-weight:700;margin-right:4px}
+#srcChips .cnt{font-weight:400;opacity:.7}
+.toast{position:fixed;right:24px;bottom:24px;background:var(--ink);color:#fff;padding:12px 18px;border-radius:10px;font-weight:600;opacity:0;transform:translateY(10px);transition:.25s;z-index:50;pointer-events:none}
+.toast.on{opacity:1;transform:none}
+.bar{height:8px;background:#e4ebe7;border-radius:4px;overflow:hidden;margin-top:8px}.bar div{height:100%;background:var(--acc)}
+.welcome-steps{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:18px 0}
+.welcome-steps div{border:1px solid var(--line);border-radius:10px;padding:14px;background:#fafbf9}
+.welcome-steps b{display:flex;align-items:center;gap:8px;margin-bottom:4px}
+.welcome-steps b span{width:24px;height:24px;border-radius:50%;background:var(--acc);color:#fff;font-size:12px;display:flex;align-items:center;justify-content:center}
+.faq details{border-bottom:1px solid var(--line);padding:12px 0}
+.faq summary{cursor:pointer;font-weight:600}
+.faq details p,.faq details ul{color:#3a4743;margin:8px 0 0}
+.hist{display:flex;justify-content:space-between;gap:16px;align-items:center;border-bottom:1px solid var(--line);padding:13px 0}
+.mob-only{display:none!important}
+body.remote .pc-only{display:none!important}
+.menu button{display:grid;grid-template-columns:44px 1fr;grid-template-rows:auto auto;align-items:center;width:100%;text-align:left;background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:10px;font:inherit;cursor:pointer;color:var(--ink)}
+.menu button span{grid-row:1/3;font-size:24px}.menu button small{color:var(--muted)}
+@media(max-width:1000px){.filters,.g3,.welcome-steps{grid-template-columns:1fr 1fr}aside{width:200px;flex-basis:200px}}
+
+/* ======== Телефон (Samsung S20 Ultra: 412×915 CSS px, DPR 3.5; подходит для 360–480) ======== */
+@media (max-width:760px){
+  body{display:block;font-size:15px;-webkit-text-size-adjust:100%}
+  .mob-only{display:flex!important}.dsk,.pc-only,.nav-h,.logo,.side-foot{display:none!important}
+  aside{position:fixed;left:0;right:0;bottom:0;top:auto;width:100%;height:auto;z-index:40;padding-bottom:env(safe-area-inset-bottom);
+    box-shadow:0 -2px 12px rgba(0,0,0,.18);flex-direction:row}
+  .nav{display:flex;padding:4px 6px;gap:2px;overflow:visible}
+  .nav button{flex:1 1 0;flex-direction:column;gap:2px;padding:8px 2px 7px;margin:0;border-radius:10px;font-size:11.5px;min-height:58px;justify-content:center;text-align:center}
+  .nav button .ic,.nav button .n{font-size:21px;width:auto;height:auto;border:0;flex:none}
+  .nav .t small{display:none}.nav .t{line-height:1.1}
+  main{height:auto;min-height:100vh;overflow:visible}
+  .page{padding:14px 12px calc(92px + env(safe-area-inset-bottom))}
+  .ph h1{font-size:21px}.ph p{font-size:13.5px}
+  .card{padding:14px;border-radius:14px}
+  .g2,.g3,.filters,.welcome-steps{grid-template-columns:1fr!important}
+  input[type=text],input[type=number],input[type=email],input[type=password],select,textarea{font-size:16px;padding:12px}
+  .btn{min-height:46px;padding:11px 16px}.btn.sm{min-height:40px}
+  .searchbar{flex-direction:column}.searchbar .btn{width:100%}
+  .row{gap:10px}.row>*{min-width:0}
+  .chip{padding:9px 14px;font-size:14px}
+  /* результаты — карточки */
+  #p-search table thead{display:none}
+  #res tr{display:grid;grid-template-columns:40px 1fr auto;gap:4px 8px;padding:12px 12px 14px;border-bottom:1px solid var(--line)}
+  #res tr.sep{display:block;padding:6px 10px}
+  #res td{display:block;border:0;padding:0;background:none!important}
+  #res td:nth-child(1){grid-row:1/span 5}
+  #res td:nth-child(2){grid-column:2/4;max-width:none!important}
+  #res td:nth-child(3),#res td:nth-child(4){grid-column:2/4;font-size:13px;color:var(--muted)}
+  #res td:nth-child(3)::before{content:"Заказчик: "}
+  #res td:nth-child(5){grid-column:2;text-align:left;font-size:16px}
+  #res td:nth-child(6){grid-column:3;text-align:right;white-space:normal!important;font-size:12.5px}
+  #res td:nth-child(7){grid-column:1/4;margin-top:6px}#res td:nth-child(7) .btn{width:100%}
+  #res .star{font-size:28px;padding:4px}
+  .fitem{flex-wrap:wrap}.fitem>div:last-child{flex:1 1 100%!important;text-align:left!important;display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+  .fitem>div:last-child>div:last-child{flex:1 1 100%}.fitem .btn{width:100%}
+  /* прочие таблицы — блоками */
+  #libRows tr,#expRows tr{display:block;border-bottom:1px solid var(--line);padding:8px 0}
+  #libRows td,#expRows td{display:block;border:0;padding:3px 0}
+  #p-files table thead,#p-profile table thead{display:none}
+  /* модальные окна на весь экран */
+  .mbg{padding:0}
+  .modal{border-radius:0;min-height:100vh;padding:16px 14px calc(30px + env(safe-area-inset-bottom))}
+  .step{gap:10px}.step .sn{flex:0 0 28px;height:28px}
+  #lots tr.lotinfo{display:block;padding:0 0 10px}#lots tr.lotinfo td:first-child{display:none}
+  #lots tr.lot{display:grid;grid-template-columns:34px 1fr 1fr 40px;gap:6px;padding:10px 0;border-bottom:1px solid var(--line);align-items:center}
+  #lots td{border:0;padding:0}#lots td:nth-child(3){grid-column:1/5}#lots td:nth-child(4),#lots td:nth-child(5){grid-column:span 1}
+  #lots td:nth-child(6){grid-column:1/3;text-align:left}#lots td:nth-child(7){grid-column:3/4}#lots td:nth-child(8){grid-column:4/5}
+  #modal table thead{display:none}
+  .hist{flex-direction:column;align-items:stretch}
+  #p-search .ph p,#p-fav .ph p{display:none}
+  #p-search .card>.row,#resHead{flex-direction:column;align-items:stretch!important}
+  #resHead>.row{flex:1 1 auto!important;flex-wrap:nowrap}#resHead .sortlbl{display:none}#resHead select{flex:1}
+  .modal>.row:first-child{flex-wrap:nowrap}.modal>.row:first-child .btn{min-height:38px;padding:6px 10px}
+  .toast{left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));text-align:center}
+}
+</style>
+</head>
+<body>
+
+<aside>
+  <div class="logo">Tender<span>Bot</span><small>Тендеры Кыргызстана</small></div>
+  <div class="nav">
+    <div class="nav-h">Настройка — один раз</div>
+    <button data-p="profile" id="nv-profile" class="dsk"><span class="n">1</span><span class="t">Моя компания<small>реквизиты для документов</small></span></button>
+    <button data-p="cats" id="nv-cats" class="dsk"><span class="n">2</span><span class="t">Что я продаю<small>категории и слова</small></span></button>
+    <button data-p="files" id="nv-files" class="dsk"><span class="n">3</span><span class="t">Документы компании<small>папка: кидайте всё туда</small></span></button>
+    <button data-p="sites" id="nv-sites" class="dsk"><span class="n">4</span><span class="t">Сайты и пароли<small>вход и автозаполнение</small></span></button>
+    <div class="nav-h">Работа</div>
+    <button data-p="search" id="nv-search"><span class="ic">🔍</span><span class="t">Найти тендеры</span></button>
+    <button data-p="fav" id="nv-fav"><span class="ic">⭐</span><span class="t">Избранное <small id="favCount"></small></span></button>
+    <button data-p="packs" id="nv-packs"><span class="ic">📁</span><span class="t">Готовые пакеты</span></button>
+    <button data-p="res" id="nv-res"><span class="ic">🏁</span><span class="t">Вскрытие и итоги <small id="resCount"></small></span></button>
+    <button data-p="more" id="nv-more" class="mob-only"><span class="ic">☰</span><span class="t">Ещё</span></button>
+    <div class="nav-h">Помощь</div>
+    <button data-p="notif" id="nv-notif" class="dsk"><span class="ic">🔔</span><span class="t">Уведомления<small>о вскрытии и победе</small></span></button>
+    <button data-p="phone" id="nv-phone" class="pc-only"><span class="ic">📱</span><span class="t">Телефон<small>доступ по Wi-Fi</small></span></button>
+    <button data-p="license" id="nv-license" class="dsk"><span class="ic">🔑</span><span class="t">Лицензия<small id="licNav"></small></span></button>
+    <button data-p="sec" id="nv-sec" class="dsk"><span class="ic">🔒</span><span class="t">Безопасность<small>пароль и шифрование</small></span></button>
+    <button data-p="fb" id="nv-fb" class="dsk"><span class="ic">💬</span><span class="t">Обратная связь<small>ошибка, идея, вопрос</small></span></button>
+    <button data-p="help" id="nv-help" class="dsk"><span class="ic">❓</span><span class="t">Справка</span></button>
+  </div>
+  <div class="side-foot">
+    <div id="sideInfo">База: нет данных</div>
+    <button onclick="quitApp()">Закрыть программу</button>
+  </div>
+</aside>
+
+<main>
+<div id="licBar" class="licbar" style="display:none"></div>
+<div id="updBar" class="licbar trial" style="display:none"></div>
+
+<!-- =================== ПОИСК =================== -->
+<section class="page" id="p-search">
+  <div class="ph"><h1>Найти тендеры</h1>
+    <p>Пишите как в Google: «камера», «ремонт крыши», «компьютеры для школы». Программа ищет сразу на всех ваших сайтах (zakupki.gov.kg, zakupki.okmot.kg, tenders.kg и добавленных вами) —
+      по названию закупки, заказчику и номеру, понимает разные формы слова, кыргызские окончания и опечатки.</p></div>
+
+  <div class="card">
+    <div class="searchbar">
+      <input type="text" id="q" placeholder="Что ищем? Например: камера видеонаблюдения" autocomplete="off">
+      <button class="btn big" id="btnFind">🔍 Найти</button>
+    </div>
+    <div class="help" style="margin-top:6px">Несколько запросов — через запятую: <code>ноутбук, принтер</code>. Номер объявления тоже можно вписать.</div>
+    <div class="row" style="margin-top:10px;align-items:center;gap:8px"><span class="sub" style="flex:0 0 auto">Сайты:</span>
+      <div class="chips" id="srcChips" style="flex:1 1 auto"></div>
+      <a href="#" class="sub" style="flex:0 0 auto" onclick="go('sites');return false">+ добавить сайт</a></div>
+    <div class="progress" id="prog"><div></div></div>
+    <div class="status" id="status"></div>
+
+    <div style="border-top:1px solid var(--line);margin-top:14px;padding-top:4px">
+    <label class="f">Или покажите всё по моим категориям <span class="sub" style="font-weight:400">— когда строка поиска пустая</span></label>
+    <div class="chips" id="catChips"></div>
+    <details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600;color:var(--acc)">Фильтры</summary>
+      <div class="filters">
+        <div><label class="f">Исключить слова</label><input type="text" id="excl" placeholder="например: аренда, питание"><div class="help">Тендеры с этими словами не покажем</div></div>
+        <div><label class="f">Сумма от, сом</label><input type="number" id="minA" min="0" placeholder="0"></div>
+        <div><label class="f">Сумма до, сом</label><input type="number" id="maxA" min="0" placeholder="без ограничения"></div>
+        <div><label class="f">Вид закупки</label><div class="chips" id="typeChips"><span class="chip" data-v="Товары">Товары</span><span class="chip" data-v="Работы">Работы</span><span class="chip" data-v="Услуги">Услуги</span></div></div>
+      </div>
+      <label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="onlyOpen" checked> Только те, где приём заявок ещё идёт</label>
+    </details></div>
+  </div>
+
+  <div class="card" style="padding:0;overflow:hidden">
+    <div class="row" id="resHead" style="justify-content:space-between;align-items:center;padding:14px 20px">
+      <div><h2 id="resTitle" style="margin:0">Результаты</h2><div class="sub" id="resSub">Введите запрос и нажмите «Найти»</div></div>
+      <div class="row" style="align-items:center;gap:8px;flex:0 0 auto"><span class="sub sortlbl">Сортировать:</span>
+        <select id="sort" style="width:auto">
+          <option value="relevance">Самые подходящие</option><option value="deadline">Сначала срочные</option>
+          <option value="published">Сначала новые</option><option value="amount_desc">Сначала крупные</option>
+          <option value="amount_asc">Сначала мелкие</option></select>
+        <button class="btn ghost sm" id="btnRefresh" title="Загрузить свежие объявления и обновить результаты">⟳ Обновить</button></div>
+    </div>
+    <div style="overflow:auto">
+    <table>
+      <thead><tr><th style="width:44px"></th><th>Название закупки</th><th>Заказчик</th><th>Вид</th>
+        <th class="s" data-s="amount_desc" style="text-align:right" title="Сортировать по сумме">Сумма, сом ↕</th>
+        <th class="s" data-s="deadline" title="Сортировать по сроку">Подать до ↕</th><th></th></tr></thead>
+      <tbody id="res"><tr><td colspan="7"><div class="empty"><b>Здесь появятся тендеры</b>Напишите, что ищете, и нажмите «Найти».</div></td></tr></tbody>
+    </table></div>
+  </div>
+</section>
+
+<!-- =================== ИЗБРАННОЕ =================== -->
+<section class="page" id="p-fav">
+  <div class="ph"><h1>⭐ Избранное</h1>
+    <p>Тендеры, отмеченные звёздочкой. Они сами раскладываются по группам: ваши категории, товары / работы / услуги, заказчики, статус.
+      Кнопка «Обновить» проверяет на сайте сроки и статусы.</p></div>
+  <div class="card">
+    <div class="row" style="justify-content:space-between;align-items:center">
+      <div style="flex:1 1 auto"><label class="f" style="margin-top:0">Разложить по</label>
+        <div class="chips" id="favGroupBy">
+          <span class="chip on" data-v="category">Мои категории</span><span class="chip" data-v="type">Товары / работы / услуги</span>
+          <span class="chip" data-v="status">Статус</span><span class="chip" data-v="org">Заказчик</span>
+          <span class="chip" data-v="method">Метод закупки</span><span class="chip" data-v="site">Сайт</span></div></div>
+      <div style="flex:0 0 auto;text-align:right"><button class="btn" id="btnFavRefresh" onclick="favRefresh()">⟳ Обновить избранное</button>
+        <div class="sub" id="favLog" style="margin-top:4px"></div></div>
+    </div>
+    <div class="row" style="margin-top:10px"><input type="text" id="favQ" placeholder="Поиск в избранном…" oninput="renderFav()"></div>
+  </div>
+  <div id="favList"></div>
+</section>
+
+<!-- =================== ПРОФИЛЬ =================== -->
+<section class="page" id="p-profile">
+  <div class="ph"><h1>Шаг 1. Моя компания</h1>
+    <p>Заполните один раз. Эти данные программа сама вставит в заявку, ценовое предложение, анкету и другие документы.
+      Поля со звёздочкой <span style="color:var(--red)">*</span> — обязательные.</p></div>
+  <div class="card"><div class="row" style="justify-content:space-between"><div><h2>Заполнено: <span id="profPct">0%</span></h2></div></div><div class="bar"><div id="profBar" style="width:0"></div></div></div>
+  <div class="card"><h2>Основные сведения</h2><p class="desc">Как в свидетельстве о регистрации.</p><div class="g3" id="pf-main"></div>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:14px"><input type="checkbox" id="vat_payer"> Мы плательщик НДС <span class="sub">(в заявке будет «цена включает НДС»)</span></label></div>
+  <div class="card"><h2>Руководитель</h2><p class="desc">Кто подписывает документы.</p><div class="g3" id="pf-boss"></div></div>
+  <div class="card"><h2>Адреса и контакты</h2><div class="g3" id="pf-contact"></div></div>
+  <div class="card"><h2>Банковские реквизиты</h2><div class="g3" id="pf-bank"></div></div>
+  <div class="card"><h2>Квалификация</h2><p class="desc">Нужна для анкеты участника и гарантийного письма.</p><div class="g3" id="pf-qual"></div></div>
+  <div class="card"><h2>Опыт аналогичных договоров</h2>
+    <p class="desc">Заказчики почти всегда требуют 1–3 похожих договора. Впишите выполненные договоры — они попадут в документ «Опыт аналогичных договоров».</p>
+    <table><thead><tr><th>Заказчик</th><th>Что поставляли / делали</th><th style="width:90px">Год</th><th style="width:150px">Сумма, сом</th><th>Контакт заказчика</th><th style="width:50px"></th></tr></thead><tbody id="expRows"></tbody></table>
+    <button class="btn ghost sm" style="margin-top:10px" onclick="addExp()">+ Добавить договор</button></div>
+  <div class="row"><button class="btn big" onclick="saveProfile(true)">Сохранить и перейти к шагу 2 →</button><button class="btn ghost" onclick="saveProfile()">Только сохранить</button></div>
+</section>
+
+<!-- =================== КАТЕГОРИИ =================== -->
+<section class="page" id="p-cats">
+  <div class="ph"><h1>Шаг 2. Что я продаю</h1>
+    <p>Опишите товары и услуги, которые вы можете поставить. Программа будет искать тендеры по этим словам.</p></div>
+  <div class="note"><b>Как писать слова</b>Пишите начало слова — так найдутся все формы.
+    <code>камер</code> найдёт «камера», «камеры», «видеокамер», «камераларды». <code>ремонт кровл</code> найдёт «ремонт кровли».
+    Можно писать по-русски и по-кыргызски. В «Исключить» — слова, из-за которых тендер вам не подходит.</div>
+  <div id="catList"></div>
+  <button class="btn ghost" onclick="addCat()">+ Добавить категорию</button>
+  <div class="card" style="margin-top:18px"><h2>Настройки поиска</h2>
+    <div class="g3">
+      <div><label class="f">Сколько объявлений просматривать</label><select id="pages">
+        <option value="5">250 последних — быстро (~1 мин)</option><option value="20">1000 последних — обычно (~3 мин)</option>
+        <option value="40">2000 последних — подробно (~6 мин)</option><option value="80">4000 последних — максимум (~12 мин)</option></select>
+        <div class="help">Чем больше — тем дольше, но меньше пропусков</div></div>
+      <div><label class="f">Проверять сайт автоматически</label><select id="auto">
+        <option value="0">Нет, только по кнопке</option><option value="60">Каждый час</option><option value="180">Каждые 3 часа</option><option value="720">Два раза в день</option></select>
+        <div class="help">Работает, пока программа открыта</div></div>
+      <div><label class="f">Окно браузера при поиске</label><select id="showBr"><option value="">Скрыто (быстрее)</option><option value="1">Показывать (видно, что делает программа)</option></select>
+        <div class="help">Включите, если поиск не находит — увидите, что происходит на сайте</div></div>
+    </div></div>
+  <div class="row"><button class="btn big" onclick="saveSettings(true)">Сохранить и перейти к шагу 3 →</button><button class="btn ghost" onclick="saveSettings()">Только сохранить</button></div>
+</section>
+
+<!-- =================== ФАЙЛЫ =================== -->
+<section class="page" id="p-files">
+  <div class="ph"><h1>Шаг 3. Документы компании</h1>
+    <p>Одна папка для всех документов вашей компании. Просто кладите туда файлы — программа сама поймёт, что это
+      (устав, справка ГНС, договор…), и для каждого тендера подберёт нужные в пакет.</p></div>
+  <div class="card" style="border:2px solid var(--acc)">
+    <div class="row" style="justify-content:space-between;align-items:center">
+      <div style="flex:1 1 400px"><h2>📂 Папка «Документы компании»</h2><div class="sub" id="libPath"></div></div>
+      <div class="row" style="flex:0 0 auto;gap:8px"><button class="btn big" onclick="openLib()">Открыть папку</button>
+        <button class="btn ghost" onclick="loadLib()" title="Перечитать папку">⟳ Обновить</button></div></div>
+    <div class="note" style="margin-top:14px"><b>Как пользоваться</b>Откройте папку и перетащите туда сканы и файлы (PDF, Word, Excel, фото).
+      Раскладывать по подпапкам не обязательно, но так точнее. Называйте файлы понятно: «Справка ГНС 15.11.2026.pdf»,
+      «Договор Мэрия Ош камеры 2025.pdf». Затем нажмите «⟳ Обновить».</div>
+    <div class="g3" id="libFolders" style="margin-top:6px"></div>
+  </div>
+  <div id="libAlerts"></div>
+  <div class="card" style="padding:0;overflow:hidden"><div style="padding:14px 20px"><h2 style="margin:0" id="libTitle">Распознанные документы</h2>
+    <div class="sub">Программа определяет тип по названию файла, подпапке и тексту внутри документа</div></div>
+    <table><thead><tr><th>Файл</th><th>Распознан как</th><th>Дата</th><th>Состояние</th></tr></thead><tbody id="libRows"></tbody></table></div>
+  <div class="card"><h2>📝 Мои шаблоны Word и Excel <span class="sub" style="font-weight:400">— необязательно</span></h2>
+    <p class="desc">Свои бланки (сопроводительное письмо, техническое предложение) с метками, например <code>{{Компания}}</code>. Программа заполнит их для каждого тендера.</p>
+    <div class="row" style="gap:8px"><label class="btn ghost" style="cursor:pointer;flex:0 0 auto">+ Добавить шаблон<input type="file" id="tplUp" multiple hidden accept=".docx,.xlsx,.xlsm"></label>
+      <a class="btn link" style="flex:0 0 auto" href="/api/sample_template">⬇ Пример шаблона</a></div>
+    <div id="tplList" style="margin-top:10px"></div>
+    <div class="g2" style="margin-top:8px">
+      <div><label class="f">Какие документы создавать</label><select id="stdDocs" onchange="api('/api/counter',{std_docs:this.value}).then(()=>toast('Сохранено ✓'))">
+        <option value="auto">Только мои шаблоны (если они есть)</option><option value="always">Мои шаблоны + стандартные документы программы</option><option value="never">Только мои шаблоны, всегда</option></select></div>
+      <div><label class="f">Следующий исходящий номер (Исх.№)</label><div class="row" style="flex-wrap:nowrap"><span id="outPrefix" style="flex:0 0 auto;align-self:center;font-weight:700"></span>
+        <input type="number" id="outNext" min="1" style="max-width:120px"><button class="btn ghost sm" style="flex:0 0 auto" onclick="setOut()">Сохранить</button></div>
+        <div class="help">Каждое письмо с меткой {{ИсхНомер}} получает следующий номер; с нового года счёт начинается с 1</div></div>
+    </div>
+    <details><summary style="cursor:pointer;font-weight:600;color:var(--acc)">Какие метки можно использовать</summary><table style="margin-top:8px" id="phTable"></table></details></div>
+  <div class="card"><h2>📑 Шаблоны «после победы» <span class="sub" style="font-weight:400">— договор, накладная, счёт, счёт-фактура, акт</span></h2>
+    <p class="desc">Заполняются кнопкой «📑 Победили» в избранном или в готовых пакетах. Строки с товарами программа создаёт сама — по одной на каждую позицию,
+      итоги и сумма прописью считаются автоматически. В строке-образце таблицы используйте метки <code>{{т.Наименование}}</code> <code>{{т.Ед}}</code>
+      <code>{{т.Кол}}</code> <code>{{т.Цена}}</code> <code>{{т.Сумма}}</code> <code>{{т.№}}</code>.</p>
+    <label class="btn ghost" style="cursor:pointer">+ Добавить шаблон<input type="file" id="aftUp" multiple hidden accept=".docx,.xlsx,.xlsm"></label>
+    <div id="aftList" style="margin-top:10px"></div></div>
+  <button class="btn big" onclick="go('sites')">Дальше — шаг 4: сайты и пароли →</button>
+</section>
+
+<!-- =================== САЙТЫ =================== -->
+<section class="page" id="p-sites">
+  <div class="ph"><h1>Шаг 4. Сайты и пароли</h1>
+    <p>Добавьте сайты, на которых вы подаёте заявки. Программа сама войдёт в кабинет, будет держать вход активным,
+      войдёт заново, если сайт выкинет из аккаунта, и заполнит формы данными компании и документами.</p></div>
+  <div class="g2">
+    <div class="note"><b>🔒 Безопасность паролей</b>Пароли шифруются средствами Windows и хранятся только на этом компьютере.
+      Расшифровать их может только ваша учётная запись Windows. В окне программы пароль не показывается.</div>
+    <div class="note warn"><b>✋ Последний шаг — за вами</b>Программа заполняет поля и прикрепляет файлы, но никогда не нажимает
+      «Подписать», «Подать» или «Отправить». Проверьте и подпишите ЭЦП сами.</div>
+  </div>
+  <div class="note"><b>⏱ Если сайт выходит из аккаунта при простое</b>Пока окно сайта открыто, программа каждые N минут незаметно
+    обращается к сайту, чтобы сессия не истекала. Если сайт всё же вышел из аккаунта, программа входит заново по сохранённому
+    паролю и повторно заполняет форму. Если вход через ЭЦП, SMS или капчу — она покажет окно и попросит войти вас.</div>
+  <div id="siteList"></div>
+  <button class="btn ghost" onclick="editSite()">+ Добавить сайт</button>
+  <div style="margin-top:18px"><button class="btn big" onclick="go('search')">Готово — к поиску тендеров →</button></div>
+</section>
+
+<!-- =================== ЕЩЁ (телефон) =================== -->
+<section class="page" id="p-more">
+  <div class="ph"><h1>Ещё</h1><p>Настройки и справка</p></div>
+  <div class="menu">
+    <button onclick="go('profile')"><span>🏢</span><b>Моя компания</b><small>реквизиты для документов</small></button>
+    <button onclick="go('cats')"><span>🏷️</span><b>Что я продаю</b><small>категории и слова</small></button>
+    <button onclick="go('files')"><span>📂</span><b>Документы компании</b><small>что распознано, чего не хватает</small></button>
+    <button onclick="go('sites')"><span>🔐</span><b>Сайты и пароли</b><small>вход и автозаполнение</small></button>
+    <button onclick="go('notif')"><span>🔔</span><b>Уведомления</b><small>о вскрытии и победе</small></button>
+    <button onclick="go('license')"><span>🔑</span><b>Лицензия</b><small>пробный период, активация</small></button>
+    <button onclick="go('sec')"><span>🔒</span><b>Безопасность</b><small>пароль и шифрование</small></button>
+    <button onclick="go('fb')"><span>💬</span><b>Обратная связь</b><small>ошибка, идея, вопрос</small></button>
+    <button onclick="go('help')"><span>❓</span><b>Справка</b><small>как пользоваться</small></button>
+  </div>
+  <div class="note" style="margin-top:16px"><b>📱 Вы на телефоне</b>Программа работает на вашем компьютере, телефон подключён к ней по Wi-Fi.
+    Документы скачиваются ZIP-архивом, окна сайтов для автозаполнения открываются на компьютере.</div>
+</section>
+
+<!-- =================== ВСКРЫТИЕ И ИТОГИ =================== -->
+<section class="page" id="p-res">
+  <div class="ph"><h1>🏁 Вскрытие и итоги</h1>
+    <p>Тендеры, на которые вы готовили пакет (и те, что вы отметили сами). После срока подачи программа сама каждые 30 минут смотрит
+      на сайте протокол вскрытия — кто участвовал и с какой ценой — и итоги: кто победил. Если победили вы — кнопка замигает,
+      выскочит сообщение и придёт уведомление на телефон.</p></div>
+  <div class="card"><div class="row" style="justify-content:space-between;align-items:center">
+    <div class="sub" id="resInfo"></div>
+    <button class="btn ghost sm" onclick="resCheckAll()">↻ Проверить все сейчас</button></div>
+    <div id="resList"></div></div>
+</section>
+
+<!-- =================== УВЕДОМЛЕНИЯ =================== -->
+<section class="page" id="p-notif">
+  <div class="ph"><h1>🔔 Уведомления</h1><p>Куда сообщать о вскрытии тендера и о победе.</p></div>
+  <div class="card"><h2>Проверка итогов</h2>
+    <label class="chk"><input type="checkbox" id="nWatch" onchange="saveNotif()"> Следить за вскрытием и итогами тендеров, на которые готовил пакет</label>
+    <label class="chk pc-only"><input type="checkbox" id="nBg" onchange="saveNotif()"> Продолжать проверку, когда окно программы закрыто (программа работает в фоне, пока ждёт итоги)</label>
+    <label class="chk pc-only" id="nAutoRow"><input type="checkbox" id="nAuto" onchange="setAutostart(this.checked)"> Запускать проверку вместе с Windows (без окна) — чтобы итоги проверялись, даже если вы не открывали программу</label>
+    <div class="sub" style="margin-top:6px">Проверка идёт только после срока подачи заявок и до появления итогов (не дольше 45 дней). На сайт ничего не отправляется — программа только смотрит опубликованные протоколы.</div></div>
+  <div class="g2">
+    <div class="card"><h2>📱 Приложение на телефоне</h2>
+      <p class="desc">Приложение TenderBot на Android само проверяет новости с компьютера каждые 15 минут и показывает уведомление, даже если оно закрыто.</p>
+      <ul style="margin:0;padding-left:20px;line-height:1.7"><li>Обновите приложение на телефоне (раздел «Телефон» → QR-код) и войдите по коду.</li>
+        <li>Когда телефон спросит «Разрешить уведомления?» — нажмите «Разрешить».</li>
+        <li>Samsung: Настройки → Приложения → TenderBot → Батарея → «Без ограничений», иначе телефон может «усыплять» проверку.</li>
+        <li>Работает, когда телефон и компьютер в одной сети Wi-Fi. Чтобы получать уведомления где угодно — подключите Telegram →</li></ul></div>
+    <div class="card"><h2>✈️ Telegram (где угодно)</h2>
+      <div id="tgState" class="sub" style="margin-bottom:8px"></div>
+      <ol style="margin:0 0 10px;padding-left:20px;line-height:1.7"><li>В Telegram откройте <b>@BotFather</b> → команда <code>/newbot</code> → придумайте имя → получите токен (длинная строка с двоеточием).</li>
+        <li>Вставьте токен сюда и нажмите «Подключить».</li><li>Откройте своего нового бота, нажмите <b>«Старт»</b>, затем ещё раз «Подключить» — придёт проверочное сообщение.</li></ol>
+      <div class="row"><input type="password" id="tgTok" placeholder="Токен бота от @BotFather" style="flex:1 1 260px">
+        <button class="btn" onclick="tgSetup()">Подключить</button><button class="btn ghost" id="tgOff" onclick="tgOffF()" style="display:none">Отключить</button></div>
+      <div class="sub" style="margin-top:6px">Токен хранится только на этом компьютере. Бот пишет только вам.</div></div>
+  </div>
+  <div class="card"><h2>Последние уведомления</h2><div id="notifList" class="sub">—</div></div>
+</section>
+
+<!-- =================== ЛИЦЕНЗИЯ =================== -->
+<section class="page" id="p-license">
+  <div class="ph"><h1>🔑 Лицензия</h1><p>Пробный период, активация после оплаты и состояние вашей лицензии.</p></div>
+  <div class="card" id="licCard"><div class="sub">Загрузка…</div></div>
+  <div class="card"><h2>Активировать по коду заказа</h2>
+    <p class="desc">После оплаты вы получаете <b>код заказа</b>. Введите его — программа свяжется с сервером активации и привяжет лицензию к этому компьютеру.</p>
+    <div class="row"><input type="text" id="licCode" placeholder="Код заказа, например A1B2-C3D4-E5F6" style="flex:1 1 260px;text-transform:uppercase">
+      <button class="btn" onclick="licActivate()">Активировать</button></div>
+    <div id="licActMsg" class="sub" style="margin-top:8px"></div></div>
+  <div class="card"><h2>Ввести ключ вручную</h2>
+    <p class="desc">Если продавец прислал вам ключ-файл (длинную строку) — вставьте его сюда.</p>
+    <textarea id="licKey" rows="3" placeholder="Вставьте ключ целиком" style="width:100%;font-family:Consolas,monospace;font-size:12px"></textarea>
+    <div class="row" style="margin-top:8px"><button class="btn" onclick="licPaste()">Применить ключ</button></div>
+    <div id="licKeyMsg" class="sub" style="margin-top:8px"></div></div>
+  <div class="card"><h2>Настройка (для продавца)</h2>
+    <p class="desc">Адрес вашего сервера активации. Клиентам менять его не нужно — обычно он уже вписан.</p>
+    <div class="row"><input type="text" id="licUrl" placeholder="https://ваш-сервер:порт" style="flex:1 1 320px">
+      <button class="btn ghost" onclick="licSaveUrl()">Сохранить адрес</button></div></div>
+</section>
+
+<!-- =================== БЕЗОПАСНОСТЬ =================== -->
+<section class="page" id="p-sec">
+  <div class="ph"><h1>🔒 Безопасность</h1><p>Защита ваших данных на этом компьютере.</p></div>
+  <div class="card"><h2>🔐 Шифрование данных</h2>
+    <p>Реквизиты, пароли сайтов, история и скачанные письма <b>зашифрованы</b> средствами Windows и привязаны к вашей учётной записи.
+      Если папку скопируют на другой компьютер или в другой профиль Windows — прочитать её не смогут.</p>
+    <div class="sub">Папки «Документы компании», «Шаблоны» и «Готовые пакеты» не шифруются — иначе их нельзя было бы открывать в Word и Excel.</div></div>
+  <div class="card"><h2>Пароль на вход в программу</h2>
+    <div id="secState" class="sub" style="margin-bottom:10px"></div>
+    <div id="secSet">
+      <div class="row" id="secCurRow" style="display:none"><input type="password" id="secCur" placeholder="Текущий пароль" style="flex:1 1 200px"></div>
+      <div class="row" style="margin-top:8px"><input type="password" id="secNew" placeholder="Новый пароль (хотя бы 4 символа)" style="flex:1 1 200px">
+        <input type="password" id="secNew2" placeholder="Повторите пароль" style="flex:1 1 200px"></div>
+      <div class="row" style="margin-top:8px"><button class="btn" onclick="secSave()">Установить пароль</button>
+        <button class="btn ghost" id="secDel" onclick="secRemove()" style="display:none">Снять пароль</button></div>
+    </div>
+    <div id="secMsg" class="sub" style="margin-top:8px"></div>
+    <div class="note warn" style="margin-top:10px"><b>Запомните пароль</b>Его спрашивают при каждом запуске — и на компьютере, и на телефоне. Восстановить забытый пароль нельзя, но данные не потеряются: пароль можно снять и задать заново, если вы вошли в Windows под своей учётной записью.</div></div>
+  <div class="card"><h2>Доступ с телефона</h2>
+    <p>Телефон подключается к программе по коду из 6 цифр, только в вашей сети Wi-Fi. После 5 неверных попыток подряд вход блокируется на 5 минут.
+      Если установлен пароль на вход — с телефона тоже спросят сначала код, потом пароль. Потеряли телефон — смените код в разделе «Телефон», все телефоны сразу отключатся.</p></div>
+</section>
+
+<!-- =================== ОБРАТНАЯ СВЯЗЬ =================== -->
+<section class="page" id="p-fb">
+  <div class="ph"><h1>💬 Обратная связь</h1><p>Нашли ошибку, есть идея или вопрос — напишите. Обращение придёт разработчику,
+    а ответ и статус вы увидите здесь же.</p></div>
+  <div class="card">
+    <div class="chips" id="fbKind" style="margin-bottom:10px"><span class="chip on" data-v="bug">🐞 Ошибка</span><span class="chip" data-v="idea">💡 Предложение</span><span class="chip" data-v="question">❓ Вопрос</span></div>
+    <textarea id="fbText" rows="6" style="width:100%" placeholder="Что случилось? Что вы делали, что ожидали увидеть и что получилось. Например: «Нажал Подготовить документы на тендере № 2611…, появилась ошибка …»"></textarea>
+    <div class="row" style="margin-top:8px"><input type="text" id="fbContact" placeholder="Как с вами связаться (телефон, Telegram, e-mail) — по желанию" style="flex:1 1 300px"></div>
+    <label class="chk"><input type="checkbox" id="fbDiag" checked> Приложить сведения для диагностики (версия, Windows, последние строки журнала программы)</label>
+    <div class="sub">Пароли, ключи и длинные номера (счета, ИНН) из журнала вырезаются автоматически. <a href="#" onclick="fbShowDiag();return false">Посмотреть, что будет отправлено</a></div>
+    <pre id="fbDiagBox" style="display:none;max-height:260px;overflow:auto;background:#f3f5f2;padding:10px;border-radius:8px;font-size:12px;white-space:pre-wrap"></pre>
+    <div class="row" style="margin-top:12px"><button class="btn" id="fbBtn" onclick="fbSend()">Отправить</button><span id="fbMsg" class="sub"></span></div>
+  </div>
+  <div class="card"><h2>Мои обращения</h2><div id="fbList" class="sub">—</div></div>
+</section>
+
+<!-- =================== ТЕЛЕФОН =================== -->
+<section class="page" id="p-phone">
+  <div class="ph"><h1>📱 Телефон</h1>
+    <p>Пользуйтесь TenderBot с телефона: ищите тендеры, отмечайте избранное, готовьте пакеты. Программа работает на этом компьютере,
+      телефон подключается к ней по домашнему или офисному Wi-Fi.</p></div>
+  <div class="card"><div class="row" style="justify-content:space-between;align-items:center">
+    <div style="flex:1 1 300px"><h2 id="phState">Доступ с телефона выключен</h2><div class="sub">Компьютер и телефон должны быть в одной сети Wi-Fi. Компьютер должен быть включён.</div></div>
+    <button class="btn big" id="phBtn" style="flex:0 0 auto" onclick="phoneToggle()">Включить</button></div>
+    <div class="note warn" id="phFw" style="display:none"><b>Если Windows спросит про брандмауэр</b>Нажмите «Разрешить доступ» и отметьте «Частные сети». Без этого телефон не подключится.</div></div>
+  <div id="phOn" style="display:none">
+    <div class="g2">
+      <div class="card" style="text-align:center"><h2>Код доступа</h2><div id="phCode" style="font-size:44px;font-weight:800;letter-spacing:10px;color:var(--acc);margin:10px 0"></div>
+        <div class="sub">Введите его в телефоне при первом входе</div><button class="btn link" onclick="phoneAct('newcode')">Сменить код (все телефоны выйдут)</button></div>
+      <div class="card" style="text-align:center"><h2>Или наведите камеру телефона</h2><div id="phQr" style="width:210px;margin:6px auto"></div>
+        <div class="sub">Откроется TenderBot в браузере телефона, код введётся сам</div></div>
+    </div>
+    <div class="g2">
+    <div class="card" style="text-align:center"><h2>1. Установите приложение на Android</h2><div id="phQrApk" style="width:190px;margin:6px auto"></div>
+      <div class="sub">Наведите камеру телефона на код → скачайте TenderBot.apk → откройте файл → «Установить».
+        Если телефон спросит — разрешите установку из этого источника. Google может предупредить, что приложение не из Play Маркета, — нажмите «Всё равно установить».</div></div>
+    <div class="card"><h2>2. Подключите приложение</h2><p class="desc">Откройте TenderBot на телефоне и впишите:</p>
+      <div class="sub">Адрес компьютера</div><div id="phAddr" style="font-size:22px;font-weight:700;font-family:Consolas,monospace;margin-bottom:10px"></div>
+      <div class="sub">Код доступа</div><div id="phCode2" style="font-size:22px;font-weight:700;letter-spacing:4px"></div></div>
+    </div>
+    <div class="card"><h2>Подсказки</h2><div id="phAddr" style="font-size:22px;font-weight:700;font-family:Consolas,monospace"></div>
+      <ul style="margin:8px 0 0;padding-left:20px;line-height:1.8">
+        <li>Телефон и компьютер должны быть в одной сети Wi-Fi, а компьютер — включён (программа может быть свёрнута).</li>
+        <li>Можно и без приложения: наведите камеру на код «Или наведите камеру» выше, в Chrome нажмите ⋮ → «Добавить на главный экран».</li>
+        <li>Потеряли телефон? Нажмите «Сменить код» — все подключённые телефоны сразу потеряют доступ.</li></ul></div>
+  </div>
+</section>
+
+<!-- =================== ПАКЕТЫ =================== -->
+<section class="page" id="p-packs">
+  <div class="ph"><h1>Готовые пакеты документов</h1>
+    <p>Все пакеты, которые вы подготовили. Каждый лежит в своей папке и в ZIP-архиве.</p></div>
+  <div class="card"><div class="row" style="justify-content:space-between;align-items:center"><div class="sub" id="outPath"></div>
+    <button class="btn ghost sm" onclick="openFolder()">Открыть общую папку</button></div><div id="histList"></div></div>
+</section>
+
+<!-- =================== СПРАВКА =================== -->
+<section class="page" id="p-help">
+  <div class="ph"><h1>Справка</h1><p>Как пользоваться программой и ответы на частые вопросы.</p></div>
+  <div class="card"><h2>Как это работает — 4 шага</h2>
+    <div class="welcome-steps">
+      <div><b><span>1</span>Моя компания</b>Один раз заполните реквизиты.</div>
+      <div><b><span>2</span>Что я продаю</b>Заведите категории и слова.</div>
+      <div><b><span>3</span>Найти тендеры</b>Нажмите «Найти» — программа соберёт подходящие объявления.</div>
+      <div><b><span>4</span>Подготовить</b>Укажите цену — получите готовый пакет документов.</div>
+    </div></div>
+  <div class="card faq"><h2>Частые вопросы</h2>
+    <details open><summary>Какие документы готовит программа?</summary><ul>
+      <li><b>00 Чек-лист</b> — требования заказчика и чем закрыть каждое;</li>
+      <li><b>01 Конкурсная заявка</b>;</li>
+      <li><b>02 Ценовое предложение</b> — в Word и в Excel (цены можно править, итог пересчитается сам);</li>
+      <li><b>03 Сведения о квалификации</b> (анкета участника);</li>
+      <li><b>04 Опыт аналогичных договоров</b>;</li>
+      <li><b>05 Декларация</b> об отсутствии конфликта интересов;</li>
+      <li><b>06 Гарантийное письмо</b>;</li>
+      <li>ваши шаблоны, ваши постоянные документы и документация заказчика, скачанная из объявления.</li></ul></details>
+    <details><summary>Программа сама подаёт заявку?</summary><p>Нет. Подписать заявку ЭЦП и отправить её на портале zakupki.gov.kg нужно самому — это требование закона.
+      Программа экономит время на поиске и оформлении.</p></details>
+    <details><summary>Можно ли подавать документы без проверки?</summary><p>Нет. Документы составлены по типовым формам. Перед подачей откройте документацию конкретного тендера,
+      сверьте формы, суммы и реквизиты. Чек-лист в пакете поможет ничего не пропустить.</p></details>
+    <details><summary>Поиск ничего не находит</summary><ul>
+      <li>Пишите начало слова: <code>компьютер</code> → <code>компьют</code>.</li>
+      <li>Проверьте, что выбрана категория или вписаны слова.</li>
+      <li>В «Что я продаю» выберите «2000 последних» и нажмите «Обновить с сайта».</li>
+      <li>Снимите галочку «только где приём заявок ещё идёт», чтобы увидеть и завершённые.</li></ul></details>
+    <details><summary>Появилась ошибка при поиске</summary><p>Проверьте интернет и откройте <a href="https://zakupki.gov.kg" target="_blank">zakupki.gov.kg</a> в браузере.
+      Для поиска нужен Microsoft Edge или Google Chrome (Edge есть в любой Windows 10/11). Если портал изменил устройство страниц,
+      отправьте разработчику файл <code>tenderbot.log</code> из папки данных: <span id="dataPath2"></span>.</p></details>
+    <details><summary>Куда класть документы компании?</summary><p>В папку «Документы компании» (раздел 3, кнопка «Открыть папку»).
+      Кладите туда всё: устав, свидетельство, справки, лицензии, договоры, акты, отзывы. Программа сама распознаёт документы по названию и тексту
+      и для каждого тендера подбирает нужные. Договоры для подтверждения опыта выбираются по сходству с предметом закупки.
+      Если файл «не распознан» — переименуйте его понятнее, например «Справка ГНС 15.11.2026.pdf».</p></details>
+    <details><summary>Как программа входит на сайты? Это безопасно?</summary><p>В разделе 4 «Сайты и пароли» вы добавляете сайт, логин и пароль.
+      Пароль шифруется средствами Windows (DPAPI) и хранится только на этом компьютере — расшифровать его может только ваша учётная запись Windows.
+      Программа открывает отдельное окно браузера, входит, заполняет поля и прикрепляет файлы. Кнопки «Подписать», «Подать», «Отправить» она не нажимает никогда.</p></details>
+    <details><summary>Сайт выходит из аккаунта, если долго ничего не делать</summary><p>В настройках сайта выберите «Не давать сайту выходить из аккаунта» —
+      например, каждые 5 минут. Пока окно сайта открыто, программа будет незаметно обращаться к сайту, и сессия не истечёт. Если сайт всё же вышел,
+      программа войдёт заново по сохранённому паролю и при необходимости перезаполнит форму. Если вход по ЭЦП, SMS или с капчей — появится уведомление,
+      и программа подождёт, пока вы войдёте сами.</p></details>
+    <details><summary>Программа заполнила не все поля</summary><p>Незаполненные поля выделяются на сайте жёлтым. Заполните их вручную или добавьте
+      «свои правила» в настройках сайта (Изменить → Дополнительно), например: <code>Контактное лицо = {{Руководитель}}</code>. В следующий раз программа заполнит и их.</p></details>
+    <details><summary>Где хранятся мои данные?</summary><p>Только на этом компьютере, в папке <span id="dataPath"></span>. Готовые пакеты — в папке «Готовые_пакеты» там же.
+      Программа никуда не отправляет ваши реквизиты.</p></details>
+    <details><summary>Как закрыть программу?</summary><p>Кнопка «Закрыть программу» внизу слева. Если просто закрыть окно, программа сама завершится через пару минут
+      (если не включена автоматическая проверка сайта).</p></details>
+    <details><summary>Что такое метки в шаблонах?</summary><p>Это слова в двойных фигурных скобках, например <code>{{ИНН}}</code>. Напишите их в своём Word или Excel файле —
+      при подготовке пакета программа заменит их на данные. Полный список — на странице «Мои документы».</p></details>
+  </div>
+</section>
+</main>
+
+<!-- модалка подготовки -->
+<div class="mbg" id="mbg"><div class="modal" id="modal" style="max-width:1240px"></div></div>
+<!-- приветствие -->
+<div class="mbg" id="wbg"><div class="modal" style="max-width:860px">
+  <h3 style="font-size:24px">Добро пожаловать в TenderBot 👋</h3>
+  <p style="color:var(--muted);margin:4px 0 0">Программа находит подходящие тендеры на zakupki.gov.kg и готовит пакет документов для участия.</p>
+  <div class="welcome-steps">
+    <div><b><span>1</span>Моя компания</b>Реквизиты — один раз, 5 минут.</div>
+    <div><b><span>2</span>Что я продаю</b>Слова, по которым искать.</div>
+    <div><b><span>3</span>Найти тендеры</b>Программа сама просмотрит сайт.</div>
+    <div><b><span>4</span>Подготовить</b>Впишите цену — документы готовы.</div>
+  </div>
+  <div class="note warn"><b>Важно</b>Подписывает и подаёт заявку на портале сам пользователь (ЭЦП). Перед подачей проверьте документы.</div>
+  <div class="row" style="margin-top:18px"><button class="btn big" onclick="closeWelcome('profile')">Начать с шага 1 →</button>
+    <button class="btn ghost" onclick="closeWelcome('search')">Пропустить, сразу к поиску</button></div>
+</div></div>
+<div class="mbg" id="abg"><div class="modal" id="amodal"></div></div>
+<div class="mbg" id="obg"><div class="modal" id="omodal" style="max-width:1100px"></div></div>
+<div class="mbg" id="winbg" style="z-index:200"><div class="modal" style="max-width:560px" id="winmodal"></div></div>
+<div class="mbg" id="sbg"><div class="modal" style="max-width:780px" id="smodal"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const api=(u,b,m)=>fetch(u,{method:m||(b?'POST':'GET'),headers:b?{'Content-Type':'application/json'}:{},body:b?JSON.stringify(b):undefined}).then(r=>r.json());
+const fmt=x=>Number(x||0).toLocaleString('ru-RU',{maximumFractionDigits:2});
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let S={categories:[]}, P={}, ST={}, current=null;
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2600)}
+
+/* ---------- навигация ---------- */
+function go(p){$$('.nav button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));$$('.page').forEach(x=>x.classList.toggle('on',x.id==='p-'+p));
+  $('main').scrollTop=0; if(p==='files')loadFiles(); if(p==='sites')loadSites(); if(p==='fav')loadFav(); if(p==='phone')loadPhone(); if(p==='packs')loadHist(); if(p==='res')loadRes(); if(p==='notif')loadNotif(); if(p==='license')loadLicense(); if(p==='fb')fbList(); if(p==='sec')loadSec(); if(p==='search'){renderChips();loadSrc()}}
+$$('.nav button').forEach(b=>b.onclick=()=>go(b.dataset.p));
+document.addEventListener('click',e=>{const c=e.target.closest('.chip');if(c&&c.closest('#typeChips,#catChips'))c.classList.toggle('on')});
+function marks(){
+  const req=['company_name','inn','director_name','phone','legal_address'];
+  $('#nv-profile').classList.toggle('ok',req.every(k=>P[k]));
+  $('#nv-cats').classList.toggle('ok',(S.categories||[]).some(c=>(c.keywords||[]).length));
+  $('#nv-files').classList.toggle('ok',!!S._filesOk);
+}
+
+/* ---------- профиль ---------- */
+const PF={
+ 'pf-main':[['company_name','Название компании',1,'Без кавычек, например: Тех Сервис'],['legal_form','Форма собственности',0,'ОсОО, ИП, ОАО, ЗАО…'],['inn','ИНН',1,'14 цифр'],
+   ['okpo','Код ОКПО',0,''],['reg_number','Регистрационный номер',0,'Из свидетельства Минюста'],['reg_date','Дата регистрации',0,'дд.мм.гггг']],
+ 'pf-boss':[['director_name','ФИО руководителя',1,'Например: Асанов Бакыт Маратович'],['director_position','Должность',0,'Директор, Генеральный директор…'],['basis','Действует на основании',0,'Обычно: Устава'],
+   ['site_names','Как вас пишут на сайтах',0,'Если в протоколах название другое — впишите его (несколько — через ;). Нужно, чтобы узнать вас среди участников']],
+ 'pf-contact':[['legal_address','Юридический адрес',1,''],['actual_address','Фактический адрес',0,'Если совпадает — можно не заполнять'],['phone','Телефон',1,'+996 …'],['email','E-mail',0,'']],
+ 'pf-bank':[['bank_name','Банк',0,'Например: ОАО «Оптима Банк»'],['bank_bik','БИК',0,''],['bank_account','Расчётный счёт',0,'']],
+ 'pf-qual':[['activity','Основной вид деятельности',0,'Например: оптовая торговля оргтехникой'],['staff','Количество сотрудников',0,''],['years','Сколько лет на рынке',0,''],
+   ['service_center','Сервисный центр / склад',0,'Адрес — часто требуют для техники'],['beneficiaries','Бенефициарные владельцы',0,'ФИО и доля, как на портале']]};
+const ALLPF=Object.values(PF).flat();
+async function loadProfile(){
+  P=await api('/api/profile');
+  for(const [box,fields] of Object.entries(PF))
+    $('#'+box).innerHTML=fields.map(([k,l,r,h])=>`<div><label class="f" for="pf_${k}">${l}${r?' <span class="req">*</span>':''}</label>
+      <input type="text" id="pf_${k}" value="${esc(P[k]||'')}" oninput="profPct()">${h?`<div class="help">${h}</div>`:''}</div>`).join('');
+  $('#vat_payer').checked=!!P.vat_payer;
+  $('#expRows').innerHTML='';(P.experience&&P.experience.length?P.experience:[{}]).forEach(e=>addExp(e));
+  profPct();marks();
+}
+function profPct(){const n=ALLPF.filter(([k])=>$('#pf_'+k)&&$('#pf_'+k).value.trim()).length;const p=Math.round(n/ALLPF.length*100);
+  $('#profPct').textContent=p+'%';$('#profBar').style.width=p+'%'}
+function addExp(e){e=e||{};const tr=document.createElement('tr');
+  tr.innerHTML=['customer','subject','year','amount','contact'].map(k=>`<td><input type="text" data-k="${k}" value="${esc(e[k]||'')}"></td>`).join('')+
+  '<td><button class="btn del sm" title="Удалить строку" onclick="this.closest(\'tr\').remove()">✕</button></td>';$('#expRows').appendChild(tr)}
+async function saveProfile(next){
+  ALLPF.forEach(([k])=>P[k]=$('#pf_'+k).value.trim()); P.vat_payer=$('#vat_payer').checked;
+  P.experience=$$('#expRows tr').map(tr=>Object.fromEntries([...tr.querySelectorAll('input')].map(i=>[i.dataset.k,i.value.trim()]))).filter(e=>Object.values(e).some(Boolean));
+  await api('/api/profile',P); marks();
+  const miss=ALLPF.filter(([k,l,r])=>r&&!P[k]).map(x=>x[1]);
+  toast(miss.length?'Сохранено. Не заполнено: '+miss.join(', '):'Профиль сохранён ✓');
+  if(next)go('cats');
+}
+
+/* ---------- категории ---------- */
+async function loadSettings(){S=await api('/api/settings');$('#pages').value=String(S.pages);if(!$('#pages').value)$('#pages').value='20';
+  $('#auto').value=String(S.auto_minutes||0);if(!$('#auto').value)$('#auto').value='0';$('#showBr').value=S.show_browser?'1':'';renderCats();renderChips();marks()}
+function renderChips(){$('#catChips').innerHTML=S.categories.length?S.categories.map(c=>`<span class="chip ${c.active!==false?'on':''}" data-v="${esc(c.name)}" title="${esc((c.keywords||[]).join(', '))}">${esc(c.name)}</span>`).join('')
+  :'<span class="sub">Категорий пока нет — <a href="#" onclick="go(\'cats\');return false">добавьте их на шаге 2</a></span>'}
+function renderCats(){
+  $('#catList').innerHTML=S.categories.map((c,i)=>`<div class="cat"><div class="g3">
+    <div><label class="f">Название категории</label><input type="text" value="${esc(c.name)}" oninput="S.categories[${i}].name=this.value"><div class="help">Для себя, например «Оргтехника»</div></div>
+    <div><label class="f">Искать слова</label><input type="text" value="${esc((c.keywords||[]).join(', '))}" placeholder="ноутбук, компьют, принтер" oninput="S.categories[${i}].keywords=split(this.value)"><div class="help">Через запятую</div></div>
+    <div><label class="f">Исключить слова</label><input type="text" value="${esc((c.exclude||[]).join(', '))}" placeholder="ремонт, аренда" oninput="S.categories[${i}].exclude=split(this.value)"><div class="help">Необязательно</div></div></div>
+    <div class="row" style="margin-top:10px;justify-content:space-between;align-items:center"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" ${c.active!==false?'checked':''} onchange="S.categories[${i}].active=this.checked"> Включена в поиск по умолчанию</label>
+    <button class="btn del sm" onclick="if(confirm('Удалить категорию «'+S.categories[${i}].name+'»?')){S.categories.splice(${i},1);renderCats()}">Удалить</button></div></div>`).join('')
+    ||'<div class="card empty"><b>Категорий пока нет</b>Нажмите «Добавить категорию».</div>';
+}
+const split=v=>v.split(',').map(s=>s.trim()).filter(Boolean);
+function addCat(){S.categories.push({name:'Новая категория',keywords:[],exclude:[],active:true});renderCats();setTimeout(()=>$$('#catList .cat input')[(S.categories.length-1)*3].select(),50)}
+async function saveSettings(next){S.pages=+$('#pages').value;S.auto_minutes=+$('#auto').value;S.show_browser=!!$('#showBr').value;const {_filesOk,...body}=S;await api('/api/settings',body);renderChips();marks();toast('Сохранено ✓');if(next)go('files')}
+
+/* ---------- поиск ---------- */
+let SRC=[];
+async function loadSrc(){const r=await api('/api/sites');SRC=r.items.filter(x=>x.search);
+  const on=new Set($$('#srcChips .chip.on').map(c=>c.dataset.v));const first=!$$('#srcChips .chip').length;
+  $('#srcChips').innerHTML=SRC.map(x=>`<span class="chip ${first||on.has(x.src)?'on':''}" data-v="${esc(x.src)}">${esc(x.name)} <span class="cnt" data-c="${esc(x.src)}"></span></span>`).join('')
+    ||'<span class="sub">Нет сайтов для поиска — добавьте в «Сайты и пароли»</span>'}
+document.addEventListener('click',e=>{if(e.target.closest('#srcChips .chip'))setTimeout(show,0)});
+function filters(){const q=$('#q').value.trim();return{query:q,sources:$$('#srcChips .chip.on').map(c=>c.dataset.v),exclude:$('#excl').value,min_amount:$('#minA').value,max_amount:$('#maxA').value,
+  categories:q?[]:$$('#catChips .chip.on').map(c=>c.dataset.v),types:$$('#typeChips .chip.on').map(c=>c.dataset.v),
+  only_open:$('#onlyOpen').checked,sort:$('#sort').value}}
+$('#q').addEventListener('keydown',e=>{if(e.key==='Enter')find()});
+$('#btnFind').onclick=find;
+$('#btnRefresh').onclick=()=>fetchSite('refresh');
+$('#sort').onchange=show;
+$$('th.s').forEach(th=>th.onclick=()=>{$('#sort').value=th.dataset.s;show()});
+document.addEventListener('click',e=>{if(e.target.closest('#catChips .chip')){$('#q').value='';setTimeout(show,0)}});
+async function find(){
+  const f=filters();
+  if(!f.query&&!f.categories.length){setStatus('Напишите, что ищете, или выберите категорию.','warn');return}
+  await show();                         // сразу показываем, что уже есть в базе
+  if(f.query) fetchSite('query');       // и ищем на самом сайте
+  else{const st=await api('/api/status');if(st.cache_age_min==null||st.cache_age_min>60)fetchSite('refresh')}
+}
+async function fetchSite(mode){
+  const r=await api('/api/search',{query:mode==='refresh'?'':$('#q').value.trim(),mode});
+  if(r&&r.locked){setStatus(`<b>${esc(r.message||'Пробный период закончился')}</b><button class="btn sm" style="margin-top:8px" onclick="go('license')">Активировать</button>`,'warn');return}
+  if(!r.ok){setStatus(r.msg);return}
+  $('#btnFind').disabled=$('#btnRefresh').disabled=true;$('#prog').style.display='block';
+  setStatus(mode==='refresh'?'Загружаю свежие объявления и ищу по вашим категориям…':'Ищу на сайте zakupki.gov.kg…');poll();
+}
+function setStatus(t,kind){$('#status').innerHTML=kind?`<div class="note ${kind}" style="margin:0">${t}</div>`:esc(t)}
+async function poll(){
+  const st=await api('/api/status');ST=st;
+  if(st.error)setStatus(`<b>Не удалось загрузить объявления</b>${esc(st.error)}`,'err');
+  else if(!st.running&&st.warn)setStatus(`<b>${esc(st.log)}</b>${esc(st.warn)}`,'warn');
+  else setStatus(st.log);
+  if(st.running){setTimeout(poll,1200);show(true)}else{$('#btnFind').disabled=$('#btnRefresh').disabled=false;$('#prog').style.display='none';sideInfo();show()}
+}
+const HL=(text,terms)=>{let h=esc(text);if(!terms||!terms.length)return h;
+  const re=new RegExp('('+terms.filter(t=>t.length>=3).map(t=>t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+')[а-яёa-zөүң]*','gi');
+  return terms.some(t=>t.length>=3)?h.replace(re,'<mark>$&</mark>'):h};
+function leftBadge(d){const cls=d==null?'':d<1?'late':d<3?'soon':'ok';
+  const left=d==null?'':d<0?'приём закрыт':d<1?'осталось '+Math.max(1,Math.round(d*24))+' ч':'осталось '+Math.floor(d)+' дн';return `<span class="dl ${cls}">${left}</span>`}
+async function show(quiet){
+  const f=filters();
+  if(!f.query&&!f.categories.length)return;
+  const r=await api('/api/results',f);
+  $$('#srcChips .cnt').forEach(c=>{const n=(r.src_counts||{})[c.dataset.c];c.textContent=n?'('+n+')':''});
+  $('#resTitle').textContent=r.items.length?`Найдено: ${r.items.length}`:(quiet?'Ищу…':'Ничего не найдено');
+  $('#resSub').textContent=(f.query?`По запросу «${f.query}» · `:'По категориям · ')+`в базе ${r.total_cached} объявлений`+(ST.last_run?` · обновлено ${ST.last_run}`:'');
+  const closedHtml=(r.closed&&r.closed.length)?`<tr class="sep"><td colspan="7"><div style="padding:10px 4px;font-weight:700;color:var(--muted)">Завершённые и закрытые закупки по этому запросу: ${r.closed.length} <span class="sub" style="font-weight:400">— для справки: кто и что покупал раньше</span></div></td></tr>`+r.closed.map(t=>rowHtml(t,true)).join(''):'';
+  if(!r.items.length&&closedHtml&&!quiet){$('#resTitle').textContent='Открытых тендеров сейчас нет';
+    $('#res').innerHTML=`<tr><td colspan="7"><div class="note warn" style="margin:6px 0"><b>Сейчас приём заявок по запросу «${esc(f.query)}» не идёт</b>Ниже — прошлые закупки с этим словом. Отметьте ☆ категорию или включите автопроверку — программа найдёт новые, как только они появятся.</div></td></tr>`+closedHtml;return}
+  if(!r.items.length){if(!quiet)$('#res').innerHTML=`<tr><td colspan="7"><div class="empty">${r.total_cached?'<b>Ничего не найдено</b>Попробуйте другое слово или синоним, уберите фильтры. Если поиск на сайте ещё идёт — результаты появятся сами.':'<b>База объявлений пуста</b>Нажмите «Найти» или «⟳ Обновить».'}</div></td></tr>`;return}
+  $('#res').innerHTML=r.items.map(t=>rowHtml(t,false)).join('')+closedHtml;
+}
+function rowHtml(t,closed){
+    const tags=(t.category?t.category.split(', '):[]).filter(Boolean);
+    return `<tr class="${closed?'closed':''}"><td><button class="star ${t.fav?'on':''}" title="${t.fav?'Убрать из избранного':'В избранное'}" onclick="toggleFav('${t.id}',this)">${t.fav?'★':'☆'}</button></td>
+      <td style="max-width:440px"><a class="tn" href="${t.url}" target="_blank" title="Открыть объявление на сайте">${HL(t.name,t.hl)}</a>
+      <div class="sub"><span class="srcb">${esc(t.source_name||'Госзакупки КР')}</span> № ${t.number} · опубликовано ${esc(t.published)}${t.region?' · '+esc(t.region):''}</div>
+      ${t.site_category?`<div class="sub">Категория сайта: ${esc(t.site_category)}</div>`:''}${tags.map(x=>`<span class="tag">${esc(x)}</span>`).join('')}
+      ${t.prepared?`<div class="done">✓ Пакет подготовлен ${t.prepared.date}</div>`:''}</td>
+      <td>${HL(t.org,t.hl)}</td><td>${esc(t.type)}<div class="sub">${esc(t.method_ru)}</div></td>
+      <td class="num">${t.amount?fmt(t.amount):'<span class="sub">не указана</span>'}</td>
+      <td style="white-space:nowrap">${esc(t.deadline)}<br>${closed?`<span class="dl late">${esc(t.status||'приём закрыт')}</span>`:leftBadge(t.days_left)}</td>
+      <td>${closed?`<a class="btn ghost sm" href="${t.url}" target="_blank">Открыть ↗</a>`:`<button class="btn sm" onclick="openPrep('${t.id}')">${t.prepared?'Подготовить заново':'Подготовить документы →'}</button>`}
+        ${closed||t.prepared||isTracked(t.id)?`<div style="margin-top:6px">${resBtn(t.id)}</div>`:''}</td></tr>`;
+}
+
+/* ---------- избранное ---------- */
+let FAV=[];
+async function toggleFav(id,btn){const r=await api('/api/fav/'+id,{});
+  if(btn){btn.classList.toggle('on',r.fav);btn.textContent=r.fav?'★':'☆';btn.title=r.fav?'Убрать из избранного':'В избранное'}
+  toast(r.fav?'⭐ Добавлено в избранное':'Убрано из избранного');favCount();if($('#p-fav').classList.contains('on'))loadFav()}
+async function favCount(){const r=await api('/api/favorites');FAV=r.items;$('#favCount').textContent=FAV.length?`${FAV.length} шт.`:''}
+async function loadFav(){const r=await api('/api/favorites');FAV=r.items;$('#favCount').textContent=FAV.length?`${FAV.length} шт.`:'';
+  $('#favLog').textContent=r.log||'';$('#btnFavRefresh').disabled=r.refreshing;renderFav();
+  if(r.refreshing)setTimeout(loadFav,1500)}
+document.addEventListener('click',e=>{const c=e.target.closest('#favGroupBy .chip');if(c){$$('#favGroupBy .chip').forEach(x=>x.classList.toggle('on',x===c));renderFav()}});
+function renderFav(){
+  const by=($('#favGroupBy .chip.on')||{dataset:{v:'category'}}).dataset.v, q=$('#favQ').value.toLowerCase();
+  const items=FAV.filter(t=>!q||(t.name+' '+t.org+' '+t.number+' '+(t.note||'')).toLowerCase().includes(q));
+  if(!items.length){$('#favList').innerHTML=`<div class="card empty"><b>${FAV.length?'Ничего не найдено':'В избранном пока пусто'}</b>${FAV.length?'':'В результатах поиска нажмите ☆ рядом с тендером, чтобы добавить его сюда.'}</div>`;return}
+  const groups={};
+  items.forEach(t=>{let g=t.groups[by];(Array.isArray(g)?g:[g]).forEach(x=>(groups[x]=groups[x]||[]).push(t))});
+  const order=Object.keys(groups).sort((a,b)=>(a==='Без категории'||a==='Приём закрыт')-(b==='Без категории'||b==='Приём закрыт')||groups[b].length-groups[a].length);
+  $('#favList').innerHTML=order.map(g=>`<div class="grp"><h3>${esc(g)} <span class="cnt">${groups[g].length}</span></h3>${groups[g].map(t=>`
+    <div class="fitem"><button class="star on" title="Убрать из избранного" onclick="toggleFav('${t.id}')">★</button>
+      <div style="flex:1;min-width:0"><a class="tn" href="${t.url}" target="_blank">${esc(t.name)}</a>
+        <div class="sub">№ ${t.number} · ${esc(t.org)} · ${esc(t.type||'')} · ${esc(t.method_ru||'')}</div>
+        <div style="margin-top:4px">${t.groups.category.filter(c=>c!=='Без категории').map(c=>`<span class="tag">${esc(c)}</span>`).join('')}
+          ${t.site_status?`<span class="tag" style="background:#eef1ec;color:var(--ink)">На сайте: ${esc(t.site_status)}</span>`:''}
+          ${t.prepared?`<span class="done">✓ пакет готов ${t.prepared.date}</span>`:''}</div>
+        <input type="text" placeholder="Заметка: например «уточнить цену у поставщика»" value="${esc(t.note||'')}" style="margin-top:8px;font-size:13px;padding:6px 9px"
+          onchange="api('/api/fav/${t.id}',{note:this.value}).then(()=>toast('Заметка сохранена'))">
+        <div class="sub" style="margin-top:4px">Добавлен ${esc(t.added||'')}${t.updated?' · проверен на сайте '+esc(t.updated):''}${t.update_error?' · <span style="color:var(--red)">не удалось проверить '+esc(t.update_error)+'</span>':''}</div></div>
+      <div style="text-align:right;flex:0 0 auto"><div style="font-weight:700">${fmt(t.amount)} сом</div>
+        <div class="sub">до ${esc(t.deadline)}</div>${leftBadge(t.days_left)}
+        <div style="margin-top:8px;display:flex;gap:6px;flex-direction:column"><button class="btn sm" onclick="openPrep('${t.id}')">Подготовить →</button>
+        ${resBtn(t.id)}
+        <button class="btn ghost sm" onclick="openAfter('${t.id}')">📑 Победили: договор и закрывающие</button></div></div></div>`).join('')}</div>`).join('');
+}
+async function favRefresh(){$('#btnFavRefresh').disabled=true;await api('/api/favorites/refresh',{});toast('Проверяю избранное на сайте…');setTimeout(loadFav,800)}
+
+/* ---------- подготовка ---------- */
+async function openPrep(id){
+  $('#mbg').style.display='flex';
+  $('#modal').innerHTML='<div class="empty"><b>Открываю объявление…</b>Загружаю лоты, требования и документацию с сайта.<div class="progress" style="display:block;max-width:300px;margin:14px auto 0"><div></div></div></div>';
+  let alive=true;(async()=>{while(alive){await new Promise(r=>setTimeout(r,900));if(!alive)break;try{const st=await api('/api/status');
+    const el=$('#modal .empty');if(el&&st.detail_log)el.innerHTML='<b>Открываю объявление…</b>'+esc(st.detail_log)+'<div class="progress" style="display:block;max-width:300px;margin:14px auto 0"><div></div></div>'}catch(e){}}})();
+  const t=await api('/api/detail/'+encodeURIComponent(id)); alive=false; current=t;
+  const det=t.detail||{lots:[],requirements:[],attachments:[],fields:{}}, f=det.fields||{};
+  const need=['company_name','inn','director_name'].filter(k=>!P[k]);
+  $('#modal').innerHTML=`
+  <div class="row" style="justify-content:space-between;align-items:flex-start;flex-wrap:nowrap"><div>
+    <div class="sub">Подготовка документов · закупка № ${t.number}</div><h3>${esc(t.name)}</h3>
+    <div class="sub">${esc(t.org)} · подать до <b>${esc(t.deadline)}</b> · <a href="${t.url}" target="_blank">открыть объявление на сайте ↗</a></div></div>
+    <button class="btn ghost sm" onclick="closeM()" title="Закрыть">✕ Закрыть</button></div>
+  ${det.warning?`<div class="note warn"><b>Карточку объявления не удалось загрузить полностью</b>Документы можно сформировать по данным из списка, но лоты и требования проверьте на сайте.</div>`:''}
+  ${need.length?`<div class="note err"><b>Профиль компании не заполнен</b>В документах будут пропуски. <a href="#" onclick="closeM();go('profile');return false">Заполнить профиль →</a></div>`:''}
+  ${det.org_info&&(det.org_info.address||det.org_info.phone)?`<div class="sub" style="margin-top:6px">📍 ${esc(det.org_info.address||'')} ${det.org_info.phone?' · ☎ '+esc(det.org_info.phone):''}</div>`:''}
+  <div class="step"><div class="sn">1</div><div class="sb"><h4>Лоты и ваша цена</h4>
+    <div class="sub">Отметьте лоты, в которых участвуете. Можно поправить название и количество, удалить лот или добавить свой.
+      Цена — ваша сумма за весь лот; сейчас стоит планируемая сумма заказчика, обычно предлагают меньше.</div>
+    <div class="row" style="margin-top:8px;gap:8px"><button class="btn ghost sm" style="flex:0 0 auto" onclick="lotsAll(true)">✓ Выбрать все</button>
+      <button class="btn ghost sm" style="flex:0 0 auto" onclick="lotsAll(false)">Снять все</button>
+      <span class="sub" style="flex:1 1 auto;align-self:center" id="lotsInfo"></span></div>
+    <table style="margin-top:8px" class="lotsT"><thead><tr><th style="width:36px" title="Участвую">✓</th><th style="width:92px">№ лота</th><th>Наименование</th><th style="width:130px">Кол-во</th><th style="width:88px">Ед. изм.</th>
+      <th style="width:110px;text-align:right">План заказчика</th><th style="width:140px">Ваша сумма, сом</th><th style="width:40px"></th></tr></thead>
+    <tbody id="lots"></tbody></table>
+    <button class="btn ghost sm" style="margin-top:8px" onclick="lotRow({number:'',name:'',amount:'',manual:true},true)">+ Добавить лот / позицию</button>
+    <div class="row" style="margin-top:10px;align-items:center"><div style="max-width:240px"><label class="f">Быстро снизить цены выбранных лотов на, %</label><input type="number" id="disc" placeholder="например 5" oninput="applyDisc()"></div>
+      <div style="text-align:right;font-size:15px">Итого ваше предложение: <b id="tot"></b></div></div></div></div>
+  <div class="step"><div class="sn">2</div><div class="sb"><h4>Условия</h4><div class="g2">
+    <div><label class="f">Срок поставки / выполнения</label><input type="text" id="deliv" value="${esc(f._delivery||'')}" placeholder="например: 10 календарных дней"></div>
+    <div><label class="f">Гарантийный срок</label><input type="text" id="warr" value="${esc(f._warranty||'')}" placeholder="например: 12 месяцев"></div></div>
+    <div class="sub" style="margin-top:6px">Срок поставки попадёт в гарантийное письмо: «…в течение <b>${esc(f._delivery||'3 рабочих дней')}</b> после заключения договора». Пишите так, чтобы фраза читалась.</div>
+    <div style="margin-top:14px;border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:#fafbf9">
+      <b>Гарантийное обеспечение (ГОКЗ / ГОПП) — для платёжного поручения</b>
+      <div class="g3">
+        <div><label class="f">Процент</label><input type="number" step="any" id="gPct" value="${esc((t.gopp_prefill||{}).percent||'')}" oninput="gCalc()" placeholder="например 2"></div>
+        <div><label class="f">Сумма, сом</label><input type="number" step="any" id="gAmt" placeholder="считается сама"><div class="help" id="gWords"></div></div>
+        <div><label class="f">БИК банка получателя</label><input type="text" id="gBik" value="${esc((t.gopp_prefill||{}).bik||'')}"></div>
+        <div><label class="f">Счёт получателя</label><input type="text" id="gAcc" value="${esc((t.gopp_prefill||{}).account||'')}"></div>
+        <div style="grid-column:span 2"><label class="f">Банк получателя</label><input type="text" id="gBank" value="${esc((t.gopp_prefill||{}).bank||'')}" placeholder='например: ОАО "Айыл Банк"'></div>
+      </div>
+      ${(t.gopp_prefill||{}).from_letter?`<div class="note" style="margin:8px 0 0"><b>✓ Реквизиты взяты из письма заказчика</b>«${esc((det.bank||{}).letter||'')}» (${esc((det.bank||{}).how||'')}). Сверьте с письмом — сканы иногда распознаются с ошибками.
+          ${det.bank_letter?` <a href="${det.bank_letter.url}" target="_blank">Открыть письмо ↗</a>`:''}</div>`
+        :det.bank_letter?`<div class="note warn" style="margin:8px 0 0"><b>Письмо с реквизитами есть, но прочитать его не удалось</b>${esc((det.bank||{}).how||det.bank_error||'')}. <a href="${det.bank_letter.url}" target="_blank">Открыть письмо ↗</a> и впишите реквизиты — программа их запомнит.</div>`
+        :`<div class="help">Письма с реквизитами в объявлении нет — впишите из документации. Программа запомнит их для этого заказчика.</div>`}
+    </div>
+    <div class="sub" style="margin-top:8px">Исходящий номер для писем: <b>${esc(t.out_number||'')}</b> (дальше по порядку), дата — сегодняшняя.</div>
+    </div></div>
+  <div class="step"><div class="sn">3</div><div class="sb"><h4>Требования заказчика и ваши документы</h4>
+    ${reqHtml(t.req_analysis)}
+
+    ${det.attachments.length?`<div style="margin-top:10px"><b>Документация заказчика:</b> ${det.attachments.map(a=>`<a href="${a.url}" target="_blank">${esc(a.name)}</a>`).join(', ')}</div>`:''}
+    <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="dl" checked> Скачать документацию заказчика в пакет</label></div></div>
+  <div class="step"><div class="sn">4</div><div class="sb"><h4>Сформировать</h4>
+    <button class="btn big" id="btnBuild" onclick="build()">📄 Сформировать пакет документов</button><div id="buildRes"></div></div></div>`;
+  (det.lots||[]).forEach(l=>lotRow(l));total();gCalc();
+}
+function lotRow(l,focus){
+  const tr=document.createElement('tr');tr.className='lot';tr.dataset.planned=l.amount||0;
+  tr.innerHTML=`<td><input type="checkbox" data-k="on" checked onchange="lotOn(this)" style="width:20px;height:20px"></td>
+    <td><input type="text" data-k="number" value="${esc(l.number||'')}" placeholder="№"></td>
+    <td><input type="text" data-k="name" value="${esc(l.name||'')}" placeholder="Наименование лота или товара" title="${esc(l.name||'')}"></td>
+    <td><input type="number" value="${l.qty||1}" min="0" step="any" data-k="qty"></td><td><input type="text" value="${esc(l.unit||'шт')}" data-k="unit"></td>
+    <td class="num">${l.manual?`<input type="number" step="any" data-k="planned" placeholder="0" oninput="this.closest('tr').dataset.planned=this.value||0;total();gCalc()" style="text-align:right">`:fmt(l.amount)}</td>
+    <td><input type="number" value="${l.amount||''}" step="any" data-k="price" oninput="total()"></td>
+    <td><button class="btn del sm" title="Удалить лот" onclick="lotDel(this)">✕</button></td>`;
+  $('#lots').appendChild(tr);
+  const prods=l.products||[];
+  if(l.place||prods.length){const info=document.createElement('tr');info.className='lotinfo';
+    info.innerHTML=`<td></td><td colspan="7"><div class="sub">${l.place?`📍 ${esc(l.place)}`:''}${l.delivery?` · 🚚 ${esc(l.delivery.length>90?l.delivery.slice(0,90)+'…':l.delivery)}`:''}</div>
+      ${prods.length?`<div class="sub" style="margin-top:3px"><b>Состав лота:</b> ${prods.map(p=>`${esc(p.name)} — <b>${fmt(p.qty)}</b> ${esc(p.unit)}`).join(' · ')}</div>`:''}</td>`;
+    $('#lots').appendChild(info)}
+  if(focus)tr.querySelector('[data-k=name]').focus();total();
+}
+const RQS={have:['ok','✓ есть'],expired:['soon','⚠ устарела'],get:['late','✕ нужно получить'],sample:['soon','📝 подготовим образец']};
+function reqHtml(a){
+  if(!a||!a.rows||!a.rows.length)return '<div class="sub">Требования автоматически не распознаны — посмотрите их в объявлении на сайте.</div>';
+  const keys=a.samples||[];
+  return `<table style="margin-top:6px"><thead><tr><th>Требование</th><th style="width:44%">Документ и что с ним</th></tr></thead><tbody>${a.rows.map(r=>`<tr><td style="font-size:13px">${esc(r.req)}</td>
+    <td>${r.docs.length?r.docs.map(d=>`<div style="margin-bottom:6px"><b style="font-size:13px">${esc(d.name)}</b><br><span class="dl ${RQS[d.status][0]}">${RQS[d.status][1]}</span>
+      <span class="sub">${esc(d.note)}</span></div>`).join(''):'<span class="sub">Проверьте вручную</span>'}</td></tr>`).join('')}</tbody></table>
+    ${keys.length?`<div class="note" style="margin-top:10px"><b>Образцы недостающих документов</b>Программа подготовит по 2–3 варианта, уже заполненные вашими данными и данными тендера.
+      Выберите, какие нужны:<div class="chips" id="smpChips" style="margin-top:8px">${keys.map(k=>`<span class="chip on" data-v="${k}">${esc(SMPN[k]||k)}</span>`).join('')}</div></div>`:''}
+    ${a.rows.some(r=>r.docs.some(d=>d.status==='get'||d.status==='expired'))?`<div class="note warn"><b>Официальные документы нужно получить самим</b>Справки, лицензии и сертификаты выдают госорганы, банки и производители — программа их не составляет.
+      Когда получите, положите в «Документы компании», и программа будет прикладывать их сама.</div>`:''}`;
+}
+const SMPN={experience:'Опыт аналогичных договоров',conflict:'Конфликт интересов / аффилированность',warranty:'Гарантийное письмо',service:'Сервисный центр',
+  techspec:'Техническое предложение',estimate:'Смета / калькуляция',photos:'Фототаблица',staff:'Сведения о персонале',equipment:'Материально-техническая база',contract:'Согласие с проектом договора'};
+document.addEventListener('click',e=>{const c=e.target.closest('#smpChips .chip');if(c)c.classList.toggle('on')});
+function lotOn(cb){const tr=cb.closest('tr');tr.classList.toggle('off',!cb.checked);const n=tr.nextElementSibling;if(n&&n.classList.contains('lotinfo'))n.classList.toggle('off',!cb.checked);total();gCalc()}
+function lotDel(btn){const tr=btn.closest('tr');const n=tr.nextElementSibling;if(n&&n.classList.contains('lotinfo'))n.remove();tr.remove();total();gCalc()}
+function lotsAll(on){$$('#lots [data-k=on]').forEach(c=>{c.checked=on;lotOn(c)})}
+function selRows(){return $$('#lots tr.lot').filter(tr=>tr.querySelector('[data-k=on]').checked)}
+function total(){const rows=selRows();const s=rows.reduce((a,tr)=>a+(+tr.querySelector('[data-k=price]').value||0),0);
+  const pl=rows.reduce((a,tr)=>a+(+tr.dataset.planned||0),0);const all=$$('#lots tr.lot').length;
+  if($('#lotsInfo'))$('#lotsInfo').textContent=`Выбрано лотов: ${rows.length} из ${all}`;
+  $('#tot').innerHTML=fmt(s)+' сом'+(pl&&s?` <span class="sub">(${s<=pl?'на '+((1-s/pl)*100).toFixed(1)+'% ниже плана':'⚠ выше плана заказчика'})</span>`:'')}
+function gCalc(){if(!$('#gPct'))return;const pct=+$('#gPct').value||0;const plan=selRows().reduce((a,tr)=>a+(+tr.dataset.planned||0),0)||(+current.amount||0);
+  $('#gAmt').value=pct&&plan?Math.round(plan*pct)/100:''}
+function applyDisc(){const p=+$('#disc').value||0;selRows().forEach(tr=>{const pl=+tr.dataset.planned||0;if(pl)tr.querySelector('[data-k=price]').value=Math.round(pl*(1-p/100)*100)/100});total()}
+function closeM(){$('#mbg').style.display='none';show()}
+async function build(){
+  const v=(tr,k)=>(tr.querySelector(`[data-k=${k}]`)||{}).value||'';
+  const lots=selRows().map(tr=>({number:v(tr,'number'),name:v(tr,'name').trim(),qty:v(tr,'qty'),unit:v(tr,'unit'),price:v(tr,'price'),planned:tr.dataset.planned,amount:tr.dataset.planned}))
+    .filter(l=>l.name||l.price);
+  if(!lots.length){$('#buildRes').innerHTML='<div class="note err"><b>Не выбран ни один лот</b>Отметьте галочкой лоты, в которых участвуете, или добавьте позицию.</div>';return}
+  if(lots.some(l=>!+l.price)){$('#buildRes').innerHTML='<div class="note warn"><b>Не у всех выбранных лотов указана цена</b>Впишите «Вашу сумму» или снимите галочку с лота.</div>';return}
+  const b=$('#btnBuild');b.disabled=true;b.textContent='Формирую…';
+  const r=await api('/api/prepare/'+current.id,{lots,delivery:$('#deliv').value,warranty:$('#warr').value,download:$('#dl').checked,
+    samples:true,sample_keys:$$('#smpChips .chip.on').map(c=>c.dataset.v),
+    gopp:{percent:$('#gPct').value,amount:$('#gAmt').value,account:$('#gAcc').value.trim(),bank:$('#gBank').value.trim(),bik:$('#gBik').value.trim()}});
+  b.disabled=false;b.textContent='📄 Сформировать заново';
+  if(r.error){$('#buildRes').innerHTML=`<div class="note err"><b>Ошибка</b>${esc(r.error)}</div>`;return}
+  $('#buildRes').innerHTML=`<div class="note" style="margin-top:14px"><b>✓ Пакет готов</b>
+    <ul class="files">${r.files.map(f=>`<li>${esc(f)}</li>`).join('')}</ul>
+    <div class="row" style="margin-top:10px"><button class="btn" onclick='openFolder(${JSON.stringify(r.folder)})'>📂 Открыть папку</button>
+    <a class="btn ghost" href="/api/download/${encodeURIComponent(r.zip)}">⬇ Скачать ZIP</a>
+    <button class="btn ghost" onclick="openAfter(current.id)">📑 Победили? Договор и закрывающие →</button></div>
+    <div class="sub" style="margin-top:8px">🏁 Тендер добавлен в «Вскрытие и итоги»: после срока подачи программа сама проверит протокол и сообщит, если вы победили.</div></div>
+    ${r.lib_files&&r.lib_files.length?`<div class="note"><b>Подобрано из «Документов компании»: ${r.lib_files.length}</b>${r.lib_files.map(f=>`${esc(f.type_name)}: ${esc(f.file)} <span class="sub">(${esc(f.why)})</span>`).join('<br>')}</div>`:''}
+    ${r.lib_missing&&r.lib_missing.length?`<div class="note err"><b>Не хватает документов</b>${r.lib_missing.map(esc).join(' · ')}<br><a href="#" onclick="closeM();go('files');return false">Открыть «Документы компании» →</a></div>`:''}
+    <div class="step"><div class="sn">5</div><div class="sb"><h4>Заполнить на сайте <span class="sub" style="font-weight:400">— необязательно</span></h4>
+      <div class="sub">Программа откроет сайт, войдёт в кабинет, заполнит поля данными компании и прикрепит файлы пакета. Нажать «Подписать / Подать» нужно вам.</div>
+      <div class="row" style="margin-top:8px"><div><label class="f">Сайт</label><select id="afSite">${SITES.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></div>
+        <div style="flex:2"><label class="f">Страница с формой заявки</label><input type="text" id="afUrl" value="${esc(current.url)}" placeholder="адрес страницы; пусто — откроется главная/кабинет"></div>
+        <button class="btn" style="flex:0 0 auto" id="btnAf" onclick="autofillGo()">🌐 Открыть и заполнить</button></div>
+      ${SITES.length?'':'<div class="note warn">Сайты не добавлены. <a href="#" onclick="closeM();go(\'sites\');return false">Добавить сайт →</a></div>'}
+      <div id="afRes"></div></div></div>
+    <div class="note warn"><b>Что дальше</b>1) Откройте «00_Чек-лист» и пройдитесь по пунктам. 2) Проверьте суммы и реквизиты. 3) Приложите свежие справки.
+    4) Подпишите ЭЦП и подайте заявку на сайте до <b>${esc(current.deadline)}</b>.</div>`;
+}
+function openFolder(p){if(ST.remote){toast('Папка откроется на компьютере. На телефоне скачайте ZIP.')}api('/api/open_folder',{path:p||''})}
+async function autofillGo(){
+  const b=$('#btnAf');b.disabled=true;
+  const r=await api('/api/autofill/'+current.id,{site_id:$('#afSite').value,url:$('#afUrl').value});
+  if(r.error){$('#afRes').innerHTML=`<div class="note err">${esc(r.error)}</div>`;b.disabled=false;return}
+  $('#afRes').innerHTML='<div class="status">Открываю сайт…</div>';
+  watchJob(r.job,j=>{b.disabled=false;
+    if(j.state==='error'){$('#afRes').innerHTML=`<div class="note err"><b>Не получилось</b>${esc(j.msg)}</div>`;return}
+    const rp=j.report||{filled:[],attached:[],unknown:[]};
+    $('#afRes').innerHTML=`<div class="note"><b>✓ Заполнено полей: ${rp.filled.length}, прикреплено файлов: ${rp.attached.length}</b>
+      ${rp.filled.map(f=>`${esc(f.field)} → <b>${esc(f.value)}</b>`).join('<br>')}
+      ${rp.attached.map(a=>`<br>📎 ${esc(a.field)} → ${esc(a.files.join(', '))}`).join('')}</div>
+      ${rp.unknown.length?`<div class="note warn"><b>Не распознано — заполните вручную (выделены жёлтым на сайте)</b>${rp.unknown.map(esc).join(' · ')}
+        <div class="sub">Можно добавить свои правила в настройках сайта, тогда в следующий раз программа заполнит и их.</div></div>`:''}
+      <div class="note warn"><b>Окно сайта открыто</b>Проверьте данные и сами нажмите «Подписать / Подать». Программа держит вход активным, пока окно открыто.</div>`},
+    j=>{if(j.state==='running')$('#afRes').innerHTML=`<div class="status">${esc(j.msg)}</div>`});
+}
+
+/* ---------- документы компании ---------- */
+let LIB=null;
+async function loadFiles(){loadLib();loadTpl();loadAft()}
+async function loadLib(){
+  const r=await api('/api/library');LIB=r;
+  $('#libPath').innerHTML='Расположение: <code>'+esc(r.root)+'</code>';
+  $('#libFolders').innerHTML=Object.entries(r.folders).map(([k,v])=>`<div style="border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-top:10px;cursor:pointer;background:#fafbf9" onclick="openLib('${k}')" title="Открыть подпапку">
+    <b>📁 ${esc(k.replace(/^\d+_/,'').replace(/_/g,' '))}</b><div class="sub">${esc(v)}</div></div>`).join('');
+  const sm=r.summary;let al='';
+  if(sm.missing.length)al+=`<div class="note err"><b>Не хватает основных документов (${sm.missing.length})</b>${sm.missing.map(m=>esc(m.name)).join(' · ')}</div>`;
+  if(sm.expired.length)al+=`<div class="note warn"><b>Пора обновить справки</b>${sm.expired.map(e=>`${esc(e.file)} — ${e.age_days} дн.`).join('<br>')}<br><span class="sub">Справки ГНС и Соцфонда обычно должны быть не старше 30 дней.</span></div>`;
+  if(!sm.missing.length&&!sm.expired.length&&sm.total)al='<div class="note"><b>✓ Основные документы на месте</b>Программа будет подбирать их в пакеты автоматически.</div>';
+  $('#libAlerts').innerHTML=al;
+  $('#libTitle').textContent=`Распознанные документы: ${sm.total}`;
+  $('#libRows').innerHTML=r.items.map(i=>`<tr><td><b>${esc(i.file)}</b><div class="sub">${esc(i.rel)}</div></td>
+    <td>${i.type==='other'?'<span style="color:var(--warn)">Не распознан</span><div class="sub">переименуйте файл понятнее</div>':esc(i.type_name)}</td>
+    <td>${esc(i.date)}</td><td>${i.expired?`<span class="dl soon">устарела (${i.age_days} дн.)</span>`:'<span class="dl ok">в порядке</span>'}</td></tr>`).join('')
+    ||'<tr><td colspan="4"><div class="empty"><b>Папка пока пуста</b>Нажмите «Открыть папку» и положите туда документы компании.</div></td></tr>';
+  S._filesOk=sm.total>0&&!sm.missing.length;marks();
+}
+function openLib(sub){api('/api/library/open',{sub:sub||''}).then(r=>{if(!r.ok)toast('Откройте вручную: '+(r.path||''))})}
+async function loadTpl(){
+  const r=await api('/api/templates_info');
+  $('#tplList').innerHTML=r.items.map(x=>`<div style="border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:8px">
+     <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:nowrap"><b style="flex:1 1 auto">📝 ${esc(x.file)}</b>
+     <button class="btn link sm" style="color:var(--red);flex:0 0 auto" onclick="delFile('templates','${encodeURIComponent(x.file)}')">удалить</button></div>
+     <div class="sub">${x.marks.length?'Меняется автоматически: '+x.marks.map(m=>`<code>${esc(PH_NAMES[m]||m)}</code>`).join(' '):'<span style="color:var(--warn)">Меток нет — файл будет просто скопирован</span>'}</div></div>`).join('')
+    ||'<div class="sub">Шаблонов нет</div>';
+  $('#phTable').innerHTML='<tr><th>Метка</th><th>Что подставится</th></tr>'+Object.entries(PH).map(([k,v])=>`<tr><td><code>{{${k}}}</code></td><td>${v}</td></tr>`).join('');
+  const c=await api('/api/counter');$('#stdDocs').value=c.std_docs;const [yy,n]=c.next.split('-');$('#outPrefix').textContent=yy+'-';$('#outNext').value=+n;
+}
+async function loadAft(){
+  const r=await api('/api/templates_info?kind=after');
+  $('#aftList').innerHTML=r.items.map(x=>`<div style="border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:8px">
+     <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:nowrap"><b style="flex:1 1 auto">📑 ${esc(x.file)}</b>
+     <button class="btn link sm" style="color:var(--red);flex:0 0 auto" onclick="delAft('${encodeURIComponent(x.file)}')">удалить</button></div>
+     <div class="sub">${x.marks.length?'Меняется автоматически: '+x.marks.filter(m=>!m.startsWith('т.')).map(m=>`<code>${esc(m)}</code>`).join(' ')+(x.marks.some(m=>m.startsWith('т.'))?' + <b>таблица товаров</b>':''):'Меток нет'}</div></div>`).join('')||'<div class="sub">Шаблонов нет</div>'}
+async function delAft(n){if(!confirm('Удалить шаблон?'))return;await api('/api/files/after/'+n,null,'DELETE');loadAft()}
+$('#aftUp').onchange=async e=>{const fd=new FormData();[...e.target.files].forEach(f=>fd.append('files',f));await fetch('/api/files/after',{method:'POST',body:fd});e.target.value='';loadAft();toast('Шаблоны добавлены ✓')};
+
+/* ---------- после победы ---------- */
+let AW=null;
+async function openAfter(id){
+  $('#abg').style.display='flex';$('#amodal').innerHTML='<div class="empty"><b>Готовлю данные…</b></div>';
+  const r=await api('/api/afterwin/'+encodeURIComponent(id));if(r.error){$('#amodal').innerHTML=`<div class="note err">${esc(r.error)}</div>`;return}
+  AW={id,...r};const d=r.deal;
+  const F=(k,l,h,ph)=>`<div><label class="f">${l}</label><input type="text" id="aw_${k}" value="${esc(d[k]||'')}" placeholder="${esc(ph||'')}">${h?`<div class="help">${h}</div>`:''}</div>`;
+  $('#amodal').innerHTML=`<div class="row" style="justify-content:space-between;flex-wrap:nowrap;align-items:flex-start"><div>
+    <div class="sub">После победы · закупка № ${esc(r.tender.number)}</div><h3>📑 Договор и закрывающие документы</h3><div class="sub">${esc(r.tender.name)} · ${esc(r.tender.org)}</div></div>
+    <button class="btn ghost sm" style="flex:0 0 auto" onclick="$('#abg').style.display='none'">✕ Закрыть</button></div>
+  <div class="note" style="margin-top:10px">Будут заполнены: ${r.templates.map(esc).join(', ')||'<b>шаблонов нет — добавьте в «Документы компании»</b>'}</div>
+  <div class="step"><div class="sn">1</div><div class="sb"><h4>Договор</h4><div class="g3">
+    ${F('contract_no','№ договора','Как в договоре заказчика','26/14')}${F('contract_date','Дата договора','дд.мм.гггг')}${F('subject','Предмет договора','Вставится: «поставить … (далее – Товар)»')}
+    <div style="grid-column:1/-1">${F('delivery_address','Адрес поставки','Куда доставлять товар')}</div></div></div></div>
+  <div class="step"><div class="sn">2</div><div class="sb"><h4>Покупатель <span class="sub" style="font-weight:400">— программа запомнит для этого заказчика</span></h4><div class="g3">
+    ${F('buyer','Наименование')}${F('buyer_address','Адрес')}${F('buyer_inn','ИНН')}
+    ${F('buyer_bank','Банк')}${F('buyer_bik','БИК')}${F('buyer_account','Расчётный счёт')}
+    ${F('buyer_position','Должность руководителя','Для подписи: «Директор»')}${F('buyer_fio','ФИО для подписи','А.Б. Токтосунова')}
+    ${F('buyer_by','«в лице …» (кого?)','директора Токтосуновой А.Б.')}${F('buyer_basis','Действует на основании','Устава')}</div></div></div>
+  <div class="step"><div class="sn">3</div><div class="sb"><h4>Накладная, счёт, счёт-фактура, акт</h4><div class="g3">
+    ${F('doc_no','Номер документов','Следующий по порядку, можно изменить')}${F('doc_date','Дата документов','дд.мм.гггг')}</div></div></div>
+  <div class="step"><div class="sn">4</div><div class="sb"><h4>Товары / услуги</h4>
+    <table><thead><tr><th>Наименование</th><th style="width:100px">Ед.</th><th style="width:110px">Кол-во</th><th style="width:140px">Цена за ед.</th><th style="width:130px;text-align:right">Сумма</th><th style="width:40px"></th></tr></thead><tbody id="awItems"></tbody></table>
+    <div class="row" style="justify-content:space-between;align-items:center;margin-top:8px"><button class="btn ghost sm" style="flex:0 0 auto" onclick="awAdd({})">+ Добавить позицию</button>
+      <div style="flex:0 0 auto;font-size:15px">Итого: <b id="awTot"></b></div></div></div></div>
+  <div class="step"><div class="sn">5</div><div class="sb"><button class="btn big" id="awBtn" onclick="awBuild()">📄 Сформировать документы</button><div id="awRes"></div></div></div>`;
+  r.items.forEach(awAdd);awTot();
+}
+function awAdd(it){const tr=document.createElement('tr');
+  tr.innerHTML=`<td><input type="text" data-k="name" value="${esc(it.name||'')}"></td><td><input type="text" data-k="unit" value="${esc(it.unit||'шт')}"></td>
+   <td><input type="number" step="any" data-k="qty" value="${it.qty??1}" oninput="awTot()"></td><td><input type="number" step="any" data-k="price" value="${it.price??''}" oninput="awTot()"></td>
+   <td class="num" data-sum></td><td><button class="btn del sm" onclick="this.closest('tr').remove();awTot()">✕</button></td>`;$('#awItems').appendChild(tr);awTot()}
+function awItems(){return $$('#awItems tr').map(tr=>Object.fromEntries([...tr.querySelectorAll('input')].map(i=>[i.dataset.k,i.type==='number'?+i.value:i.value.trim()])))}
+function awTot(){let t=0;$$('#awItems tr').forEach(tr=>{const q=+tr.querySelector('[data-k=qty]').value||0,p=+tr.querySelector('[data-k=price]').value||0;tr.querySelector('[data-sum]').textContent=fmt(q*p);t+=q*p});if($('#awTot'))$('#awTot').textContent=fmt(t)+' сом'}
+async function awBuild(){
+  const deal={};$$('#amodal input[id^=aw_]').forEach(i=>deal[i.id.slice(3)]=i.value.trim());
+  const b=$('#awBtn');b.disabled=true;b.textContent='Формирую…';
+  const r=await api('/api/afterwin/'+encodeURIComponent(AW.id),{deal,items:awItems()});b.disabled=false;b.textContent='📄 Сформировать заново';
+  if(r.error){$('#awRes').innerHTML=`<div class="note err">${esc(r.error)}</div>`;return}
+  $('#awRes').innerHTML=`<div class="note" style="margin-top:12px"><b>✓ Готово: ${r.files.map(esc).join(', ')}</b>Сумма: ${esc(r.total)} сом · номер документов ${esc(r.doc_no||'')}
+   <div class="row" style="margin-top:10px"><button class="btn" style="flex:0 0 auto" onclick='openFolder(${JSON.stringify(r.folder)})'>📂 Открыть папку</button>
+   <a class="btn ghost" style="flex:0 0 auto" href="/api/download/${encodeURIComponent(r.zip)}">⬇ Скачать ZIP</a></div></div>
+   <div class="note warn"><b>Проверьте перед подписанием</b>Номер и дату договора, реквизиты покупателя и количество/цены — они попадут во все документы.</div>`;
+}
+async function setOut(){const r=await api('/api/counter',{next:+$('#outNext').value});toast('Следующий номер: '+r.next)}
+const PH={'ИсхНомер':'исходящий номер письма (26-001, 26-002…)','ДатаПисьма':'«22» ноября 2026 г.','ДатаПрописью':'22 ноября 2026 года',
+ 'Лоты':'(1) название лота, (2) …','ГОПП_Сумма':'сумма ГОКЗ числом','ГОПП_Прописью':'сумма ГОКЗ прописью','ГОПП_Процент':'процент ГОКЗ',
+ 'ГОПП_Счет':'счёт получателя','ГОПП_Банк':'банк получателя','ГОПП_БИК':'БИК банка получателя','ЦенаЧислом':'ваша цена числом',
+ 'Компания':'название компании','ОПФ':'форма собственности','ИНН':'ИНН','ОКПО':'ОКПО','Руководитель':'ФИО руководителя','Должность':'должность руководителя',
+ 'Основание':'действует на основании','ЮрАдрес':'юридический адрес','ФактАдрес':'фактический адрес','Телефон':'телефон','Email':'e-mail','Банк':'банк','БИК':'БИК','Счет':'расчётный счёт',
+ 'Бенефициары':'бенефициарные владельцы','НомерТендера':'номер закупки','НазваниеТендера':'название закупки','Заказчик':'закупающая организация','ПланСумма':'планируемая сумма',
+ 'СрокПодачи':'срок подачи заявок','Метод':'метод закупки','ЦенаПредложения':'ваша цена','ЦенаПрописью':'ваша цена прописью','СрокПоставки':'срок поставки','Гарантия':'гарантия','Дата':'сегодняшняя дата','Год':'текущий год'};
+const PH_NAMES={'ИсхНомер':'Исх.№','ДатаПисьма':'дата письма','ДатаПрописью':'дата прописью','Дата':'дата','Год':'год','Лоты':'лоты',
+ 'НомерТендера':'№ тендера','НазваниеТендера':'название закупки','Заказчик':'заказчик','СрокПоставки':'срок поставки','ГОПП_Сумма':'сумма ГОКЗ',
+ 'ГОПП_Прописью':'сумма прописью','ГОПП_Процент':'% ГОКЗ','ГОПП_Счет':'счёт получателя','ГОПП_Банк':'банк получателя','ГОПП_БИК':'БИК'};
+async function delFile(k,n){if(!confirm('Удалить файл?'))return;await api(`/api/files/${k}/${n}`,null,'DELETE');loadTpl()}
+$('#tplUp').onchange=async e=>{const fd=new FormData();[...e.target.files].forEach(f=>fd.append('files',f));
+  await fetch('/api/files/templates',{method:'POST',body:fd});e.target.value='';loadTpl();toast('Шаблоны добавлены ✓')};
+
+/* ---------- сайты ---------- */
+let SITES=[];
+const SST={ok:['ok','✓'],busy:['soon','…'],wait:['soon','⏳'],warn:['soon','!'],error:['late','✕'],closed:['',''],idle:['','']};
+async function loadSites(){
+  const r=await api('/api/sites');SITES=r.items;
+  $('#siteList').innerHTML=SITES.map(x=>{const st=x.status||{};const c=SST[st.state]||['',''];
+    return `<div class="card"><div class="row" style="justify-content:space-between;align-items:flex-start">
+      <div style="flex:1 1 380px"><h2>🌐 ${esc(x.name)}</h2><div class="sub"><a href="${esc(x.url)}" target="_blank">${esc(x.url)}</a></div>
+        <div style="margin-top:6px;font-size:13px">${x.mode==='manual'?'Вход: <b>вручную</b> (ЭЦП / SMS / код)':`Вход: <b>автоматически</b> · логин <code>${esc(x.login||'—')}</code> · пароль ${x.has_password?'<b>сохранён 🔒</b>':'<span style="color:var(--red)">не указан</span>'}`}
+        · проверка сессии ${+x.keepalive?'каждые '+x.keepalive+' мин':'выключена'}</div>
+        <label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-weight:600"><input type="checkbox" ${x.search?'checked':''} onchange="api('/api/sites',{id:'${x.id}',search:this.checked}).then(()=>{toast(this.checked?'Тендеры будут искаться и на этом сайте':'Поиск на этом сайте выключен');loadSrc()})">
+          🔍 Искать тендеры на этом сайте <span class="sub" style="font-weight:400">— ${x.kind==='popp'?'портал ЭГЗ (поиск по полю сайта)':x.kind==='tenderskg'?'Tenders.kg (поиск без регистрации)':'другой сайт — программа найдёт поле поиска сама'}</span></label>
+        <div style="margin-top:6px">${st.msg?`<span class="dl ${c[0]}">${c[1]} ${esc(st.msg)}</span>`:''}</div></div>
+      <div class="row" style="flex:0 0 auto;gap:8px"><button class="btn sm" onclick="siteLogin('${x.id}')">Войти / открыть</button>
+        <button class="btn ghost sm" onclick="editSite('${x.id}')">Изменить</button>
+        <button class="btn ghost sm" onclick="api('/api/sites/${x.id}/close',{}).then(()=>setTimeout(loadSites,1500))">Закрыть окно</button>
+        <button class="btn del sm" onclick="delSite('${x.id}')">Удалить</button></div></div></div>`}).join('')
+    ||'<div class="card empty"><b>Сайтов пока нет</b>Нажмите «Добавить сайт».</div>';
+  $('#nv-sites').classList.toggle('ok',SITES.some(x=>x.mode==='manual'||x.has_password));
+}
+function editSite(id){
+  const x=SITES.find(s=>s.id===id)||{mode:'auto',keepalive:'10'};
+  const f=(k,l,h,ph,type)=>`<div><label class="f">${l}</label><input type="${type||'text'}" id="st_${k}" value="${esc(x[k]||'')}" placeholder="${esc(ph||'')}" autocomplete="off">${h?`<div class="help">${h}</div>`:''}</div>`;
+  $('#smodal').innerHTML=`<div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h3>${id?'Изменить сайт':'Новый сайт'}</h3><button class="btn ghost sm" style="flex:0 0 auto" onclick="$('#sbg').style.display='none'">✕</button></div>
+    <div class="g2">${f('name','Название','Для себя, например «Госзакупки КР»','Госзакупки КР')}${f('url','Адрес сайта','Главная страница или личный кабинет','https://…')}</div>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:12px;font-weight:600"><input type="checkbox" id="st_search" ${x.search!==false?'checked':''}> 🔍 Искать тендеры на этом сайте</label>
+    <div class="help">Работает с порталами ЭГЗ (zakupki.gov.kg, zakupki.okmot.kg и такими же), Tenders.kg; для других сайтов программа сама найдёт поле поиска.</div>
+    <label class="f">Как входить на сайт</label>
+    <div class="chips" id="st_mode"><span class="chip ${x.mode!=='manual'?'on':''}" data-v="auto" onclick="pickMode(this)">Автоматически по логину и паролю</span>
+      <span class="chip ${x.mode==='manual'?'on':''}" data-v="manual" onclick="pickMode(this)">Вручную (ЭЦП, SMS, код)</span></div>
+    <div class="help">«Вручную» — программа откроет окно сайта и подождёт, пока вы войдёте, а дальше будет держать сессию.</div>
+    <div class="g2" id="st_creds">${f('login','Логин','Логин, e-mail или ИНН — как на сайте')}
+      <div><label class="f">Пароль</label><input type="password" id="st_password" autocomplete="new-password" placeholder="${x.has_password?'сохранён — оставьте пустым, чтобы не менять':'введите пароль'}">
+      <div class="help">${x.has_password?'🔒 Пароль сохранён в зашифрованном виде':'Будет зашифрован средствами Windows'}</div></div></div>
+    <div><label class="f">Не давать сайту выходить из аккаунта</label><select id="st_keepalive">
+      ${[['0','Нет'],['3','Проверять каждые 3 минуты'],['5','Каждые 5 минут'],['10','Каждые 10 минут'],['15','Каждые 15 минут'],['30','Каждые 30 минут']].map(([v,l])=>`<option value="${v}" ${String(x.keepalive||'10')===v?'selected':''}>${l}</option>`).join('')}</select>
+      <div class="help">Если сайт выходит из аккаунта после N минут простоя — выберите интервал меньше N</div></div>
+    <details style="margin-top:14px"><summary style="cursor:pointer;font-weight:600;color:var(--acc)">Дополнительно (если вход не срабатывает)</summary>
+      <div class="g2">${f('login_url','Адрес страницы входа','Если форма входа на отдельной странице')}${f('ok_marker','Текст, видный только после входа','По умолчанию ищем кнопку «Выйти»','Выйти')}
+      ${f('logout_marker','Текст, когда сайт вышел из аккаунта','Например: «Сессия истекла»')}${f('keepalive_url','Адрес для проверки сессии','По умолчанию — адрес сайта')}
+      ${f('sel_login','CSS-селектор поля логина','Для специалистов','#username')}${f('sel_password','CSS-селектор поля пароля','','#password')}
+      ${f('sel_submit','CSS-селектор кнопки входа','','button[type=submit]')}</div>
+      <label class="f">Свои правила заполнения</label><textarea id="st_rules" rows="4" placeholder="Подпись поля на сайте = значение&#10;Контактное лицо = {{Руководитель}}&#10;Страна = Кыргызстан">${esc(x.rules||'')}</textarea>
+      <div class="help">Каждая строка: часть подписи поля на сайте = что вписать. Можно использовать метки, например {{ИНН}}.</div></details>
+    <div class="row" style="margin-top:18px">${x.has_password?'<button class="btn del" style="flex:0 0 auto" onclick="saveSite(\''+id+'\',true)">Удалить сохранённый пароль</button>':''}
+      <span style="flex:1"></span><button class="btn big" style="flex:0 0 auto" onclick="saveSite('${id||''}')">Сохранить</button></div>`;
+  $('#sbg').style.display='flex';pickMode();
+}
+function pickMode(el){if(el){$$('#st_mode .chip').forEach(c=>c.classList.toggle('on',c===el))}
+  const m=$('#st_mode .chip.on').dataset.v;$('#st_creds').style.opacity=m==='manual'?.45:1}
+async function saveSite(id,clear){
+  const v=k=>($('#st_'+k)?.value||'').trim();
+  const b={id:id||undefined,mode:$('#st_mode .chip.on').dataset.v,keepalive:$('#st_keepalive').value,rules:$('#st_rules').value,search:$('#st_search').checked};
+  ['name','url','login','login_url','ok_marker','logout_marker','keepalive_url','sel_login','sel_password','sel_submit'].forEach(k=>b[k]=v(k));
+  if(!b.name||!/^https?:\/\//.test(b.url)){toast('Укажите название и адрес сайта (начинается с https://)');return}
+  const pw=$('#st_password').value; if(pw)b.password=pw; if(clear)b.clear_password=true;
+  await api('/api/sites',b);$('#sbg').style.display='none';toast('Сайт сохранён ✓');loadSites();loadSrc();
+}
+async function delSite(id){if(!confirm('Удалить сайт и сохранённый пароль?'))return;await api('/api/sites/'+id,null,'DELETE');loadSites()}
+async function siteLogin(id){const r=await api('/api/sites/'+id+'/login',{});toast('Открываю сайт…');watchJob(r.job,()=>loadSites(),loadSites)}
+function watchJob(jid,done,tick){const t=setInterval(async()=>{const j=await api('/api/jobs/'+jid);tick&&tick(j);
+  if(j.state==='done'||j.state==='error'){clearInterval(t);done&&done(j)}},1500)}
+
+/* ---------- пакеты ---------- */
+async function loadHist(){
+  const r=await api('/api/history');$('#outPath').textContent='Папка: '+(ST.output||'');
+  $('#histList').innerHTML=r.items.map(h=>`<div class="hist"><div><b>${esc(h.name)}</b><div class="sub">№ ${esc(h.number)} · ${esc(h.org)} · ваша цена ${fmt(h.total)} сом</div>
+    <div class="sub">Подготовлен ${esc(h.date)} · подать до ${esc(h.deadline)}</div></div>
+    <div class="row" style="flex-wrap:nowrap;gap:8px">${resBtn(h.id)}<button class="btn ghost sm" onclick="openAfter('${h.id}')" title="Договор, накладная, счёт, счёт-фактура, акт">📑 Победили</button><button class="btn sm" onclick='openFolder(${JSON.stringify(h.folder)})'>📂 Папка</button>
+    <a class="btn ghost sm" href="/api/download/${encodeURIComponent(h.zip)}">⬇ ZIP</a></div></div>`).join('')
+    ||'<div class="empty"><b>Пакетов пока нет</b>Найдите тендер и нажмите «Подготовить документы».</div>';
+}
+
+
+
+
+/* ---------- обратная связь ---------- */
+document.addEventListener('click',e=>{const c=e.target.closest('#fbKind .chip');if(c){$$('#fbKind .chip').forEach(x=>x.classList.remove('on'));c.classList.add('on')}});
+async function fbShowDiag(){const r=await api('/api/feedback/diag');const b=$('#fbDiagBox');b.textContent=r.text;b.style.display=b.style.display==='none'?'block':'none'}
+async function fbSend(){
+  const text=$('#fbText').value.trim();if(text.length<5){toast('Опишите подробнее');return}
+  $('#fbBtn').disabled=true;$('#fbMsg').textContent='Отправляю…';
+  const r=await api('/api/feedback',{kind:($('#fbKind .chip.on')||{dataset:{v:'bug'}}).dataset.v,text,contact:$('#fbContact').value.trim(),diag:$('#fbDiag').checked});
+  $('#fbBtn').disabled=false;
+  if(r.ok){$('#fbMsg').innerHTML='<span style="color:var(--acc)">✓ Отправлено. Спасибо!</span>';$('#fbText').value='';toast('Обращение отправлено ✓');fbList()}
+  else $('#fbMsg').innerHTML='<span style="color:var(--red)">'+esc(r.error||'Не удалось отправить')+'</span>';
+}
+const FBK={bug:'🐞 Ошибка',idea:'💡 Предложение',question:'❓ Вопрос'};
+async function fbList(){const r=await api('/api/feedback/mine');
+  $('#fbList').innerHTML=r.items.map(m=>`<div style="padding:8px 0;border-bottom:1px solid var(--line)"><b>${FBK[m.kind]||''}</b> <span class="sub">${esc(m.time)}</span>
+    ${m.status==='done'?'<span class="dl ok">✓ решено</span>':'<span class="dl soon">принято, в работе</span>'}
+    <div style="margin-top:4px">${esc(m.text)}</div>${m.reply?`<div class="note" style="margin-top:6px"><b>Ответ</b>${esc(m.reply)}</div>`:''}</div>`).join('')||'Пока не было'}
+/* ---------- обновления ---------- */
+function renderUpd(u){const bar=$('#updBar');if(!u||!u.newer){bar.style.display='none';return}
+  const mb=u.size?` · ${(u.size/1048576).toFixed(0)} МБ`:'';
+  bar.innerHTML=`<div>🆕 <b>Доступна новая версия ${esc(u.version)}</b>${u.notes?` — ${esc(u.notes.split('\n')[0].slice(0,140))}`:''}<div class="sub">Скачайте и запустите установщик — он поставит новую версию поверх, ваши данные сохранятся${mb}.</div></div>
+    <a class="btn sm" href="${esc(u.url)}" target="_blank">Скачать обновление</a>`;bar.style.display='flex'}
+
+/* ---------- лицензия ---------- */
+function licBadge(l){if(!l)return '';if(l.state==='licensed')return l.forever?'лицензия ✓':(l.days_left!=null?l.days_left+' дн.':'✓');
+  if(l.state==='trial')return 'проба: '+l.trial_days_left+' дн.';return 'истекла';}
+function renderLicBar(l){
+  const bar=$('#licBar');if(!l){bar.style.display='none';return;}
+  if(l.state==='licensed'&&(l.forever||l.days_left>7)){bar.style.display='none';return;}
+  let cls,html;
+  if(l.state==='licensed'){cls='warn';html=`Лицензия заканчивается через <b>${l.days_left} дн.</b> (до ${esc(l.expires)}).`}
+  else if(l.state==='trial'){cls=l.trial_days_left<=2?'warn':'trial';html=`Пробный период: осталось <b>${l.trial_days_left} дн.</b> (до ${esc(l.trial_until)}).`}
+  else{cls='exp';html='<b>Пробный период закончился.</b> Чтобы продолжить работу, активируйте программу.'}
+  bar.className='licbar '+cls;bar.innerHTML=`<div>${html}</div><button class="btn sm" onclick="go('license')">${l.state==='expired'?'Активировать':'Лицензия'}</button>`;bar.style.display='flex';
+}
+async function loadLicense(){
+  const l=await api('/api/license');$('#licUrl').value=l.server_url||'';
+  let body;
+  if(l.state==='licensed')body=`<h2 style="color:var(--acc)">✓ Программа активирована</h2>
+    <div class="sub">Лицензия${l.name?' на имя «'+esc(l.name)+'»':''} · действует ${l.forever?'бессрочно':'до '+esc(l.expires)+(l.days_left!=null?' ('+l.days_left+' дн.)':'')}</div>`;
+  else if(l.state==='trial')body=`<h2>Пробный период</h2><div class="sub">Осталось <b>${l.trial_days_left}</b> из ${l.trial_total} дней (до ${esc(l.trial_until)}). Все функции работают. После окончания введите код активации ниже.</div>`;
+  else body=`<h2 style="color:var(--red)">Пробный период закончился</h2><div class="sub">Поиск и подготовка документов отключены. Введите код заказа или ключ, чтобы продолжить.</div>${l.lic_reason?`<div class="sub" style="margin-top:6px">Прошлый ключ: ${esc(l.lic_reason)}</div>`:''}`;
+  body+=`<div style="margin-top:14px"><div class="sub">ID этого компьютера (нужен для активации):</div><div class="midbox">${esc(l.mid||'')}</div>
+    <button class="btn ghost sm" style="margin-left:8px" onclick="navigator.clipboard&&navigator.clipboard.writeText('${esc(l.mid||'')}').then(()=>toast('ID скопирован'))">Скопировать</button></div>`;
+  $('#licCard').innerHTML=body;renderLicBar(l);$('#licNav').textContent=licBadge(l);
+}
+async function licActivate(){
+  const code=$('#licCode').value.trim();if(!code){toast('Введите код заказа');return;}
+  $('#licActMsg').textContent='Связываюсь с сервером активации…';
+  const r=await api('/api/license/activate',{code});
+  if(r.ok){$('#licActMsg').innerHTML='<span style="color:var(--acc)">✓ Активировано! Спасибо.</span>';toast('🎉 Программа активирована');loadLicense();refreshLic();}
+  else $('#licActMsg').innerHTML='<span style="color:var(--red)">'+esc(r.error||'Не удалось')+'</span>';
+}
+async function licPaste(){
+  const key=$('#licKey').value.trim();if(!key){toast('Вставьте ключ');return;}
+  const r=await api('/api/license/key',{key});
+  if(r.ok){$('#licKeyMsg').innerHTML='<span style="color:var(--acc)">✓ Ключ принят</span>';toast('Лицензия активирована');$('#licKey').value='';loadLicense();refreshLic();}
+  else $('#licKeyMsg').innerHTML='<span style="color:var(--red)">'+esc(r.reason||r.error||'Ключ не подошёл')+'</span>';
+}
+async function licSaveUrl(){await api('/api/license/url',{url:$('#licUrl').value.trim()});toast('Адрес сохранён')}
+async function refreshLic(){try{const st=await api('/api/status');ST.lic=st.lic;renderLicBar(st.lic);$('#licNav').textContent=licBadge(st.lic)}catch(e){}}
+/* ---------- безопасность ---------- */
+async function loadSec(){
+  const l=await api('/api/lock');const has=l.has_password;
+  $('#secState').innerHTML=has?'<span class="dl ok">✓ Пароль установлен</span> Программа спрашивает его при запуске.':'<span class="dl">Пароль не установлен</span> Любой, кто откроет программу на этом компьютере, видит ваши данные.';
+  $('#secCurRow').style.display=has?'flex':'none';$('#secDel').style.display=has?'':'none';
+  $('#secSet').querySelector('button').textContent=has?'Сменить пароль':'Установить пароль';
+}
+async function secSave(){
+  const n=$('#secNew').value,n2=$('#secNew2').value,cur=$('#secCur').value;
+  if(n.length<4){$('#secMsg').innerHTML='<span style="color:var(--red)">Пароль слишком короткий</span>';return;}
+  if(n!==n2){$('#secMsg').innerHTML='<span style="color:var(--red)">Пароли не совпадают</span>';return;}
+  const r=await api('/api/password',{new:n,current:cur});
+  if(r.ok){$('#secMsg').innerHTML='<span style="color:var(--acc)">✓ Сохранено</span>';$('#secNew').value=$('#secNew2').value=$('#secCur').value='';toast('Пароль сохранён');loadSec();}
+  else $('#secMsg').innerHTML='<span style="color:var(--red)">'+esc(r.error)+'</span>';
+}
+async function secRemove(){
+  if(!confirm('Снять пароль на вход?'))return;
+  const r=await api('/api/password',{remove:true,current:$('#secCur').value});
+  if(r.ok){toast('Пароль снят');$('#secCur').value='';loadSec();}else $('#secMsg').innerHTML='<span style="color:var(--red)">'+esc(r.error)+'</span>';
+}
+
+/* ---------- вскрытие и итоги ---------- */
+function isTracked(id){return (ST.tracked||[]).includes(id)}
+function resBtn(id){
+  if((ST.wins||[]).includes(id))return `<button class="btn sm win" onclick="openOpening('${id}')">🏆 Вы выиграли! Итоги</button>`;
+  const op=(ST.opened||[]).includes(id);
+  return `<button class="btn ${op?'opened':'ghost'} sm" onclick="openOpening('${id}')" title="Протокол вскрытия: кто участвовал, цены, кто победил">🔎 ${op?'Вскрытие ✓':'Посмотреть вскрытие'}</button>`}
+const money=x=>x?fmt(x):'—';
+let OPEN_ID=null;
+async function openOpening(id,noCheck){
+  OPEN_ID=id;$('#obg').style.display='flex';
+  $('#omodal').innerHTML=`<div class="mh"><h2>🔎 Вскрытие тендера</h2><button class="x" onclick="closeOpening()">✕</button></div><div class="mb"><div class="loading"><div class="bar"><i></i></div><span id="oLog">Открываю сайт, ищу протокол вскрытия…</span></div></div>`;
+  if(!noCheck)await api('/api/opening/'+id,{});
+  for(let i=0;i<120&&OPEN_ID===id;i++){
+    const r=await api('/api/opening/'+id);
+    if(!r.busy){renderOpening(r);return}
+    const l=$('#oLog');if(l&&r.log)l.textContent=r.log;
+    await new Promise(z=>setTimeout(z,1500));
+  }
+}
+function closeOpening(){OPEN_ID=null;$('#obg').style.display='none';if($('#p-res').classList.contains('on'))loadRes()}
+function renderOpening(r){
+  const rec=r.rec||{},t=r.tender||{},op=rec.opening,ev=rec.evaluation,sm=rec.summary||{};
+  const nm=rec.name||t.name||'',num=rec.number||t.number||'';
+  let banner='';
+  if(sm.win)banner=`<div class="note ok win-blink" style="font-size:16px"><b>🏆 Вы выиграли!</b>${sm.won_lots.map(w=>`${esc(w.lot)} «${esc(w.name)}» — ${money(w.price)} сом`).join('<br>')}</div>`;
+  else if(rec.stage==='evaluated')banner=sm.participated?`<div class="note warn"><b>Итоги опубликованы — победа не у вас</b>${[...(sm.reserve_lots||[]).map(x=>`${esc(x.lot)}: вы на ${x.place} месте (резерв — если победитель откажется, договор предложат вам)`),...(sm.lost_lots||[]).map(x=>`${esc(x.lot)}: победил ${esc(x.winner||'—')}`)].join('<br>')}</div>`
+      :`<div class="note"><b>Итоги опубликованы</b>Вашу компанию среди участников программа не нашла. Если вы участвовали под другим названием — впишите его в «Моя компания» → «Как вас пишут на сайтах».</div>`;
+  else if(rec.stage==='opened')banner=`<div class="note"><b>Вскрытие прошло, итогов оценки пока нет</b>${(sm.my_lots||[]).length?'По цене вы: '+sm.my_lots.map(m=>`${esc(m.lot)} — <b>${m.rank} из ${m.of}</b> (ваша ${money(m.price)}, лучшая ${money(m.best)} сом)`).join('; ')+'. ':''}Программа проверит итоги сама и сообщит.</div>`;
+  else if(rec.supported===false)banner=`<div class="note warn"><b>Этот сайт не публикует протокол в стандартном виде</b>${esc(rec.error||'')} <a href="${esc(t.url||rec.url||'')}" target="_blank">Открыть объявление ↗</a></div>`;
+  else banner=`<div class="note"><b>Протокола вскрытия пока нет</b>${rec.error?esc(rec.error)+'<br>':''}Вскрытие проводится после срока подачи${rec.deadline||t.deadline?` (${esc(rec.deadline||t.deadline)})`:''}. Программа следит за тендером и сообщит, когда появятся участники и итоги.</div>`;
+  const parts=(op&&op.participants)||[];
+  const lotsAll=[...new Set(parts.flatMap(p=>p.lots.map(l=>l.lot)))];
+  const rankOf={};lotsAll.forEach(L=>{const a=parts.map(p=>({p,l:p.lots.find(x=>x.lot===L)})).filter(x=>x.l).sort((a,b)=>(a.l.price||1e18)-(b.l.price||1e18));a.forEach((x,i)=>rankOf[x.p.n+'|'+L]=i+1)});
+  const winners=new Set(((ev&&ev.lots)||[]).flatMap(l=>l.winners.filter(w=>w.win).map(w=>l.lot+'|'+w.name.toLowerCase())));
+  const optbl=parts.length?`<h3 style="margin:18px 0 6px">Протокол вскрытия${op.date?' · '+esc(op.date):''} · участников: ${parts.length}</h3>
+    <table><thead><tr><th>№</th><th>Участник</th><th>Лот</th><th class="num">Цена, сом</th><th>Место по цене</th><th>Налоги / Соцфонд</th></tr></thead><tbody>${parts.flatMap(p=>p.lots.map((l,j)=>`<tr class="${p.me?'res-me':''} ${winners.has(l.lot+'|'+p.name.toLowerCase())?'res-win':''}">
+      <td>${j?'':p.n}</td><td>${j?'':esc(p.name)+(p.me?' <span class="tag">это вы</span>':'')}</td><td>${esc(l.lot)} <span class="sub">${esc(l.lot_name)}</span></td>
+      <td class="num">${money(l.price)}</td><td>${rankOf[p.n+'|'+l.lot]===1?'🥇 1':rankOf[p.n+'|'+l.lot]||''}</td>
+      <td class="sub">${j?'':esc(p.tax_debt||'—')+' / '+esc(p.social_debt||'—')}</td></tr>`)).join('')}</tbody></table>`:'';
+  const evtbl=ev&&ev.lots&&ev.lots.length?`<h3 style="margin:18px 0 6px">Итоги оценки${ev.published?' · опубликованы '+esc(ev.published):''}</h3>
+    <table><thead><tr><th>Лот</th><th>Победитель и места</th><th class="num">Цена победителя</th><th class="num">Плановая сумма</th><th>Причина отмены</th></tr></thead><tbody>${ev.lots.map(l=>`<tr>
+      <td><b>${esc(l.lot)}</b><div class="sub">${esc(l.name)}</div></td>
+      <td>${l.winners.map(w=>`<div class="${w.me?'res-me':''}" style="padding:2px 4px;border-radius:6px">${w.win?'🏆 ':''}${esc(w.name)} <span class="sub">(${esc(w.mark||'')})</span>${w.me?' <span class="tag">это вы</span>':''}</div>`).join('')||'<span class="sub">—</span>'}</td>
+      <td class="num">${money(l.price)}</td><td class="num">${money(l.plan)}</td><td class="sub">${esc(l.cancel||'')}</td></tr>`).join('')}</tbody></table>`:'';
+  $('#omodal').innerHTML=`<div class="mh"><h2>🔎 Вскрытие и итоги</h2><button class="x" onclick="closeOpening()">✕</button></div><div class="mb">
+    <div><b>${esc(nm)}</b><div class="sub">№ ${esc(num)} · ${esc(rec.org||t.org||'')} · срок подачи ${esc(rec.deadline||t.deadline||'')}</div></div>
+    ${banner}${optbl}${evtbl}
+    <div class="sub" style="margin-top:12px">Проверено: ${esc(rec.last_check||'—')}${rec.site_status?'':''}</div>
+    <div class="row" style="margin-top:14px;gap:8px">
+      <button class="btn" onclick="openOpening('${OPEN_ID}')">↻ Проверить ещё раз</button>
+      <a class="btn ghost" href="${esc(t.url||rec.url||'#')}" target="_blank">Открыть на сайте ↗</a>
+      ${sm.win?`<button class="btn win" onclick="closeOpening();openAfter('${OPEN_ID}')">📑 Договор и закрывающие документы →</button>`:''}
+      <label class="chk" style="margin-left:auto"><input type="checkbox" ${isTracked(OPEN_ID)?'checked':''} onchange="trackSet('${OPEN_ID}',this.checked)"> Следить и сообщить об итогах</label></div></div>`;
+  refreshST();
+}
+async function trackSet(id,on){await api('/api/track/'+id,on?{}:{off:true});toast(on?'Слежу за итогами ✓':'Больше не слежу');refreshST()}
+async function refreshST(){try{const st=await api('/api/status');Object.assign(ST,{wins:st.wins,opened:st.opened,tracked:st.tracked});winMarks()}catch(e){}}
+function winMarks(){const w=(ST.wins||[]).length;$('#nv-res').classList.toggle('win-blink',w>0);$('#resCount').textContent=w?`🏆 ${w}`:((ST.tracked||[]).length?`${ST.tracked.length} шт.`:'')}
+async function loadRes(){
+  const r=await api('/api/track');
+  $('#resInfo').textContent=r.items.length?`Слежу за ${r.items.length} тендерами`:'';
+  const st=x=>{const sm=x.summary||{};if(sm.win)return '<span class="dl ok">🏆 вы выиграли</span>';if(x.stage==='evaluated')return `<span class="dl soon">итоги опубликованы${sm.reserve_lots&&sm.reserve_lots.length?' · вы в резерве':''}</span>`;
+    if(x.stage==='opened')return `<span class="dl soon">вскрыт${(sm.my_lots||[]).length?' · вы '+sm.my_lots.map(m=>m.rank+' из '+m.of).join(', '):''}</span>`;if(x.supported===false)return '<span class="dl late">смотреть на сайте</span>';return '<span class="dl">ждём вскрытия</span>'};
+  $('#resList').innerHTML=r.items.map(x=>`<div class="trk"><div style="min-width:0"><b>${esc(x.name)}</b><div class="sub">№ ${esc(x.number)} · ${esc(x.org)} · срок подачи ${esc(x.deadline)}</div>
+      <div style="margin-top:4px">${st(x)} <span class="sub">${x.last_check?'проверено '+esc(x.last_check):'ещё не проверялся'}</span></div></div>
+    <div class="row" style="flex-wrap:nowrap;gap:6px;flex:0 0 auto">${resBtn(x.tid)}<button class="btn link sm" onclick="trackSet('${x.tid}',false).then(loadRes)" title="Убрать из списка">✕</button></div></div>`).join('')
+    ||'<div class="empty"><b>Пока пусто</b>Подготовьте пакет на тендер — он появится здесь, и программа сама проверит вскрытие и итоги.</div>';
+}
+async function resCheckAll(){const r=await api('/api/track');for(const x of r.items)if(x.stage!=='evaluated')await api('/api/opening/'+x.tid,{});toast('Проверяю… обновлю список через минуту');setTimeout(loadRes,60000)}
+/* окно победы и прочие уведомления */
+const SHOWN=new Set();
+function handleAlerts(alerts){
+  (alerts||[]).forEach(n=>{if(SHOWN.has(n.id))return;SHOWN.add(n.id);
+    if(n.kind==='win')showWin(n);else{toast(n.title+': '+n.text);api('/api/notify/read',{ids:[n.id]})}})}
+function showWin(n){
+  $('#winbg').style.display='flex';
+  $('#winmodal').innerHTML=`<div class="mb"><div class="winbox"><div class="cup">🏆</div><h2>Вы выиграли тендер!</h2>
+    <p style="font-size:16px">${esc(n.text)}</p><div class="sub">${esc(n.time)}</div>
+    <div class="row" style="justify-content:center;gap:10px;margin-top:18px">
+      <button class="btn big win" onclick="winClose(${n.id});openOpening('${n.tid}',true)">Посмотреть итоги</button>
+      <button class="btn big ghost" onclick="winClose(${n.id})">Закрыть</button></div></div></div>`;
+  refreshST()}
+async function winClose(id){$('#winbg').style.display='none';await api('/api/notify/read',{ids:[id]})}
+/* настройки уведомлений */
+async function loadNotif(){
+  $('#nWatch').checked=S.watch_results!==false;$('#nBg').checked=S.bg_run!==false;
+  $('#tgState').innerHTML=S.tg_connected?'<span class="dl ok">✓ Telegram подключён</span>':'<span class="sub">Не подключён</span>';$('#tgOff').style.display=S.tg_connected?'':'none';
+  try{const a=await api('/api/autostart');$('#nAuto').checked=a.on;$('#nAutoRow').style.display=a.windows?'':'none'}catch(e){}
+  const r=await api('/api/notify');$('#notifList').innerHTML=r.items.slice().reverse().map(n=>`<div style="padding:6px 0;border-bottom:1px solid var(--line)"><b>${esc(n.title)}</b> <span class="sub">${esc(n.time)}</span><div>${esc(n.text)}</div></div>`).join('')||'Пока не было'}
+async function saveNotif(){S.watch_results=$('#nWatch').checked;S.bg_run=$('#nBg').checked;const {_filesOk,tg_connected,...body}=S;await api('/api/settings',body);toast('Сохранено ✓')}
+async function setAutostart(on){const r=await api('/api/autostart',{on});$('#nAuto').checked=!!r.on;toast(r.on?'Проверка будет запускаться вместе с Windows ✓':(on?'Не получилось: '+(r.err||r.error||''):'Автозапуск выключен'))}
+async function tgSetup(){const tok=$('#tgTok').value.trim();const r=await api('/api/telegram',tok?{token:tok}:{});
+  if(r.error){toast(r.error);if(tok)$('#tgTok').value='';return}$('#tgTok').value='';S.tg_connected=true;toast(r.ok?'✓ Telegram подключён — проверьте сообщение от бота':'Подключено, но тестовое сообщение не ушло');loadNotif()}
+async function tgOffF(){await api('/api/telegram',{off:true});S.tg_connected=false;loadNotif()}
+
+/* ---------- телефон ---------- */
+async function loadPhone(){const r=await api('/api/phone');renderPhone(r)}
+function renderPhone(r){
+  $('#phState').textContent=r.enabled?'Доступ с телефона включён ✓':'Доступ с телефона выключен';
+  $('#phBtn').textContent=r.enabled?'Выключить':'Включить';$('#phBtn').className='btn big'+(r.enabled?' ghost':'');
+  $('#phOn').style.display=r.enabled?'block':'none';$('#phFw').style.display=r.enabled?'block':'none';
+  $('#phCode').textContent=r.code||'';$('#phQr').innerHTML=r.qr||'';$('#phQrApk').innerHTML=r.qr_apk||'';$('#phCode2').textContent=r.code||'';$('#phAddr').innerHTML=(r.addresses||[]).map(esc).join('<br>')||'нет сети';
+  if(r.error)toast(r.error)}
+async function phoneAct(a){const r=await api('/api/phone',{action:a});renderPhone(r)}
+function phoneToggle(){phoneAct($('#phBtn').textContent==='Выключить'?'disable':'enable')}
+
+/* ---------- прочее ---------- */
+async function sideInfo(){ST=await api('/api/status');
+  $('#sideInfo').innerHTML=(ST.last_run?`Объявления обновлены:<br>${ST.last_run}`:'Объявления ещё не загружались')+`<br><span style="opacity:.6">Версия ${esc(ST.version||'')}</span>`;
+  $('#dataPath').innerHTML=$('#dataPath2').innerHTML=`<code>${esc(ST.root)}</code>`;}
+function closeWelcome(p){$('#wbg').style.display='none';go(p)}
+async function quitApp(){if(!confirm('Закрыть программу TenderBot?'))return;await api('/api/quit',{});document.body.innerHTML='<div class="empty" style="margin:auto"><b>Программа закрыта</b>Это окно можно закрыть. Чтобы открыть снова — ярлык TenderBot на рабочем столе.</div>';setTimeout(()=>window.close(),800)}
+let NSINCE=Date.now()/1000;
+setInterval(async()=>{fetch('/api/ping').catch(()=>{});try{const st=await api('/api/status?since='+NSINCE);NSINCE=st.now;
+  (st.notices||[]).forEach(n=>{if(!/^(🏆 Вы выиграли|Тендер вскрыт|Итоги тендера)/.test(n.msg))toast(n.msg)});if($('#p-sites').classList.contains('on'))loadSites();
+  const nw=JSON.stringify(st.wins)!==JSON.stringify(ST.wins);Object.assign(ST,{wins:st.wins,opened:st.opened,tracked:st.tracked,lic:st.lic,update:st.update});renderLicBar(st.lic);renderUpd(st.update);winMarks();handleAlerts(st.alerts);
+  if(nw&&$('#p-res').classList.contains('on'))loadRes();}catch(e){}},8000);fetch('/api/ping');
+
+(async()=>{await Promise.allSettled([loadSettings(),loadProfile(),sideInfo(),loadSites(),favCount(),loadSrc()]);loadFiles();
+  if(ST.remote)document.body.classList.add('remote');
+  winMarks();handleAlerts(ST.alerts);renderLicBar(ST.lic);renderUpd(ST.update);$('#licNav').textContent=licBadge(ST.lic);
+  if(ST.first_run&&!ST.remote){$('#wbg').style.display='flex'}else go('search');
+  if(!$$('.page.on').length)go('profile');})();
+</script>
+</body>
+</html>
