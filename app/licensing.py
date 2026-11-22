@@ -102,6 +102,14 @@ def verify_license(text: str, mid: str) -> dict:
             "days_left": (exp - now) // 86400 if exp else None}
 
 
+def payload_exp(text: str) -> int:
+    """Срок из текста лицензии (без проверки подписи — только чтобы сравнить, какая новее)."""
+    try:
+        return int(json.loads(base64.b64decode((text or "").strip().encode()))["lic"].get("exp", 0))
+    except Exception:
+        return -1
+
+
 def _fmt(ts):
     return time.strftime("%d.%m.%Y", time.localtime(ts)) if ts else ""
 

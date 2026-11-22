@@ -233,7 +233,7 @@ def _gate_license():
     """Блокировка работы по истечении пробного периода без лицензии."""
     if any(request.path.startswith(x) for x in _LOCKED_PREFIXES) and not LIC.active():
         return jsonify(error="license", locked=True,
-                       message="Пробный период закончился. Введите ключ активации в разделе «Лицензия»."), 402
+                       message="Пробный период закончился. Оплатите подписку картой в разделе «Подписка»."), 402
     return None
 
 
@@ -1606,6 +1606,106 @@ def update_loop():
 
 
 
+
+# ---------------------------------------------------------------- подписка: оплата картой
+_pay = {"order": None}
+
+
+def _cur_exp():
+    try:
+        return licensing.payload_exp(open(LIC.f_lic, encoding="utf-8").read()) if os.path.exists(LIC.f_lic) else -1
+    except Exception:
+        return -1
+
+
+def _take_license(text):
+    """Ставит лицензию с сервера, если она новее текущей."""
+    if not text:
+        return False
+    if licensing.payload_exp(text) <= _cur_exp() and LIC.status()["state"] == "licensed":
+        return False
+    return bool(LIC.install(text).get("ok"))
+
+
+def sync_license():
+    url = _act_url()
+    if not url:
+        return None
+    try:
+        j = requests.get(url + "/api/license/fetch", params={"mid": LIC.mid}, timeout=20).json()
+        if j.get("license"):
+            _take_license(j["license"])
+        return j
+    except Exception:
+        return None
+
+
+def license_loop():
+    time.sleep(8)
+    while True:
+        sync_license()
+        time.sleep(6 * 3600)
+
+
+@app.get("/api/sub/plans")
+def sub_plans():
+    url = _act_url()
+    if not url:
+        return jsonify(ok=False, error="Оплата ещё не настроена (нет адреса сервера).")
+    try:
+        return jsonify(requests.get(url + "/api/plans", timeout=20).json())
+    except Exception as e:
+        return jsonify(ok=False, error=f"Нет связи с сервером оплаты: {e}")
+
+
+@app.post("/api/sub/pay")
+def sub_pay():
+    b = request.json or {}
+    url = _act_url()
+    if not url:
+        return jsonify(ok=False, error="Оплата ещё не настроена (нет адреса сервера).")
+    prof = load(F_PROFILE, {})
+    try:
+        j = requests.post(url + "/api/pay/create", timeout=40, json={
+            "mid": LIC.mid, "plan": b.get("plan", ""), "email": b.get("email") or prof.get("email", ""),
+            "phone": b.get("phone") or prof.get("phone", ""),
+            "client": f'{prof.get("legal_form", "")} {prof.get("company_name", "")}'.strip()}).json()
+    except Exception as e:
+        return jsonify(ok=False, error=f"Нет связи с сервером оплаты: {e}")
+    if j.get("ok"):
+        _pay["order"] = j["order"]
+        if not (PH[0] and PH[0].is_remote(request)):  # на компьютере — открыть страницу оплаты в браузере
+            try:
+                webbrowser.open(j["url"])
+                j["opened"] = True
+            except Exception:
+                pass
+    return jsonify(j)
+
+
+@app.get("/api/sub/status")
+def sub_status():
+    oid = request.args.get("order") or _pay["order"]
+    url = _act_url()
+    if not (oid and url):
+        return jsonify(ok=False, status="none")
+    try:
+        j = requests.get(url + "/api/pay/status", params={"order": oid, "mid": LIC.mid}, timeout=20).json()
+    except Exception:
+        return jsonify(ok=False, status="offline")
+    if j.get("status") == "paid":
+        _take_license(j.get("license"))
+        _pay["order"] = None
+    return jsonify(ok=True, status=j.get("status"), lic=lic_state())
+
+
+@app.post("/api/sub/sync")
+def sub_sync():
+    j = sync_license()
+    return jsonify(ok=j is not None, lic=lic_state())
+
+
+
 def auto_loop():
     while True:
         time.sleep(60)
@@ -1670,6 +1770,7 @@ def main():
     threading.Thread(target=auto_loop, daemon=True).start()
     threading.Thread(target=results_loop, daemon=True).start()
     threading.Thread(target=update_loop, daemon=True).start()
+    threading.Thread(target=license_loop, daemon=True).start()
     phone_access()
     if not os.environ.get("TENDERBOT_NO_BROWSER"):
         threading.Thread(target=watchdog, daemon=True).start()

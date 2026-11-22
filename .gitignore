@@ -7,6 +7,9 @@
 secrets/
 activation_server/orders.json
 activation_server/feedback.json
+activation_server/payments.json
+activation_server/subscriptions.json
+activation_server/plans.json
 
 # --- сборка ---
 build/stage/

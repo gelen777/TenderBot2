@@ -88,6 +88,10 @@ code{background:#eef1ec;padding:1px 6px;border-radius:4px;font-size:12.5px;font-
 .licbar{margin:0 0 14px;padding:11px 16px;border-radius:10px;font-size:14px;display:flex;align-items:center;gap:12px;justify-content:space-between}
 .licbar.trial{background:#eef7f2;color:#0c5a45;border:1px solid #bfe0d1}.licbar.warn{background:#fff6e0;color:#8a5a00;border:1px solid #f0d58a}
 .licbar.exp{background:#fdeaea;color:#a02020;border:1px solid #f0bcbc}.licbar .btn{flex:0 0 auto}
+.plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.plan{border:2px solid var(--line);border-radius:12px;padding:16px;text-align:center;display:flex;flex-direction:column;gap:6px}
+.plan.best{border-color:var(--acc);background:#f4faf7}.plan .pn{font-weight:700;font-size:16px}.plan .pp{font-size:28px;font-weight:800;color:var(--acc)}
+.plan .pm{font-size:13px;color:var(--muted)}.plan .btn{margin-top:auto}
 .midbox{font-family:Consolas,monospace;font-size:19px;font-weight:700;letter-spacing:1px;background:#f3f5f2;border:1px dashed #cfd9d4;border-radius:8px;padding:10px 14px;display:inline-block;user-select:all}
 .trk{display:flex;gap:14px;align-items:flex-start;justify-content:space-between;padding:14px 0;border-bottom:1px solid var(--line)}
 .status{font-size:13px;color:var(--muted);margin-top:8px;min-height:20px}
@@ -220,7 +224,7 @@ body.remote .pc-only{display:none!important}
     <div class="nav-h">Помощь</div>
     <button data-p="notif" id="nv-notif" class="dsk"><span class="ic">🔔</span><span class="t">Уведомления<small>о вскрытии и победе</small></span></button>
     <button data-p="phone" id="nv-phone" class="pc-only"><span class="ic">📱</span><span class="t">Телефон<small>доступ по Wi-Fi</small></span></button>
-    <button data-p="license" id="nv-license" class="dsk"><span class="ic">🔑</span><span class="t">Лицензия<small id="licNav"></small></span></button>
+    <button data-p="license" id="nv-license" class="dsk"><span class="ic">💳</span><span class="t">Подписка<small id="licNav"></small></span></button>
     <button data-p="sec" id="nv-sec" class="dsk"><span class="ic">🔒</span><span class="t">Безопасность<small>пароль и шифрование</small></span></button>
     <button data-p="fb" id="nv-fb" class="dsk"><span class="ic">💬</span><span class="t">Обратная связь<small>ошибка, идея, вопрос</small></span></button>
     <button data-p="help" id="nv-help" class="dsk"><span class="ic">❓</span><span class="t">Справка</span></button>
@@ -419,7 +423,7 @@ body.remote .pc-only{display:none!important}
     <button onclick="go('files')"><span>📂</span><b>Документы компании</b><small>что распознано, чего не хватает</small></button>
     <button onclick="go('sites')"><span>🔐</span><b>Сайты и пароли</b><small>вход и автозаполнение</small></button>
     <button onclick="go('notif')"><span>🔔</span><b>Уведомления</b><small>о вскрытии и победе</small></button>
-    <button onclick="go('license')"><span>🔑</span><b>Лицензия</b><small>пробный период, активация</small></button>
+    <button onclick="go('license')"><span>💳</span><b>Подписка</b><small>оплата картой</small></button>
     <button onclick="go('sec')"><span>🔒</span><b>Безопасность</b><small>пароль и шифрование</small></button>
     <button onclick="go('fb')"><span>💬</span><b>Обратная связь</b><small>ошибка, идея, вопрос</small></button>
     <button onclick="go('help')"><span>❓</span><b>Справка</b><small>как пользоваться</small></button>
@@ -466,24 +470,32 @@ body.remote .pc-only{display:none!important}
   <div class="card"><h2>Последние уведомления</h2><div id="notifList" class="sub">—</div></div>
 </section>
 
-<!-- =================== ЛИЦЕНЗИЯ =================== -->
+<!-- =================== ПОДПИСКА =================== -->
 <section class="page" id="p-license">
-  <div class="ph"><h1>🔑 Лицензия</h1><p>Пробный период, активация после оплаты и состояние вашей лицензии.</p></div>
+  <div class="ph"><h1>💳 Подписка</h1><p>Оплата банковской картой. После оплаты программа открывается сама — никаких ключей и кодов вводить не нужно.</p></div>
   <div class="card" id="licCard"><div class="sub">Загрузка…</div></div>
-  <div class="card"><h2>Активировать по коду заказа</h2>
-    <p class="desc">После оплаты вы получаете <b>код заказа</b>. Введите его — программа свяжется с сервером активации и привяжет лицензию к этому компьютеру.</p>
-    <div class="row"><input type="text" id="licCode" placeholder="Код заказа, например A1B2-C3D4-E5F6" style="flex:1 1 260px;text-transform:uppercase">
-      <button class="btn" onclick="licActivate()">Активировать</button></div>
-    <div id="licActMsg" class="sub" style="margin-top:8px"></div></div>
-  <div class="card"><h2>Ввести ключ вручную</h2>
-    <p class="desc">Если продавец прислал вам ключ-файл (длинную строку) — вставьте его сюда.</p>
-    <textarea id="licKey" rows="3" placeholder="Вставьте ключ целиком" style="width:100%;font-family:Consolas,monospace;font-size:12px"></textarea>
-    <div class="row" style="margin-top:8px"><button class="btn" onclick="licPaste()">Применить ключ</button></div>
-    <div id="licKeyMsg" class="sub" style="margin-top:8px"></div></div>
-  <div class="card"><h2>Настройка (для продавца)</h2>
-    <p class="desc">Адрес вашего сервера активации. Клиентам менять его не нужно — обычно он уже вписан.</p>
-    <div class="row"><input type="text" id="licUrl" placeholder="https://ваш-сервер:порт" style="flex:1 1 320px">
-      <button class="btn ghost" onclick="licSaveUrl()">Сохранить адрес</button></div></div>
+  <div class="card" id="payBox">
+    <h2>Выберите срок</h2>
+    <div id="planList" class="plans"><div class="sub">Загружаю тарифы…</div></div>
+    <div class="row" style="margin-top:12px"><input type="text" id="payEmail" placeholder="E-mail для чека (по желанию)" style="flex:1 1 240px">
+      <input type="text" id="payPhone" placeholder="Телефон (по желанию)" style="flex:1 1 200px"></div>
+    <div class="sub" style="margin-top:8px">🔒 Номер карты вы вводите на защищённой странице платёжной системы Freedom Pay. Программа и продавец данные карты не видят.
+      Принимаются карты Visa, Mastercard, Элкарт и др.</div>
+  </div>
+  <div class="card" id="payWait" style="display:none;text-align:center">
+    <div class="loading"><div class="bar"><i></i></div></div>
+    <h2>Ожидаем оплату…</h2>
+    <p id="payWaitText">Открылась страница оплаты. Введите данные карты и подтвердите платёж — программа откроется сама.</p>
+    <div class="row" style="justify-content:center;gap:8px"><a class="btn ghost" id="payLink" target="_blank">Открыть страницу оплаты ещё раз</a>
+      <button class="btn" onclick="payCheck(true)">Я оплатил — проверить</button><button class="btn link" onclick="payCancel()">Отмена</button></div>
+  </div>
+  <details class="card"><summary style="cursor:pointer;font-weight:700">Другой способ оплаты (перевод, наличные)</summary>
+    <p class="desc" style="margin-top:10px">Сообщите продавцу ID этого компьютера — после оплаты он продлит подписку, и программа откроется сама (или нажмите «Проверить подписку»).</p>
+    <div class="midbox" id="midBox"></div> <button class="btn ghost sm" onclick="navigator.clipboard&&navigator.clipboard.writeText($('#midBox').textContent).then(()=>toast('ID скопирован'))">Скопировать</button>
+    <button class="btn ghost sm" onclick="subSync()">↻ Проверить подписку</button>
+    <div class="pc-only" style="margin-top:16px"><div class="sub">Адрес сервера оплаты (для продавца):</div>
+      <div class="row"><input type="text" id="licUrl" placeholder="https://ваш-сервер" style="flex:1 1 320px"><button class="btn ghost sm" onclick="licSaveUrl()">Сохранить</button></div></div>
+  </details>
 </section>
 
 <!-- =================== БЕЗОПАСНОСТЬ =================== -->
@@ -739,7 +751,7 @@ async function find(){
 }
 async function fetchSite(mode){
   const r=await api('/api/search',{query:mode==='refresh'?'':$('#q').value.trim(),mode});
-  if(r&&r.locked){setStatus(`<b>${esc(r.message||'Пробный период закончился')}</b><button class="btn sm" style="margin-top:8px" onclick="go('license')">Активировать</button>`,'warn');return}
+  if(r&&r.locked){setStatus(`<b>${esc(r.message||'Пробный период закончился')}</b><button class="btn sm" style="margin-top:8px" onclick="go('license')">💳 Оплатить подписку</button>`,'warn');return}
   if(!r.ok){setStatus(r.msg);return}
   $('#btnFind').disabled=$('#btnRefresh').disabled=true;$('#prog').style.display='block';
   setStatus(mode==='refresh'?'Загружаю свежие объявления и ищу по вашим категориям…':'Ищу на сайте zakupki.gov.kg…');poll();
@@ -1166,43 +1178,57 @@ function renderUpd(u){const bar=$('#updBar');if(!u||!u.newer){bar.style.display=
   bar.innerHTML=`<div>🆕 <b>Доступна новая версия ${esc(u.version)}</b>${u.notes?` — ${esc(u.notes.split('\n')[0].slice(0,140))}`:''}<div class="sub">Скачайте и запустите установщик — он поставит новую версию поверх, ваши данные сохранятся${mb}.</div></div>
     <a class="btn sm" href="${esc(u.url)}" target="_blank">Скачать обновление</a>`;bar.style.display='flex'}
 
-/* ---------- лицензия ---------- */
-function licBadge(l){if(!l)return '';if(l.state==='licensed')return l.forever?'лицензия ✓':(l.days_left!=null?l.days_left+' дн.':'✓');
-  if(l.state==='trial')return 'проба: '+l.trial_days_left+' дн.';return 'истекла';}
+/* ---------- подписка ---------- */
+function licBadge(l){if(!l)return '';if(l.state==='licensed')return l.forever?'активна':(l.days_left!=null?'ещё '+l.days_left+' дн.':'активна');
+  if(l.state==='trial')return 'пробная: '+l.trial_days_left+' дн.';return 'не оплачена';}
 function renderLicBar(l){
   const bar=$('#licBar');if(!l){bar.style.display='none';return;}
-  if(l.state==='licensed'&&(l.forever||l.days_left>7)){bar.style.display='none';return;}
+  if(l.state==='licensed'&&(l.forever||l.days_left>5)){bar.style.display='none';return;}
   let cls,html;
-  if(l.state==='licensed'){cls='warn';html=`Лицензия заканчивается через <b>${l.days_left} дн.</b> (до ${esc(l.expires)}).`}
+  if(l.state==='licensed'){cls='warn';html=`Подписка заканчивается через <b>${l.days_left} дн.</b> (${esc(l.expires)}). Продлите заранее — новый срок прибавится к текущему.`}
   else if(l.state==='trial'){cls=l.trial_days_left<=2?'warn':'trial';html=`Пробный период: осталось <b>${l.trial_days_left} дн.</b> (до ${esc(l.trial_until)}).`}
-  else{cls='exp';html='<b>Пробный период закончился.</b> Чтобы продолжить работу, активируйте программу.'}
-  bar.className='licbar '+cls;bar.innerHTML=`<div>${html}</div><button class="btn sm" onclick="go('license')">${l.state==='expired'?'Активировать':'Лицензия'}</button>`;bar.style.display='flex';
+  else{cls='exp';html='<b>Пробный период закончился.</b> Оплатите подписку картой — программа откроется сразу после оплаты.'}
+  bar.className='licbar '+cls;bar.innerHTML=`<div>${html}</div><button class="btn sm" onclick="go('license')">💳 Оплатить</button>`;bar.style.display='flex';
 }
+let PAYT=null;
 async function loadLicense(){
-  const l=await api('/api/license');$('#licUrl').value=l.server_url||'';
+  const l=await api('/api/license');$('#licUrl').value=l.server_url||'';$('#midBox').textContent=l.mid||'';
   let body;
-  if(l.state==='licensed')body=`<h2 style="color:var(--acc)">✓ Программа активирована</h2>
-    <div class="sub">Лицензия${l.name?' на имя «'+esc(l.name)+'»':''} · действует ${l.forever?'бессрочно':'до '+esc(l.expires)+(l.days_left!=null?' ('+l.days_left+' дн.)':'')}</div>`;
-  else if(l.state==='trial')body=`<h2>Пробный период</h2><div class="sub">Осталось <b>${l.trial_days_left}</b> из ${l.trial_total} дней (до ${esc(l.trial_until)}). Все функции работают. После окончания введите код активации ниже.</div>`;
-  else body=`<h2 style="color:var(--red)">Пробный период закончился</h2><div class="sub">Поиск и подготовка документов отключены. Введите код заказа или ключ, чтобы продолжить.</div>${l.lic_reason?`<div class="sub" style="margin-top:6px">Прошлый ключ: ${esc(l.lic_reason)}</div>`:''}`;
-  body+=`<div style="margin-top:14px"><div class="sub">ID этого компьютера (нужен для активации):</div><div class="midbox">${esc(l.mid||'')}</div>
-    <button class="btn ghost sm" style="margin-left:8px" onclick="navigator.clipboard&&navigator.clipboard.writeText('${esc(l.mid||'')}').then(()=>toast('ID скопирован'))">Скопировать</button></div>`;
+  if(l.state==='licensed')body=`<h2 style="color:var(--acc)">✓ Подписка активна</h2><div class="sub">${l.forever?'Бессрочно':'Оплачено до <b>'+esc(l.expires)+'</b>'+(l.days_left!=null?' (ещё '+l.days_left+' дн.)':'')}. Можно продлить заранее — срок прибавится.</div>`;
+  else if(l.state==='trial')body=`<h2>Пробный период</h2><div class="sub">Осталось <b>${l.trial_days_left}</b> из ${l.trial_total} дней (до ${esc(l.trial_until)}). Все функции работают. Чтобы продолжить после пробного периода — оплатите подписку.</div>`;
+  else body=`<h2 style="color:var(--red)">Подписка не оплачена</h2><div class="sub">Пробный период закончился: поиск и подготовка документов отключены. Оплатите картой — программа откроется сразу.</div>`;
   $('#licCard').innerHTML=body;renderLicBar(l);$('#licNav').textContent=licBadge(l);
+  const p=await api('/api/sub/plans');
+  if(!p.ok||!p.plans||!p.plans.length){$('#planList').innerHTML=`<div class="note warn" style="margin:0"><b>Оплата пока недоступна</b>${esc(p.error||'Тарифы не настроены')} Можно оплатить переводом — см. «Другой способ оплаты» ниже.</div>`;return}
+  const perMonth=x=>Math.round(x.price/Math.max(1,x.days/30));
+  const best=p.plans.reduce((a,b)=>perMonth(b)<perMonth(a)?b:a,p.plans[0]);
+  $('#planList').innerHTML=p.plans.map(x=>`<div class="plan ${x.id===best.id&&p.plans.length>1?'best':''}">${x.id===best.id&&p.plans.length>1?'<div class="tag" style="align-self:center">выгоднее</div>':''}
+    <div class="pn">${esc(x.name)}</div><div class="pp">${fmt(x.price)} <span style="font-size:15px">${esc(p.currency==='KGS'?'сом':p.currency)}</span></div>
+    <div class="pm">≈ ${fmt(perMonth(x))} сом в месяц</div>
+    <button class="btn" ${p.ready?'':'disabled'} onclick="payStart('${x.id}',this)">💳 Оплатить картой</button></div>`).join('')
+    +(p.demo?'<div class="sub" style="grid-column:1/-1">🧪 Демо-режим: настоящие деньги не списываются.</div>':'');
 }
-async function licActivate(){
-  const code=$('#licCode').value.trim();if(!code){toast('Введите код заказа');return;}
-  $('#licActMsg').textContent='Связываюсь с сервером активации…';
-  const r=await api('/api/license/activate',{code});
-  if(r.ok){$('#licActMsg').innerHTML='<span style="color:var(--acc)">✓ Активировано! Спасибо.</span>';toast('🎉 Программа активирована');loadLicense();refreshLic();}
-  else $('#licActMsg').innerHTML='<span style="color:var(--red)">'+esc(r.error||'Не удалось')+'</span>';
+async function payStart(plan,btn){
+  btn.disabled=true;const old=btn.textContent;btn.textContent='Создаю платёж…';
+  const r=await api('/api/sub/pay',{plan,email:$('#payEmail').value.trim(),phone:$('#payPhone').value.trim()});
+  btn.disabled=false;btn.textContent=old;
+  if(!r.ok){toast(r.error||'Не удалось создать платёж');return}
+  $('#payLink').href=r.url;if(!r.opened)window.open(r.url,'_blank');
+  $('#payWaitText').innerHTML=`Тариф «${esc(r.plan)}», ${fmt(r.amount)} сом. Открылась страница оплаты — введите данные карты и подтвердите платёж. <b>Программа откроется сама</b>, как только банк подтвердит оплату.`;
+  $('#payBox').style.display='none';$('#payWait').style.display='block';
+  clearInterval(PAYT);let n=0;PAYT=setInterval(()=>{if(++n>400){payCancel();return}payCheck(false,r.order)},3000);PAYT_ORDER=r.order;
 }
-async function licPaste(){
-  const key=$('#licKey').value.trim();if(!key){toast('Вставьте ключ');return;}
-  const r=await api('/api/license/key',{key});
-  if(r.ok){$('#licKeyMsg').innerHTML='<span style="color:var(--acc)">✓ Ключ принят</span>';toast('Лицензия активирована');$('#licKey').value='';loadLicense();refreshLic();}
-  else $('#licKeyMsg').innerHTML='<span style="color:var(--red)">'+esc(r.reason||r.error||'Ключ не подошёл')+'</span>';
+let PAYT_ORDER=null;
+async function payCheck(manual,order){
+  const r=await api('/api/sub/status'+((order||PAYT_ORDER)?'?order='+encodeURIComponent(order||PAYT_ORDER):''));
+  if(r.status==='paid'){clearInterval(PAYT);$('#payWait').style.display='none';$('#payBox').style.display='block';
+    toast('🎉 Оплата прошла! Подписка активна');loadLicense();refreshLic();return}
+  if(r.status==='failed'){clearInterval(PAYT);$('#payWait').style.display='none';$('#payBox').style.display='block';toast('Оплата не прошла. Деньги не списаны — попробуйте ещё раз');return}
+  if(manual)toast(r.status==='offline'?'Нет связи с сервером оплаты':'Оплата ещё не подтверждена — подождите минуту');
 }
-async function licSaveUrl(){await api('/api/license/url',{url:$('#licUrl').value.trim()});toast('Адрес сохранён')}
+function payCancel(){clearInterval(PAYT);$('#payWait').style.display='none';$('#payBox').style.display='block'}
+async function subSync(){const r=await api('/api/sub/sync',{});toast(r.lic&&r.lic.state==='licensed'?'✓ Подписка активна':'Оплаченной подписки пока нет');loadLicense();refreshLic()}
+async function licSaveUrl(){await api('/api/license/url',{url:$('#licUrl').value.trim()});toast('Адрес сохранён');loadLicense()}
 async function refreshLic(){try{const st=await api('/api/status');ST.lic=st.lic;renderLicBar(st.lic);$('#licNav').textContent=licBadge(st.lic)}catch(e){}}
 /* ---------- безопасность ---------- */
 async function loadSec(){
