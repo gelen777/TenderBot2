@@ -6,6 +6,7 @@ from datetime import datetime
 import re
 import os
 import shutil
+import zipfile
 import secrets
 import subprocess
 import sys
@@ -29,6 +30,7 @@ import scraper  # noqa: E402
 import categories as catlib  # noqa: E402
 import autosearch as autos  # noqa: E402
 import guar as guarlib  # noqa: E402
+import pdfconv  # noqa: E402
 import results as tresults  # noqa: E402
 import samples  # noqa: E402
 import search  # noqa: E402
@@ -124,6 +126,7 @@ DEFAULT_SETTINGS = {
     "pages": 20, "only_open": True, "min_amount": 0, "max_amount": 0,
     "auto_minutes": 0,
     "activation_url": "",  # адрес вашего сервера активации и поддержки — впишите до раздачи программы
+    "pdf_auto": True,        # после формирования документов сделать PDF-копии рядом с Word/Excel
     "docs_dir": "",          # куда сохранять документы (пусто — папка программы «Готовые_пакеты»)
     "docs_layout": "month",  # month: «2026 ноябрь / Организация № номер»; flat: всё в одной папке
     "docs_roots": [],        # прежние папки документов (чтобы находить старые пакеты)
@@ -1155,7 +1158,8 @@ def prepare(tid):
                                             {"sum": gi.get("sum"), "returned": False} if gi.get("kind") == "sum" else None)
     save(F_HISTORY, hist)
     track_add(tid, t, auto=True)
-    return jsonify(folder=folder, zip=_rel_zip(zpath), files=[os.path.relpath(f, folder) for f in files],
+    pdf = pdf_start(tid) if _settings().get("pdf_auto", True) else ""
+    return jsonify(pdf=pdf, folder=folder, zip=_rel_zip(zpath), files=[os.path.relpath(f, folder) for f in files],
                    lib_missing=lib["missing"],
                    lib_files=[{"file": f["file"], "type_name": f["type_name"], "why": f.get("why", "")} for f in lib["files"]])
 
@@ -1418,6 +1422,106 @@ def cleanup():
     return jsonify(ok=True, **r)
 
 
+# ---------------------------------------------------------------- PDF-копии документов
+_pdf = {"lock": threading.Lock(), "running": set()}
+
+
+def _hist_set(tid, **kw):
+    hist = load(F_HISTORY, {})
+    if tid in hist:
+        hist[tid].setdefault("pdf", {}).update(kw)
+        save(F_HISTORY, hist)
+
+
+def _rezip(folder):
+    """Пересобрать ZIP пакета, чтобы в нём были и PDF."""
+    zpath = folder + ".zip"
+    tmp = zpath + ".tmp"
+    with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
+        for root, _, files in os.walk(folder):
+            for fn in files:
+                if fn.startswith("~$"):
+                    continue
+                full = os.path.join(root, fn)
+                z.write(full, os.path.relpath(full, os.path.dirname(folder)))
+    os.replace(tmp, zpath)
+    after = os.path.join(folder, "После_победы")
+    az = folder + "_после_победы.zip"
+    if os.path.isdir(after) and os.path.isfile(az):
+        with zipfile.ZipFile(az + ".tmp", "w", zipfile.ZIP_DEFLATED) as z:
+            for fn in sorted(os.listdir(after)):
+                if os.path.isfile(os.path.join(after, fn)) and not fn.startswith("~$"):
+                    z.write(os.path.join(after, fn), fn)
+        os.replace(az + ".tmp", az)
+
+
+def _pdf_job(tid):
+    try:
+        with _pdf["lock"]:          # Word открывается по одному разу — пакеты по очереди
+            h = load(F_HISTORY, {}).get(tid) or {}
+            folder = h.get("folder", "")
+            if not (folder and os.path.isdir(folder)):
+                _hist_set(tid, state="error", error="Папки пакета нет на месте")
+                return
+            files = pdfconv.files_to_convert(folder, only_missing=True)
+            _hist_set(tid, state="running", total=len(files), error="")
+            r = pdfconv.convert(files)
+            try:
+                _rezip(folder)
+            except OSError as e:
+                r["failed"].append(("ZIP", str(e)))
+            all_pdf = len([1 for x in pdfconv.files_to_convert(folder) if os.path.isfile(os.path.splitext(x)[0] + ".pdf")])
+            _hist_set(tid, state="done" if not r["failed"] else "partial", done=all_pdf, failed=r["failed"][:20],
+                      engine=r["engine"], at=time.strftime("%d.%m.%Y %H:%M"), error="")
+    except Exception as e:
+        traceback.print_exc()
+        _hist_set(tid, state="error", error=str(e)[:300])
+    finally:
+        _pdf["running"].discard(tid)
+
+
+def pdf_start(tid):
+    if tid in _pdf["running"]:
+        return "running"
+    if not pdfconv.engine_name():
+        _hist_set(tid, state="error", error="Нет Word и LibreOffice — PDF сделать нечем")
+        return "noengine"
+    _pdf["running"].add(tid)
+    _hist_set(tid, state="queued", error="")
+    threading.Thread(target=_pdf_job, args=(tid,), daemon=True).start()
+    return "started"
+
+
+@app.get("/api/pdf/<tid>")
+def pdf_status(tid):
+    h = load(F_HISTORY, {}).get(tid) or {}
+    return jsonify(pdf=h.get("pdf") or {}, running=tid in _pdf["running"])
+
+
+@app.post("/api/pdf/<tid>")
+def pdf_make(tid):
+    if tid not in load(F_HISTORY, {}):
+        return jsonify(error="Пакет не найден"), 404
+    r = pdf_start(tid)
+    if r == "noengine":
+        return jsonify(error="Для PDF нужен Microsoft Word или бесплатный LibreOffice (libreoffice.org) — "
+                             "на этом компьютере их нет. Установите один из них и нажмите ещё раз."), 400
+    return jsonify(ok=True, state=r)
+
+
+@app.get("/api/pdf_settings")
+def pdf_settings():
+    return jsonify(auto=_settings().get("pdf_auto", True), engine=pdfconv.engine_name())
+
+
+@app.post("/api/pdf_settings")
+def pdf_settings_set():
+    s_ = load(F_SETTINGS, {})
+    s_["pdf_auto"] = bool((request.json or {}).get("auto"))
+    save(F_SETTINGS, s_)
+    return pdf_settings()
+
+
 # ---------------------------------------------------------------- где лежат документы тендера
 DOC_SECTIONS = [
     ("", "📄 Ваши документы для подачи", "заявка, ценовое предложение, квалификация, декларация, письма"),
@@ -1529,7 +1633,8 @@ def docs_dir_info():
     sample = pkg_folder({"org": "Айыл окмоту Ак-Жол", "number": "26111055"}, now)
     return jsonify(path=out_root(st), custom=bool(st.get("docs_dir")), default=OUTPUT, layout=st.get("docs_layout", "month"),
                    example=sample, month=_month_dir(now), local=not phone_access().is_remote(request),
-                   to_move=len(_reorg_plan()), packages=len(hist), win=sys.platform.startswith("win"))
+                   to_move=len(_reorg_plan()), packages=len(hist), win=sys.platform.startswith("win"),
+                   pdf_auto=st.get("pdf_auto", True), pdf_engine=pdfconv.engine_name())
 
 
 def _check_dir(d):
@@ -1570,6 +1675,66 @@ def docs_dir_set():
         s_["docs_dir"] = new
     save(F_SETTINGS, s_)
     return docs_dir_info()
+
+
+@app.get("/api/fs")
+def fs_list():
+    """Выбор папки внутри программы: диски, быстрые места и подпапки."""
+    if phone_access().is_remote(request):
+        return jsonify(error="Папку выбирают на компьютере"), 400
+    path = (request.args.get("path") or "").strip()
+    home = os.path.expanduser("~")
+    if not path:
+        places = []
+        for title, pth in (("🖥 Рабочий стол", os.path.join(home, "Desktop")), ("📄 Документы", os.path.join(home, "Documents")),
+                           ("🏠 Папка пользователя", home), ("📦 Сейчас документы здесь", out_root())):
+            if os.path.isdir(pth):
+                places.append({"name": title, "path": pth})
+        if os.name == "nt":
+            import string
+            for L in string.ascii_uppercase:
+                d = f"{L}:\\"
+                if os.path.exists(d):
+                    places.append({"name": f"💽 Диск {L}:", "path": d})
+        else:
+            places.append({"name": "💽 /", "path": "/"})
+        return jsonify(path="", parent=None, dirs=places, root=True)
+    path = os.path.abspath(path)
+    if not os.path.isdir(path):
+        return jsonify(error="Такой папки нет"), 404
+    dirs = []
+    try:
+        with os.scandir(path) as it:
+            for e in it:
+                try:
+                    if e.is_dir() and not e.name.startswith(("$", ".")) and e.name not in ("System Volume Information", "Windows", "ProgramData", "Recovery"):
+                        dirs.append({"name": e.name, "path": e.path})
+                except OSError:
+                    continue
+    except PermissionError:
+        return jsonify(error="Нет доступа к этой папке"), 403
+    dirs.sort(key=lambda x: x["name"].lower())
+    parent = os.path.dirname(path.rstrip("\\/")) or None
+    if parent == path or (os.name == "nt" and len(path) <= 3):
+        parent = ""
+    return jsonify(path=path, parent=parent, dirs=dirs[:500], root=False)
+
+
+@app.post("/api/fs/mkdir")
+def fs_mkdir():
+    if phone_access().is_remote(request):
+        return jsonify(error="Папку создают на компьютере"), 400
+    b = request.json or {}
+    name = _dir_name(b.get("name") or "", 80)
+    base = os.path.abspath(b.get("path") or "")
+    if not name or not os.path.isdir(base):
+        return jsonify(error="Впишите название новой папки"), 400
+    new = os.path.join(base, name)
+    try:
+        os.makedirs(new, exist_ok=True)
+    except OSError as e:
+        return jsonify(error=f"Не получилось создать папку: {e}"), 400
+    return jsonify(path=new)
 
 
 @app.post("/api/docs_dir/pick")
@@ -1903,13 +2068,32 @@ def job_status(jid):
     return jsonify((w.jobs.get(jid) if w else None) or {"state": "error", "msg": "Задание не найдено"})
 
 
+def site_for_tender(t):
+    """Сайт из «Сайты и пароли», на котором опубликован тендер (по источнику или адресу)."""
+    _migrate_sites()
+    sites = load(F_SITES, [])
+    for x in sites:     # сначала — по адресу страницы тендера
+        if t.get("url") and x.get("url") and autofill.same_site(t["url"], x["url"]):
+            return x
+    src = t.get("source") or "gov"
+    for x in sites:
+        if (x.get("src") or x["id"]) == src:
+            return x
+    return None
+
+
 @app.post("/api/autofill/<tid>")
 def autofill_start(tid):
     b = request.json or {}
-    site = get_site(b.get("site_id", ""))
+    t = _find_tender(tid) or {}
+    own = site_for_tender(t)
+    site = get_site(b.get("site_id", "")) or own
     if not site:
         return jsonify(error="Выберите сайт"), 400
-    t = next((x for x in load(F_CACHE, []) if x["id"] == tid), {}) or {}
+    url = (b.get("url") or "").strip()
+    # тендер с другого сайта — открываем его сайт, а не выбранный по ошибке
+    if own and url and not autofill.same_site(url, site.get("url", "")) and autofill.same_site(url, own.get("url", "")):
+        site = own
     h = load(F_HISTORY, {}).get(tid, {})
     company = load(F_PROFILE, {})
     files = []
@@ -1926,8 +2110,26 @@ def autofill_start(tid):
     data = {"profile": company, "prices": h.get("prices") or [], "delivery": h.get("delivery", ""),
             "warranty": h.get("warranty", ""), "files": files, "rules": site.get("rules", ""),
             "placeholders": documents.placeholders(t, {"fields": {}}, company, offer)}
-    url = b.get("url") or ""
-    return jsonify(job=worker().submit("fill", site_id=site["id"], url=url, data=data))
+    return jsonify(job=worker().submit("fill", site_id=site["id"], url=url, data=data), site=site.get("name", ""))
+
+
+@app.get("/api/tender_site/<tid>")
+def tender_site(tid):
+    s_ = site_for_tender(_find_tender(tid) or {})
+    return jsonify(site_id=(s_ or {}).get("id", ""), name=(s_ or {}).get("name", ""))
+
+
+@app.post("/api/open_url")
+def open_url_own_browser():
+    """Открыть страницу в вашем обычном браузере (Edge/Chrome), где вы уже вошли в кабинет."""
+    if phone_access().is_remote(request):
+        return jsonify(error="Откройте ссылку прямо на телефоне"), 400
+    u = ((request.json or {}).get("url") or "").strip()
+    if not re.match(r"^https?://", u):
+        return jsonify(error="Нет адреса страницы"), 400
+    import webbrowser
+    webbrowser.open(u)
+    return jsonify(ok=True)
 
 
 # ---------------------------------------------------------------- после победы
@@ -2016,7 +2218,8 @@ def afterwin_build(tid):
     with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
         for f in files:
             z.write(f, os.path.basename(f))
-    return jsonify(folder=folder, zip=_rel_zip(zpath), files=[os.path.basename(f) for f in files],
+    pdf = pdf_start(tid) if _settings().get("pdf_auto", True) and tid in load(F_HISTORY, {}) else ""
+    return jsonify(pdf=pdf, folder=folder, zip=_rel_zip(zpath), files=[os.path.basename(f) for f in files],
                    total=vals["ИтогоТекст"], doc_no=deal.get("doc_no"))
 
 

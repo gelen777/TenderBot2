@@ -859,6 +859,7 @@ body.remote .pc-only{display:none!important}
 <div class="mbg" id="abg"><div class="modal" id="amodal"></div></div>
 <div class="mbg" id="obg"><div class="modal" id="omodal" style="max-width:1100px"></div></div>
 <div class="mbg" id="winbg" style="z-index:200"><div class="modal" style="max-width:560px" id="winmodal"></div></div>
+<div class="mbg" id="fsbg"><div class="modal" style="max-width:640px" id="fsmodal"></div></div>
 <div class="mbg" id="docsbg"><div class="modal" style="max-width:860px" id="docsmodal"></div></div>
 <div class="mbg" id="dbg"><div class="modal" style="max-width:640px" id="dmodal"></div></div>
 <div class="mbg" id="jbg"><div class="modal" style="max-width:820px" id="jmodal"></div></div>
@@ -1182,30 +1183,38 @@ async function build(){
     gopp:{percent:$('#gPct').value,amount:$('#gAmt').value,account:$('#gAcc').value.trim(),bank:$('#gBank').value.trim(),bik:$('#gBik').value.trim()}});
   b.disabled=false;b.textContent='📄 Сформировать заново';
   if(r.error){$('#buildRes').innerHTML=`<div class="note err"><b>Ошибка</b>${esc(r.error)}</div>`;return}
+  setTimeout(()=>pdfWatch(current.id,'#pdfLine',r.pdf),50);
   $('#buildRes').innerHTML=`<div class="note" style="margin-top:14px"><b>✓ Пакет готов</b>
     <ul class="files">${r.files.map(f=>`<li>${esc(f)}</li>`).join('')}</ul>
     <div class="row" style="margin-top:10px"><button class="btn" onclick='openFolder(${JSON.stringify(r.folder)})'>📂 Открыть папку</button>
     <a class="btn ghost" href="/api/download/${encodeURIComponent(r.zip)}">⬇ Скачать ZIP</a>
     <button class="btn ghost" onclick="openAfter(current.id)">📑 Победили? Договор и закрывающие →</button></div>
+    <div id="pdfLine" data-tid="${esc(current.id)}" style="margin-top:10px"></div>
     <div class="sub" style="margin-top:8px">🏁 Тендер добавлен в «Вскрытие и итоги»: после срока подачи программа сама проверит протокол и сообщит, если вы победили.</div></div>
     ${r.lib_files&&r.lib_files.length?`<div class="note"><b>Подобрано из «Документов компании»: ${r.lib_files.length}</b>${r.lib_files.map(f=>`${esc(f.type_name)}: ${esc(f.file)} <span class="sub">(${esc(f.why)})</span>`).join('<br>')}</div>`:''}
     ${r.lib_missing&&r.lib_missing.length?`<div class="note err"><b>Не хватает документов</b>${r.lib_missing.map(esc).join(' · ')}<br><a href="#" onclick="closeM();go('files');return false">Открыть «Документы компании» →</a></div>`:''}
     <div class="step"><div class="sn">5</div><div class="sb"><h4>Заполнить на сайте <span class="sub" style="font-weight:400">— необязательно</span></h4>
       <div class="sub">Программа откроет сайт, войдёт в кабинет, заполнит поля данными компании и прикрепит файлы пакета. Нажать «Подписать / Подать» нужно вам.</div>
-      <div class="row" style="margin-top:8px"><div><label class="f">Сайт</label><select id="afSite">${SITES.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></div>
+      <div class="row" style="margin-top:8px"><div><label class="f">Сайт</label><select id="afSite">${SITES.map(x=>`<option value="${x.id}" ${x.id===afSiteFor(current)?'selected':''}>${esc(x.name)}</option>`).join('')}</select></div>
         <div style="flex:2"><label class="f">Страница с формой заявки</label><input type="text" id="afUrl" value="${esc(current.url)}" placeholder="адрес страницы; пусто — откроется главная/кабинет"></div>
         <button class="btn" style="flex:0 0 auto" id="btnAf" onclick="autofillGo()">🌐 Открыть и заполнить</button></div>
+      <div class="row" style="margin-top:8px;align-items:center;gap:8px"><button class="btn ghost sm" onclick="api('/api/open_url',{url:$('#afUrl').value}).then(r=>toast(r.error||'Открываю в вашем браузере — там, где вы уже вошли в кабинет'))">🧭 Открыть в моём браузере</button>
+        <span class="sub">— ваш обычный Edge/Chrome, где вы уже вошли. Заполнять там придётся самим, файлы — в папке пакета.</span></div>
+      <div class="sub" style="margin-top:6px">🔐 Программа запоминает вход: войдите один раз в её окне — дальше оно будет открываться сразу в вашем кабинете, пока сайт помнит сессию. Если логин и пароль сохранены в «Сайты и пароли» — войдёт сама.</div>
       ${SITES.length?'':'<div class="note warn">Сайты не добавлены. <a href="#" onclick="closeM();go(\'sites\');return false">Добавить сайт →</a></div>'}
       <div id="afRes"></div></div></div>
     <div class="note warn"><b>Что дальше</b>1) Откройте «00_Чек-лист» и пройдитесь по пунктам. 2) Проверьте суммы и реквизиты. 3) Приложите свежие справки.
     4) Подпишите ЭЦП и подайте заявку на сайте до <b>${esc(current.deadline)}</b>.</div>`;
 }
 function openFolder(p){if(ST.remote){toast('Папка откроется на компьютере. На телефоне скачайте ZIP.')}api('/api/open_folder',{path:p||''})}
+function afSiteFor(t){const src=t.source||'gov';let h='';try{h=new URL(t.url).hostname.replace('www.','')}catch(e){}
+  const byHost=SITES.find(s=>{try{return h&&new URL(s.url).hostname.replace('www.','')===h}catch(e){return false}});
+  const x=byHost||SITES.find(s=>(s.src||s.id)===src);return x?x.id:''}
 async function autofillGo(){
   const b=$('#btnAf');b.disabled=true;
   const r=await api('/api/autofill/'+current.id,{site_id:$('#afSite').value,url:$('#afUrl').value});
   if(r.error){$('#afRes').innerHTML=`<div class="note err">${esc(r.error)}</div>`;b.disabled=false;return}
-  $('#afRes').innerHTML='<div class="status">Открываю сайт…</div>';
+  $('#afRes').innerHTML=`<div class="status">Открываю сайт${r.site?' «'+esc(r.site)+'»':''}…</div>`;
   watchJob(r.job,j=>{b.disabled=false;
     if(j.state==='error'){$('#afRes').innerHTML=`<div class="note err"><b>Не получилось</b>${esc(j.msg)}</div>`;return}
     const rp=j.report||{filled:[],attached:[],unknown:[]};
@@ -1297,9 +1306,11 @@ async function awBuild(){
   const b=$('#awBtn');b.disabled=true;b.textContent='Формирую…';
   const r=await api('/api/afterwin/'+encodeURIComponent(AW.id),{deal,items:awItems()});b.disabled=false;b.textContent='📄 Сформировать заново';
   if(r.error){$('#awRes').innerHTML=`<div class="note err">${esc(r.error)}</div>`;return}
+  if(r.pdf)setTimeout(()=>pdfWatch(AW.id,'#awPdf',r.pdf),50);
   $('#awRes').innerHTML=`<div class="note" style="margin-top:12px"><b>✓ Готово: ${r.files.map(esc).join(', ')}</b>Сумма: ${esc(r.total)} сом · номер документов ${esc(r.doc_no||'')}
    <div class="row" style="margin-top:10px"><button class="btn" style="flex:0 0 auto" onclick='openFolder(${JSON.stringify(r.folder)})'>📂 Открыть папку</button>
-   <a class="btn ghost" style="flex:0 0 auto" href="/api/download/${encodeURIComponent(r.zip)}">⬇ Скачать ZIP</a></div></div>
+   <a class="btn ghost" style="flex:0 0 auto" href="/api/download/${encodeURIComponent(r.zip)}">⬇ Скачать ZIP</a></div>
+   <div id="awPdf" style="margin-top:10px"></div></div>
    <div class="note warn"><b>Проверьте перед подписанием</b>Номер и дату договора, реквизиты покупателя и количество/цены — они попадут во все документы.</div>`;
 }
 async function setOut(){const r=await api('/api/counter',{next:+$('#outNext').value});toast('Следующий номер: '+r.next)}
@@ -1383,7 +1394,8 @@ function watchJob(jid,done,tick){const t=setInterval(async()=>{const j=await api
 /* ---------- пакеты ---------- */
 let HIST=[];
 async function loadHist(){
-  const r=await api('/api/history');HIST=r.items;$('#outPath').textContent='Папка: '+(ST.output||'');
+  const r=await api('/api/history');HIST=r.items;
+  clearTimeout(window._hpT);if(HIST.some(h=>h.pdf&&['queued','running'].includes(h.pdf.state)))window._hpT=setTimeout(()=>{if($('#p-packs').classList.contains('on'))loadHist()},4000);$('#outPath').textContent='Папка: '+(ST.output||'');
   $('#oweBar').innerHTML=r.owe_count?`<div class="owe red"><span>🔴 <b>Не вернули гарантийное обеспечение: ${r.owe_count}</b> на ${fmt(Math.round(r.owe_sum))} сом</span>
       <button class="btn sm" style="background:#c0281b;border-color:#c0281b" onclick="$$('#histF .chip').forEach(x=>x.classList.toggle('on',x.dataset.v==='owe'));renderHist()">Показать</button></div>`
     :(HIST.some(h=>h.gokz&&h.gokz.returned)?'<div class="owe green">🟢 Всё гарантийное обеспечение вернули</div>':'');
@@ -1395,6 +1407,7 @@ function renderHist(){
   const items=HIST.filter(h=>!f||(f==='owe'?gOwe(h,'gokz')||gOwe(h,'goik'):((h.gokz&&h.gokz.returned)||(h.goik&&h.goik.returned))));
   $('#histList').innerHTML=items.map(h=>`<div class="hist"><div style="flex:1;min-width:0"><b>${esc(h.name)}</b><div class="sub">№ ${esc(h.number)} · ${esc(h.org)} · ваша цена ${fmt(h.total)} сом</div>
     <div class="sub">Подготовлен ${esc(h.date)} · подать до ${esc(h.deadline)}${h.won?' · <b style="color:var(--acc)">🏆 победа</b>':''}</div>
+    <div class="pdfst" data-tid="${esc(h.id)}">${pdfChip(h.id,h.pdf)}</div>
     ${gRet(h,'gokz')}${gRet(h,'goik')}</div>
     <div class="row" style="flex-wrap:nowrap;gap:8px">${resBtn(h.id)}<button class="btn ghost sm" onclick="openAfter('${h.id}')" title="Договор, накладная, счёт, счёт-фактура, акт">📑 Победили</button><button class="btn sm" onclick="docsOf('${h.id}')">🗂 Где документы</button>
     <a class="btn ghost sm" href="/api/download/${encodeURIComponent(h.zip)}">⬇ ZIP</a>
@@ -1452,16 +1465,40 @@ async function loadFolders(){const r=await api('/api/folders');
     <span style="flex:1;min-width:0"><b style="color:var(--ink)">${f.title}</b> <span class="sub">· ${f.files} файлов, ${kb(f.size)}</span><div class="sub">${esc(f.note)}</div><div class="dp" style="font-family:Consolas,monospace;font-size:12px">${esc(f.path)}</div></span>
     ${r.local&&f.exists?`<button class="btn ghost sm" onclick='openPath(${esc(JSON.stringify(f.path))})'>📂 Открыть</button>`:''}</div>`).join('')}
 
+/* ---------- PDF-копии ---------- */
+function pdfChip(id,p){p=p||{};
+  const make=`<button class="btn ghost sm" onclick="pdfMake('${id}',this)">📕 Сделать PDF</button>`;
+  if(p.state==='queued'||p.state==='running')return `<span class="gb grey" style="cursor:default">📕 Делаю PDF${p.total?' ('+p.total+' файлов)':''}…</span>`;
+  if(p.state==='done')return `<span class="gb green" title="${esc(p.engine||'')} · ${esc(p.at||'')}">📕 PDF готовы: ${p.done}</span> <button class="btn link sm" onclick="pdfMake('${id}',this)">обновить PDF</button>`;
+  if(p.state==='partial')return `<span class="gb red" title="${esc((p.failed||[]).map(f=>f[0]+': '+f[1]).join('\n'))}">📕 PDF: ${p.done}, не получилось: ${(p.failed||[]).length}</span> ${make}`;
+  if(p.state==='error')return `<span class="gb red" title="${esc(p.error||'')}">📕 PDF не сделаны</span> ${make}`;
+  return make}
+async function pdfMake(id,el){const r=await api('/api/pdf/'+encodeURIComponent(id),{});if(r.error){toast(r.error);return}
+  const box=el.closest('.pdfst');if(box)pdfWatch(id,box,'started');else loadHist()}
+async function pdfWatch(id,sel,start){
+  const box=typeof sel==='string'?$(sel):sel;if(!box)return;
+  if(start==='noengine'){box.innerHTML='<div class="sub" style="color:#a3200f">📕 PDF не сделаны: на компьютере нет Word или LibreOffice. Установите бесплатный LibreOffice (libreoffice.org) — и нажмите «Сделать PDF» в «Готовых пакетах».</div>';return}
+  if(!start)return;
+  const r=await api('/api/pdf/'+encodeURIComponent(id));const p=r.pdf||{};
+  if(box.classList.contains('pdfst')){box.innerHTML=pdfChip(id,r.running&&!['queued','running'].includes(p.state)?{state:'queued'}:p)}
+  else box.innerHTML=r.running||['queued','running'].includes(p.state)?`<div class="sub">📕 Делаю PDF-копии документов${p.total?' ('+p.total+')':''}… Word-файлы остаются рядом.</div>`
+    :p.state==='done'?`<div class="gret green" style="margin-top:0">📕 <b>PDF готовы: ${p.done}</b> — лежат рядом с Word-файлами, ZIP обновлён.</div>`
+    :`<div class="gret red" style="margin-top:0">📕 ${p.state==='partial'?`PDF сделаны: ${p.done}, не получилось: ${esc((p.failed||[]).map(f=>f[0]).join(', '))}`:'PDF не сделаны: '+esc(p.error||'')}</div>`;
+  if(r.running||['queued','running'].includes(p.state))setTimeout(()=>pdfWatch(id,box,start),2500)}
+
 /* ---------- куда сохранять документы ---------- */
 async function loadDD(r){r=r||await api('/api/docs_dir');
   const ex=r.example.slice(r.path.length).replace(/^[\\/]/,'').split(/[\\/]/);
   $('#ddBody').innerHTML=`<div class="dpath" style="margin-top:0"><span>📁 <b>Сейчас</b></span><code>${esc(r.path)}</code>
       ${r.local?`<button class="btn ghost sm" onclick='openPath(${esc(JSON.stringify(r.path))})'>Открыть</button>`:''}</div>
     ${r.local?`<div class="row" style="gap:8px;margin-top:10px;align-items:center">
-      ${r.win?'<button class="btn" onclick="ddPick()">📂 Выбрать папку…</button><span class="sub">или впишите путь:</span>':''}
+      <button class="btn" onclick="ddPick()">📂 Выбрать папку…</button><span class="sub">или впишите путь:</span>
       <input type="text" id="ddPath" placeholder="например D:\\Тендеры" style="flex:1 1 260px">
       <button class="btn ghost" onclick="ddSave($('#ddPath').value)">Сохранить</button>
       ${r.custom?`<button class="btn link sm" onclick="ddSave('')">вернуть папку программы</button>`:''}</div>`:'<div class="sub" style="margin-top:8px">Папку меняют на компьютере.</div>'}
+    <label class="tog" style="margin-top:14px"><input type="checkbox" id="ddPdf" ${r.pdf_auto?'checked':''} onchange="api('/api/pdf_settings',{auto:this.checked}).then(()=>toast('Сохранено ✓'))">
+      <span>📕 <b>Сразу делать PDF-копии</b> всех документов после формирования — Word и Excel остаются рядом</span></label>
+    <div class="sub" style="margin:4px 0 0 28px">${r.pdf_engine?'Чем делаю PDF: '+esc(r.pdf_engine):'<span style="color:#a3200f">Не найден Word или LibreOffice — PDF сделать нечем. Установите бесплатный LibreOffice с сайта libreoffice.org</span>'}</div>
     <label class="f">Как раскладывать</label>
     <div class="chips" id="ddLayout"><span class="chip ${r.layout!=='flat'?'on':''}" data-v="month">📅 По месяцам → организация № тендера</span>
       <span class="chip ${r.layout==='flat'?'on':''}" data-v="flat">Всё в одной папке (как раньше)</span></div>
@@ -1471,8 +1508,25 @@ async function loadDD(r){r=r||await api('/api/docs_dir');
       ${r.local?`<button class="btn sm" onclick="ddMove(${r.to_move})">Перенести и разложить по месяцам</button>`:''}</div>`
       :(r.packages?'<div class="sub" style="margin-top:8px">✓ Все готовые пакеты лежат по этой схеме.</div>':'')}`;
   $$('#ddLayout .chip').forEach(c=>c.onclick=async()=>{const x=await api('/api/docs_dir',{layout:c.dataset.v});if(x.error){toast(x.error);return}loadDD(x);toast('Сохранено ✓')})}
-async function ddPick(){toast('Откроется окно выбора папки (может оказаться позади браузера)');
-  const r=await api('/api/docs_dir/pick',{});if(r.error){toast(r.error);return}if(r.path)ddSave(r.path)}
+/* выбор папки внутри программы (без окна Windows, которое пряталось позади) */
+let FSP='';
+function ddPick(){FSP='';fsGo(($('#ddBody code')||{}).textContent||'');$('#fsbg').style.display='flex'}
+async function fsGo(path){
+  const r=await api('/api/fs?path='+encodeURIComponent(path||''));
+  if(r.error){toast(r.error);if(path)return fsGo('');return}
+  FSP=r.path;
+  $('#fsmodal').innerHTML=`<div class="mh"><h2>📂 Куда сохранять документы</h2><button class="x" onclick="$('#fsbg').style.display='none'">✕</button></div><div class="mb">
+    <div class="dpath" style="margin-top:0"><span>${r.root?'Выберите диск или место':'📁'}</span><code>${esc(r.path||'')}</code></div>
+    <div class="row" style="gap:8px;margin:10px 0">
+      ${r.root?'':`<button class="btn ghost sm" onclick='fsGo(${esc(JSON.stringify(r.parent||""))})'>⬆ Наверх</button><button class="btn ghost sm" onclick="fsGo('')">💽 Диски</button>
+      <button class="btn ghost sm" onclick="fsNew()">＋ Создать папку</button>`}</div>
+    <div style="max-height:380px;overflow:auto;border:1px solid var(--line);border-radius:10px">
+      ${r.dirs.length?r.dirs.map(d=>`<div class="dfile" style="cursor:pointer" ondblclick='fsGo(${esc(JSON.stringify(d.path))})' onclick='fsGo(${esc(JSON.stringify(d.path))})'><span>${r.root?'':'📁'}</span><span class="fn">${esc(d.name)}</span><span class="fm">›</span></div>`).join('')
+        :'<div class="empty" style="padding:24px">Внутри нет папок — можно выбрать эту или создать новую</div>'}</div>
+    <div class="row" style="margin-top:14px;gap:10px">${r.root?'':`<button class="btn big" onclick="fsChoose()">✓ Сохранять сюда</button>`}
+      <button class="btn big ghost" onclick="$('#fsbg').style.display='none'">Отмена</button></div></div>`}
+async function fsNew(){const n=prompt('Название новой папки:','Тендеры');if(!n)return;const r=await api('/api/fs/mkdir',{path:FSP,name:n});if(r.error){toast(r.error);return}fsGo(r.path)}
+function fsChoose(){if(!FSP)return;$('#fsbg').style.display='none';ddSave(FSP)}
 async function ddSave(path){const r=await api('/api/docs_dir',{path});if(r.error){toast(r.error);return}
   loadDD(r);loadFolders();toast(path?'Документы будут сохраняться сюда ✓':'Вернул папку программы ✓');
   if(r.to_move)setTimeout(()=>toast(`Уже готовые пакеты (${r.to_move}) остались на старом месте — их можно перенести кнопкой ниже`),2500)}

@@ -19,6 +19,7 @@ from urllib.parse import urlparse
 LOGIN_WORDS = re.compile(r"^\s*(вход|войти|кирүү|login|log in|sign in|авторизац|личный кабинет)\s*$", re.I)
 CAPTCHA_SEL = 'iframe[src*="recaptcha"], iframe[src*="hcaptcha"], img[src*="captcha" i], input[name*="captcha" i], .g-recaptcha'
 PASS_SEL = 'input[type="password"]:visible'
+SESSION_HOURS = 24      # сколько держим сохранённый вход (сайт может «выкинуть» и раньше)
 LOGOUT_WORDS = re.compile(r"(^|\s)(выйти|выход|чыгуу|logout|log out|sign out)(\s|$)", re.I)
 
 # --- правила сопоставления подписей полей с данными (порядок важен) ---
@@ -203,11 +204,48 @@ class BrowserWorker(threading.Thread):
                 err.append(str(e).splitlines()[0])
         if ctx is None:
             raise RuntimeError("Не удалось открыть браузер (нужен Microsoft Edge или Chrome): " + " | ".join(err))
+        self._restore_cookies(site["id"], ctx)
         page = ctx.pages[0] if ctx.pages else ctx.new_page()
         page.set_default_timeout(30000)
         s = SiteSession(site, ctx, page)
         self.sessions[site["id"]] = s
         return s
+
+    # ---------- запоминаем вход: куки сессии (зашифрованы) ----------
+    def _cookie_file(self, site_id):
+        return os.path.join(self.profiles_dir, site_id, "tb_session.json")
+
+    def _save_cookies(self, s):
+        try:
+            import crypto
+            crypto.secure_save(self._cookie_file(s.site["id"]), {"t": time.time(), "cookies": s.context.cookies()})
+        except Exception:
+            traceback.print_exc()
+
+    def _restore_cookies(self, site_id, ctx):
+        """Браузер при закрытии теряет «сеансовые» куки — из-за этого вход каждый раз пропадал.
+        Возвращаем их, и если сайт ещё помнит сессию — окно сразу открывается в вашем кабинете."""
+        try:
+            import crypto
+            d = crypto.secure_load(self._cookie_file(site_id), {})
+            if not d or time.time() - d.get("t", 0) > SESSION_HOURS * 3600:
+                return
+            keep = ("name", "value", "domain", "path", "expires", "httpOnly", "secure", "sameSite")
+            cookies = [{k: c[k] for k in keep if k in c} for c in d.get("cookies", [])]
+            cookies = [c for c in cookies if c.get("expires", -1) in (-1, None) or c["expires"] > time.time()]
+            for c in cookies:
+                if c.get("expires") in (-1, None):
+                    c.pop("expires", None)
+            if cookies:
+                ctx.add_cookies(cookies)
+        except Exception:
+            traceback.print_exc()
+
+    def forget(self, site_id):
+        try:
+            os.remove(self._cookie_file(site_id))
+        except OSError:
+            pass
 
     def _logged_out(self, page, site) -> bool:
         try:
@@ -287,22 +325,28 @@ class BrowserWorker(threading.Thread):
 
         if self._logged_in(page, site):
             s.verified = True
-            self._set(site_id, "ok", "Уже вошли (сессия сохранена)")
+            self._set(site_id, "ok", "Уже вошли в ваш кабинет (вход сохранён)")
+            self._save_cookies(s)
             return True
         has_form = self._open_login_form(page, site)
         if self._logged_in(page, site):
-            self._set(site_id, "ok", "Уже вошли (сессия сохранена)")
+            self._set(site_id, "ok", "Уже вошли в ваш кабинет (вход сохранён)")
             s.verified = True
+            self._save_cookies(s)
             return True
 
-        if site.get("mode") == "manual" or not site.get("login") or not has_form:
+        # логин и пароль сохранены — входим сами (даже если раньше был выбран «вручную»)
+        has_creds = bool(site.get("login")) and bool(self.get_password(site_id))
+        if not has_creds or not has_form:
             why = "" if has_form or site.get("mode") == "manual" else "Форма входа с паролем не найдена. "
             self._set(site_id, "wait", why + "Войдите вручную в открывшемся окне (ЭЦП / SMS / код). Жду до 5 минут…")
             if jid:
                 self._job(jid, msg=self.status[site_id]["msg"])
             ok = self._wait_user_login(s)
             s.verified = ok
-            self._set(site_id, "ok" if ok else "error", "Вход выполнен" if ok else "Вход не выполнен — время вышло")
+            self._set(site_id, "ok" if ok else "error", "Вход выполнен — запомнил его" if ok else "Вход не выполнен — время вышло")
+            if ok:
+                self._save_cookies(s)
             return ok
 
         pwd = self.get_password(site_id)
@@ -337,6 +381,8 @@ class BrowserWorker(threading.Thread):
                 ok = self._wait_user_login(s, 180)
         s.verified = ok
         self._set(site_id, "ok" if ok else "error", "Вход выполнен" if ok else "Не удалось войти — проверьте логин и пароль")
+        if ok:
+            self._save_cookies(s)
         if ok and site.get("url") and not same_site(page.url, site["url"]):
             page.goto(site["url"], wait_until="domcontentloaded")
         return ok
@@ -370,6 +416,7 @@ class BrowserWorker(threading.Thread):
                     self._relogin(s)
                 else:
                     self._set(sid, "ok", f"Сессия активна (проверено в {time.strftime('%H:%M')})")
+                    self._save_cookies(s)
             except Exception as e:
                 self._set(sid, "warn", f"Не удалось проверить сессию: {str(e)[:120]}")
 
