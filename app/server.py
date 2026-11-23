@@ -24,6 +24,7 @@ import documents  # noqa: E402
 import library  # noqa: E402
 import phone  # noqa: E402
 import scraper  # noqa: E402
+import categories as catlib  # noqa: E402
 import results as tresults  # noqa: E402
 import samples  # noqa: E402
 import search  # noqa: E402
@@ -111,10 +112,7 @@ DEBUG = os.path.join(DATA, "debug")
 F_LIBCACHE = os.path.join(DATA, "library_index.json")
 
 DEFAULT_SETTINGS = {
-    "categories": [
-        {"name": "Видеонаблюдение", "keywords": ["камер", "видеонаблюд", "видеокамер"], "exclude": []},
-        {"name": "Канцтовары", "keywords": ["канцеляр", "бумаг", "канц"], "exclude": []},
-    ],
+    "categories": [],  # свои категории; готовые — в categories.py
     "pages": 20, "only_open": True, "min_amount": 0, "max_amount": 0,
     "auto_minutes": 0,
     "activation_url": "",  # адрес вашего сервера активации и поддержки — впишите до раздачи программы
@@ -593,33 +591,82 @@ def status():
 
 
 def _cat_names(t, cats):
-    return [c["name"] for c in cats if scraper.match_tender(t, c.get("keywords", []), c.get("exclude", []))]
+    """Категории тендера: ваши (из «Что я продаю») + готовые."""
+    mine = [c["name"] for c in cats if scraper.match_tender(t, c.get("keywords", []), c.get("exclude", []))]
+    return mine + [n for n in catlib.tags(t) if n not in mine]
+
+
+_catcount = {"key": None, "data": None}
+
+
+@app.get("/api/categories")
+def api_categories():
+    """Готовые и ваши категории со счётчиками открытых тендеров в базе."""
+    settings = dict(DEFAULT_SETTINGS)
+    settings.update(load(F_SETTINGS, {}))
+    try:
+        key = (os.path.getmtime(F_CACHE), json.dumps(settings["categories"], ensure_ascii=False))
+    except OSError:
+        key = (0, "")
+    if _catcount["key"] != key:
+        tenders = load(F_CACHE, [])
+        now = datetime.now()
+        open_ = [t for t in tenders if not (scraper.parse_date(t.get("deadline", "")) or now) < now
+                 and (t.get("status") in (None, "", "Приём заявок"))]
+        ids = {t["id"] for t in open_}
+        pc = catlib.counts(open_, ids)
+        uc = {c["name"]: sum(1 for t in open_ if scraper.match_tender(t, c.get("keywords", []), c.get("exclude", [])))
+              for c in settings["categories"]}
+        _catcount.update(key=key, data={"presets": pc, "mine": uc, "open": len(open_)})
+    d = _catcount["data"]
+    return jsonify(presets=[{"id": p["id"], "icon": p["icon"], "name": p["name"], "type": p["type"],
+                             "count": d["presets"].get(p["id"], 0), "words": [w.rstrip("=") for w in p["kw"]][:12]}
+                            for p in catlib.PRESETS],
+                   mine=[{"name": c["name"], "count": d["mine"].get(c["name"], 0), "active": c.get("active", True) is not False,
+                          "words": c.get("keywords", [])} for c in settings["categories"]],
+                   open=d["open"])
+
+
+def _in_cat(t, cat, user_cats):
+    """cat: 'p:<id>' — готовая, 'u:<название>' — ваша, 'mine' — все ваши включённые."""
+    if not cat:
+        return True
+    if cat.startswith("p:"):
+        p = catlib.BY_ID.get(cat[2:])
+        return bool(p and catlib.match(t, p))
+    if cat == "mine":
+        return any(scraper.match_tender(t, c.get("keywords", []), c.get("exclude", []))
+                   for c in user_cats if c.get("active", True) is not False)
+    name = cat[2:] if cat.startswith("u:") else cat
+    c = next((c for c in user_cats if c["name"] == name), None)
+    return bool(c and scraper.match_tender(t, c.get("keywords", []), c.get("exclude", [])))
 
 
 @app.post("/api/results")
 def results():
+    """Поиск по базе объявлений: слово И категория вместе (любое можно не задавать)."""
     b = request.json or {}
     settings = dict(DEFAULT_SETTINGS)
     settings.update(load(F_SETTINGS, {}))
     query = (b.get("query") or "").strip()
     cats_all = settings["categories"]
-    cats = [c for c in cats_all if c["name"] in (b.get("categories") or [])]
-    kws, excl = [], [x for x in (b.get("exclude") or "").split(",") if x.strip()]
-    for c in cats:
-        kws += c.get("keywords", [])
-        excl += c.get("exclude", [])
+    cat = b.get("cat") or ""
+    if not cat and b.get("categories"):  # старый формат: список ваших категорий
+        cat = "u:" + b["categories"][0] if len(b["categories"]) == 1 else "mine"
+    excl = [x for x in (b.get("exclude") or "").split(",") if x.strip()]
     tenders = load(F_CACHE, [])
     out = []
     for phrase in (query.split(",") if query else [""]):
         out += scraper.filter_and_sort(
-            tenders, [] if phrase.strip() else kws, excl, float(b.get("min_amount") or 0),
-            float(b.get("max_amount") or 0), b.get("types") or [], False,
-            b.get("sort", "relevance"), query=phrase)
+            tenders, [], excl, float(b.get("min_amount") or 0), float(b.get("max_amount") or 0),
+            b.get("types") or [], False, b.get("sort", "relevance"), query=phrase, match_all=True)
     seen, uniq = set(), []
     for t in out:
-        if t["id"] not in seen:
+        if t["id"] not in seen and _in_cat(t, cat, cats_all):
             seen.add(t["id"])
             uniq.append(t)
+    if b.get("sort", "relevance") == "relevance" and not query:  # без слова — сначала новые
+        uniq.sort(key=lambda x: -((scraper.parse_date(x.get("published", "")) or datetime(2000, 1, 1)) - datetime(2000, 1, 1)).total_seconds())
     src_counts = {}
     for t in uniq:
         k = t.get("source") or "gov"
@@ -641,7 +688,7 @@ def results():
         (closed if is_closed else open_).append(t)
     if not b.get("only_open", True):
         open_, closed = open_ + closed, []
-    return jsonify(items=open_, closed=closed[:150], total_cached=len(tenders), query=query,
+    return jsonify(items=open_[:500], total_open=len(open_), closed=closed[:150], total_cached=len(tenders), query=query, cat=cat,
                    src_counts=src_counts, sources=[{"id": x["id"], "name": x["name"]} for x in search_sources()])
 
 
@@ -1811,6 +1858,90 @@ def orgreq_delete():
         if d.pop(org, None) is not None:
             save(f, d)
     return jsonify(ok=True)
+
+
+
+
+# ---------------------------------------------------------------- резервная копия всех данных
+BACKUP_DIR = os.path.join(ROOT, "Резервные_копии")
+_bk_pending = {}
+
+
+def _bk_ctx():
+    return {"data": DATA, "load": load, "save": save, "decrypt_pwd": vault.decrypt, "encrypt_pwd": vault.encrypt,
+            "folders": {"templates": TEMPLATES, "templates_after": TEMPLATES_AFTER, "company": COMPANY_FILES}}
+
+
+@app.get("/api/backup/info")
+def bk_info():
+    import backup
+    return jsonify(docs_mb=backup.folder_size_mb(COMPANY_FILES), folder=BACKUP_DIR)
+
+
+@app.post("/api/backup/export")
+def bk_export():
+    import backup
+    b = request.json or {}
+    pwd = b.get("password") or ""
+    if len(pwd) < 6:
+        return jsonify(ok=False, error="Пароль для файла — минимум 6 символов"), 400
+    try:
+        blob = backup.export(_bk_ctx(), pwd, with_passwords=b.get("passwords", True), with_templates=b.get("templates", True),
+                             with_docs=b.get("docs", False), version=VERSION)
+    except ImportError:
+        return jsonify(ok=False, error="Не хватает модуля шифрования — переустановите программу"), 500
+    os.makedirs(BACKUP_DIR, exist_ok=True)
+    name = time.strftime("TenderBot_%Y-%m-%d_%H-%M.tbbak")
+    path = os.path.join(BACKUP_DIR, name)
+    with open(path, "wb") as f:
+        f.write(blob)
+    if sys.platform.startswith("win") and not (PH[0] and PH[0].is_remote(request)):
+        try:
+            subprocess.Popen(["explorer", "/select,", path])
+        except Exception:
+            pass
+    return jsonify(ok=True, name=name, path=path, size_mb=round(len(blob) / 1048576, 2), url=f"/api/backup/download/{name}")
+
+
+@app.get("/api/backup/download/<name>")
+def bk_download(name):
+    if not re.fullmatch(r"TenderBot_[\d_-]+\.tbbak", name):
+        return "Нет файла", 404
+    return send_file(os.path.join(BACKUP_DIR, name), as_attachment=True, download_name=name)
+
+
+@app.post("/api/backup/inspect")
+def bk_inspect():
+    import backup
+    f = request.files.get("file")
+    if not f:
+        return jsonify(ok=False, error="Выберите файл .tbbak"), 400
+    try:
+        raw = backup.decrypt(f.read(), request.form.get("password", ""))
+        info = backup.inspect(raw)
+    except ImportError:
+        return jsonify(ok=False, error="Не хватает модуля шифрования — переустановите программу"), 500
+    except Exception as e:  # noqa: BLE001
+        return jsonify(ok=False, error=str(e)), 400
+    tok = secrets.token_hex(8)
+    _bk_pending.clear()  # держим в памяти только последний проверенный файл
+    _bk_pending[tok] = {"raw": raw, "t": time.time()}
+    return jsonify(ok=True, token=tok, **{k: info.get(k) for k in ("created", "version", "computer", "parts", "site_passwords")})
+
+
+@app.post("/api/backup/restore")
+def bk_restore():
+    import backup
+    b = request.json or {}
+    p = _bk_pending.pop(b.get("token", ""), None)
+    if not p or time.time() - p["t"] > 1800:
+        return jsonify(ok=False, error="Проверьте файл ещё раз"), 400
+    parts = b.get("parts") or []
+    if not parts:
+        return jsonify(ok=False, error="Отметьте, что загрузить"), 400
+    res = backup.restore(p["raw"], _bk_ctx(), parts, "replace" if b.get("mode") == "replace" else "merge")
+    _catcount["key"] = None
+    return jsonify(ok=True, **res)
 
 
 

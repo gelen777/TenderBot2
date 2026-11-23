@@ -7,7 +7,12 @@
 <meta name="theme-color" content="#17231f"><link rel="manifest" href="/manifest.json"><link rel="icon" href="/icon.svg">
 <meta name="mobile-web-app-capable" content="yes">
 <style>
-:root{--bg:#f3f5f2;--card:#fff;--ink:#17231f;--muted:#64716c;--line:#e2e6e0;--acc:#0f6e56;--acc-d:#0b5442;--acc2:#e7f3ee;--warn:#a5520f;--warn2:#fdf3e7;--red:#b3261e;--red2:#fcebea;--side:#17231f}
+:root{--bg:#f3f5f2;--card:#fff;--ink:#17231f;--muted:#64716c;--line:#e2e6e0;--acc:#0f6e56;--acc-d:#0b5442;--acc2:#e7f3ee;--acc-l:#7fd1b4;--warn:#a5520f;--warn2:#fdf3e7;--red:#b3261e;--red2:#fcebea;--side:#17231f;--side-h:#24332e;--side-on:#2b3d37}
+/* темы оформления */
+[data-theme="ocean"]{--bg:#f2f5fa;--line:#e0e6ef;--ink:#131c2e;--muted:#5f6b80;--acc:#1f5fd6;--acc-d:#174aa8;--acc2:#e7eefc;--acc-l:#93b8ff;--side:#0f1a30;--side-h:#1a2846;--side-on:#22325a}
+[data-theme="amethyst"]{--bg:#f5f3fa;--line:#e6e1ef;--ink:#1c1530;--muted:#6b6380;--acc:#6b3fd0;--acc-d:#522fa3;--acc2:#efe8fc;--acc-l:#c6adff;--side:#1a1430;--side-h:#281f47;--side-on:#33285a}
+[data-theme="terracotta"]{--bg:#faf6f2;--line:#eee3da;--ink:#2a1a12;--muted:#7a6559;--acc:#c0501b;--acc-d:#983d12;--acc2:#fcece2;--acc-l:#ffb58c;--side:#2a1912;--side-h:#3b241a;--side-on:#4a2e21}
+[data-size="lg"] body{zoom:1.12}
 *{box-sizing:border-box}
 html,body{height:100%}
 body{margin:0;font:14px/1.5 "Segoe UI",system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);display:flex}
@@ -15,19 +20,19 @@ a{color:var(--acc)}
 /* ---- боковое меню ---- */
 aside{width:250px;flex:0 0 250px;background:var(--side);color:#cfd9d5;display:flex;flex-direction:column;height:100vh;position:sticky;top:0}
 .logo{padding:22px 22px 18px;font-size:21px;font-weight:700;color:#fff;letter-spacing:.2px}
-.logo span{color:#7fd1b4}.logo small{display:block;font-size:12px;font-weight:400;color:#8fa39b;margin-top:2px}
+.logo span{color:var(--acc-l)}.logo small{display:block;font-size:12px;font-weight:400;color:#8fa39b;margin-top:2px}
 .nav{flex:1;padding:4px 12px;overflow:auto}
 .nav-h{font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:#71857d;margin:14px 10px 6px}
 .nav button{display:flex;align-items:center;gap:11px;width:100%;background:none;border:0;color:inherit;font:inherit;text-align:left;padding:9px 10px;border-radius:8px;cursor:pointer;margin-bottom:2px}
-.nav button:hover{background:#24332e;color:#fff}
-.nav button.on{background:#2b3d37;color:#fff}
+.nav button:hover{background:var(--side-h);color:#fff}
+.nav button.on{background:var(--side-on);color:#fff}
 .nav .n{width:24px;height:24px;border-radius:50%;border:1.5px solid #4d625a;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex:0 0 24px}
-.nav button.ok .n{background:#2e9b78;border-color:#2e9b78;color:#fff}
+.nav button.ok .n{background:var(--acc);border-color:var(--acc);color:#fff}
 .nav .ic{width:24px;text-align:center;flex:0 0 24px;font-size:15px}
 .nav .t{line-height:1.25}.nav .t small{display:block;font-size:11.5px;color:#8fa39b}
-.side-foot{padding:14px 16px;border-top:1px solid #2b3a35;font-size:12px;color:#8fa39b}
+.side-foot{padding:14px 16px;border-top:1px solid var(--side-on);font-size:12px;color:#8fa39b}
 .side-foot button{background:none;border:1px solid #3e524b;color:#cfd9d5;border-radius:6px;padding:6px 10px;font:inherit;cursor:pointer;width:100%;margin-top:8px}
-.side-foot button:hover{background:#24332e}
+.side-foot button:hover{background:var(--side-h)}
 /* ---- контент ---- */
 main{flex:1;min-width:0;height:100vh;overflow:auto}
 .page{display:none;padding:26px 32px 60px;max-width:1380px}
@@ -73,7 +78,7 @@ code{background:#eef1ec;padding:1px 6px;border-radius:4px;font-size:12.5px;font-
 @keyframes winblink{0%,100%{background:#f5b301;color:#3a2a00;box-shadow:0 0 0 0 rgba(245,179,1,.7)}50%{background:#ffd75e;color:#3a2a00;box-shadow:0 0 0 8px rgba(245,179,1,0)}}
 .btn.win,.win-blink{animation:winblink 1s ease-in-out infinite;border-color:#d99a00!important;font-weight:800}
 .nav button.win-blink .t{color:#3a2a00}
-.btn.opened{background:#e8f3ef;color:var(--acc);border:1px solid #bcdccf}
+.btn.opened{background:var(--acc2);color:var(--acc);border:1px solid var(--acc)}
 .res-me{background:#fff6d6!important}.res-me td{font-weight:700}
 .res-win{background:#e3f6ea}
 .winbox{text-align:center;padding:10px 6px}.winbox .cup{font-size:76px;line-height:1;animation:winblink 1s infinite;display:inline-block;border-radius:50%;padding:10px 18px}
@@ -86,13 +91,37 @@ code{background:#eef1ec;padding:1px 6px;border-radius:4px;font-size:12.5px;font-
 .loading .bar i{display:block;height:100%;width:40%;background:var(--acc);animation:pr 1.2s linear infinite}
 #omodal table{width:100%}
 .licbar{margin:0 0 14px;padding:11px 16px;border-radius:10px;font-size:14px;display:flex;align-items:center;gap:12px;justify-content:space-between}
-.licbar.trial{background:#eef7f2;color:#0c5a45;border:1px solid #bfe0d1}.licbar.warn{background:#fff6e0;color:#8a5a00;border:1px solid #f0d58a}
+.licbar.trial{background:var(--acc2);color:var(--acc-d);border:1px solid var(--acc2)}.licbar.warn{background:#fff6e0;color:#8a5a00;border:1px solid #f0d58a}
 .licbar.exp{background:#fdeaea;color:#a02020;border:1px solid #f0bcbc}.licbar .btn{flex:0 0 auto}
 .plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
 .plan{border:2px solid var(--line);border-radius:12px;padding:16px;text-align:center;display:flex;flex-direction:column;gap:6px}
-.plan.best{border-color:var(--acc);background:#f4faf7}.plan .pn{font-weight:700;font-size:16px}.plan .pp{font-size:28px;font-weight:800;color:var(--acc)}
+.plan.best{border-color:var(--acc);background:var(--acc2)}.plan .pn{font-weight:700;font-size:16px}.plan .pp{font-size:28px;font-weight:800;color:var(--acc)}
 .plan .pm{font-size:13px;color:var(--muted)}.plan .btn{margin-top:auto}
 .midbox{font-family:Consolas,monospace;font-size:19px;font-weight:700;letter-spacing:1px;background:#f3f5f2;border:1px dashed #cfd9d4;border-radius:8px;padding:10px 14px;display:inline-block;user-select:all}
+[hidden]{display:none!important}
+.themes{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.theme{display:flex;flex-direction:column;align-items:flex-start;gap:2px;border:2px solid var(--line);background:var(--card);border-radius:12px;padding:12px 14px;cursor:pointer;text-align:left;font:inherit;color:var(--ink)}
+.theme i{display:block;width:100%;height:34px;border-radius:8px;margin-bottom:8px;background:linear-gradient(90deg,var(--s) 0 32%,var(--a) 32% 100%)}
+.theme small{color:var(--muted);font-size:12px}.theme.on{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc2)}.theme.on b::after{content:" ✓";color:var(--acc)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-bottom:16px}
+.tiles button{display:flex;flex-direction:column;gap:2px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;cursor:pointer;font:inherit;color:var(--ink);text-align:left}
+.tiles button:hover{border-color:var(--acc)}.tiles span{font-size:22px}.tiles small{color:var(--muted)}
+.back{display:inline-block;margin-bottom:8px;color:var(--muted);text-decoration:none;font-size:13.5px}.back:hover{color:var(--acc)}
+.scard .searchbar input{font-size:17px;flex:1 1 auto;min-width:0}
+.cattiles{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.ctile{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:7px 13px 7px 10px;cursor:pointer;font-size:13.5px;color:var(--ink);user-select:none;transition:.12s}
+.ctile:hover{border-color:var(--acc);color:var(--acc)}
+.ctile .ci{font-size:16px;line-height:1}.ctile .cn{font-size:12px;color:var(--muted);background:var(--bg);border-radius:999px;padding:0 7px;min-width:22px;text-align:center}
+.ctile.on{background:var(--acc);border-color:var(--acc);color:#fff}.ctile.on .cn{background:rgba(255,255,255,.22);color:#fff}
+.ctile.zero{opacity:.55}.ctile.edit{border-style:dashed;color:var(--muted)}
+.fbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.fbar .chips{margin:0}.fsep{width:1px;height:22px;background:var(--line)}
+.tog{display:inline-flex;align-items:center;gap:6px;font-size:13.5px;cursor:pointer}
+#moreF{margin-top:12px}
+@media (max-width:760px){.cattiles{flex-wrap:nowrap;overflow-x:auto;padding-bottom:6px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  .cattiles::-webkit-scrollbar{display:none}.ctile{flex:0 0 auto}.fsep{display:none}
+  .fbar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:4px}.fbar::-webkit-scrollbar{display:none}
+  .fbar .chips{flex-wrap:nowrap}.fbar .chip,.fbar .tog,.fbar a{flex:0 0 auto;white-space:nowrap}.fbar .chip{padding:7px 12px;font-size:13.5px}}
 .trk{display:flex;gap:14px;align-items:flex-start;justify-content:space-between;padding:14px 0;border-bottom:1px solid var(--line)}
 .status{font-size:13px;color:var(--muted);margin-top:8px;min-height:20px}
 table{width:100%;border-collapse:collapse}
@@ -204,6 +233,7 @@ body.remote .pc-only{display:none!important}
   .toast{left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));text-align:center}
 }
 </style>
+<script>try{document.documentElement.dataset.theme=localStorage.getItem('tb_theme')||'';document.documentElement.dataset.size=localStorage.getItem('tb_size')||''}catch(e){}</script>
 </head>
 <body>
 
@@ -219,15 +249,11 @@ body.remote .pc-only{display:none!important}
     <button data-p="search" id="nv-search"><span class="ic">🔍</span><span class="t">Найти тендеры</span></button>
     <button data-p="fav" id="nv-fav"><span class="ic">⭐</span><span class="t">Избранное <small id="favCount"></small></span></button>
     <button data-p="packs" id="nv-packs"><span class="ic">📁</span><span class="t">Готовые пакеты</span></button>
-    <button data-p="rq" id="nv-rq"><span class="ic">🏦</span><span class="t">Реквизиты заказчиков</span></button>
+    <button data-p="rq" id="nv-rq" class="dsk"><span class="ic">🏦</span><span class="t">Реквизиты заказчиков</span></button>
     <button data-p="res" id="nv-res"><span class="ic">🏁</span><span class="t">Вскрытие и итоги <small id="resCount"></small></span></button>
     <button data-p="more" id="nv-more" class="mob-only"><span class="ic">☰</span><span class="t">Ещё</span></button>
-    <div class="nav-h">Помощь</div>
-    <button data-p="notif" id="nv-notif" class="dsk"><span class="ic">🔔</span><span class="t">Уведомления<small>о вскрытии и победе</small></span></button>
-    <button data-p="phone" id="nv-phone" class="pc-only"><span class="ic">📱</span><span class="t">Телефон<small>доступ по Wi-Fi</small></span></button>
-    <button data-p="license" id="nv-license" class="dsk"><span class="ic">💳</span><span class="t">Подписка<small id="licNav"></small></span></button>
-    <button data-p="sec" id="nv-sec" class="dsk"><span class="ic">🔒</span><span class="t">Безопасность<small>пароль и шифрование</small></span></button>
-    <button data-p="fb" id="nv-fb" class="dsk"><span class="ic">💬</span><span class="t">Обратная связь<small>ошибка, идея, вопрос</small></span></button>
+    <div class="nav-h">Прочее</div>
+    <button data-p="settings" id="nv-settings" class="dsk"><span class="ic">⚙️</span><span class="t">Настройки<small id="licNav"></small></span></button>
     <button data-p="help" id="nv-help" class="dsk"><span class="ic">❓</span><span class="t">Справка</span></button>
   </div>
   <div class="side-foot">
@@ -243,33 +269,29 @@ body.remote .pc-only{display:none!important}
 <!-- =================== ПОИСК =================== -->
 <section class="page" id="p-search">
   <div class="ph"><h1>Найти тендеры</h1>
-    <p>Пишите как в Google: «камера», «ремонт крыши», «компьютеры для школы». Программа ищет сразу на всех ваших сайтах (zakupki.gov.kg, zakupki.okmot.kg, tenders.kg и добавленных вами) —
-      по названию закупки, заказчику и номеру, понимает разные формы слова, кыргызские окончания и опечатки.</p></div>
+    <p>Напишите, что ищете, или нажмите на категорию. Можно и то и другое: например, категория «Мебель» и слово «школ».</p></div>
 
-  <div class="card">
+  <div class="card scard">
     <div class="searchbar">
-      <input type="text" id="q" placeholder="Что ищем? Например: камера видеонаблюдения" autocomplete="off">
+      <input type="text" id="q" placeholder="Что ищете? Например: камера, ноутбук, ремонт крыши, № объявления" autocomplete="off">
       <button class="btn big" id="btnFind">🔍 Найти</button>
     </div>
-    <div class="help" style="margin-top:6px">Несколько запросов — через запятую: <code>ноутбук, принтер</code>. Номер объявления тоже можно вписать.</div>
-    <div class="row" style="margin-top:10px;align-items:center;gap:8px"><span class="sub" style="flex:0 0 auto">Сайты:</span>
-      <div class="chips" id="srcChips" style="flex:1 1 auto"></div>
-      <a href="#" class="sub" style="flex:0 0 auto" onclick="go('sites');return false">+ добавить сайт</a></div>
+    <div class="cattiles" id="catTiles"></div>
+    <div class="fbar">
+      <div class="chips" id="srcChips"></div>
+      <span class="fsep"></span>
+      <div class="chips" id="typeChips"><span class="chip" data-v="Товары">Товары</span><span class="chip" data-v="Работы">Работы</span><span class="chip" data-v="Услуги">Услуги</span></div>
+      <span class="fsep"></span>
+      <label class="tog"><input type="checkbox" id="onlyOpen" checked> Только открытые</label>
+      <a href="#" class="sub" id="moreLink" onclick="$('#moreF').hidden=!$('#moreF').hidden;this.textContent=$('#moreF').hidden?'Ещё фильтры ▾':'Скрыть фильтры ▴';return false">Ещё фильтры ▾</a>
+    </div>
+    <div class="filters" id="moreF" hidden>
+      <div><label class="f">Сумма от, сом</label><input type="number" id="minA" min="0" placeholder="0"></div>
+      <div><label class="f">Сумма до, сом</label><input type="number" id="maxA" min="0" placeholder="без ограничения"></div>
+      <div style="grid-column:span 2"><label class="f">Исключить слова</label><input type="text" id="excl" placeholder="например: аренда, питание"><div class="help">Тендеры с этими словами не покажем</div></div>
+    </div>
     <div class="progress" id="prog"><div></div></div>
     <div class="status" id="status"></div>
-
-    <div style="border-top:1px solid var(--line);margin-top:14px;padding-top:4px">
-    <label class="f">Или покажите всё по моим категориям <span class="sub" style="font-weight:400">— когда строка поиска пустая</span></label>
-    <div class="chips" id="catChips"></div>
-    <details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600;color:var(--acc)">Фильтры</summary>
-      <div class="filters">
-        <div><label class="f">Исключить слова</label><input type="text" id="excl" placeholder="например: аренда, питание"><div class="help">Тендеры с этими словами не покажем</div></div>
-        <div><label class="f">Сумма от, сом</label><input type="number" id="minA" min="0" placeholder="0"></div>
-        <div><label class="f">Сумма до, сом</label><input type="number" id="maxA" min="0" placeholder="без ограничения"></div>
-        <div><label class="f">Вид закупки</label><div class="chips" id="typeChips"><span class="chip" data-v="Товары">Товары</span><span class="chip" data-v="Работы">Работы</span><span class="chip" data-v="Услуги">Услуги</span></div></div>
-      </div>
-      <label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="onlyOpen" checked> Только те, где приём заявок ещё идёт</label>
-    </details></div>
   </div>
 
   <div class="card" style="padding:0;overflow:hidden">
@@ -334,24 +356,13 @@ body.remote .pc-only{display:none!important}
 <!-- =================== КАТЕГОРИИ =================== -->
 <section class="page" id="p-cats">
   <div class="ph"><h1>Шаг 2. Что я продаю</h1>
-    <p>Опишите товары и услуги, которые вы можете поставить. Программа будет искать тендеры по этим словам.</p></div>
+    <p>В поиске уже есть 23 готовые категории (компьютеры, мебель, ГСМ, продукты…). Здесь можно добавить свои — со своими словами,
+      если готовых не хватает. Свои категории появятся в поиске первыми, и автопроверка будет искать тендеры по их словам.</p></div>
   <div class="note"><b>Как писать слова</b>Пишите начало слова — так найдутся все формы.
     <code>камер</code> найдёт «камера», «камеры», «видеокамер», «камераларды». <code>ремонт кровл</code> найдёт «ремонт кровли».
     Можно писать по-русски и по-кыргызски. В «Исключить» — слова, из-за которых тендер вам не подходит.</div>
   <div id="catList"></div>
   <button class="btn ghost" onclick="addCat()">+ Добавить категорию</button>
-  <div class="card" style="margin-top:18px"><h2>Настройки поиска</h2>
-    <div class="g3">
-      <div><label class="f">Сколько объявлений просматривать</label><select id="pages">
-        <option value="5">250 последних — быстро (~1 мин)</option><option value="20">1000 последних — обычно (~3 мин)</option>
-        <option value="40">2000 последних — подробно (~6 мин)</option><option value="80">4000 последних — максимум (~12 мин)</option></select>
-        <div class="help">Чем больше — тем дольше, но меньше пропусков</div></div>
-      <div><label class="f">Проверять сайт автоматически</label><select id="auto">
-        <option value="0">Нет, только по кнопке</option><option value="60">Каждый час</option><option value="180">Каждые 3 часа</option><option value="720">Два раза в день</option></select>
-        <div class="help">Работает, пока программа открыта</div></div>
-      <div><label class="f">Окно браузера при поиске</label><select id="showBr"><option value="">Скрыто (быстрее)</option><option value="1">Показывать (видно, что делает программа)</option></select>
-        <div class="help">Включите, если поиск не находит — увидите, что происходит на сайте</div></div>
-    </div></div>
   <div class="row"><button class="btn big" onclick="saveSettings(true)">Сохранить и перейти к шагу 3 →</button><button class="btn ghost" onclick="saveSettings()">Только сохранить</button></div>
 </section>
 
@@ -420,14 +431,11 @@ body.remote .pc-only{display:none!important}
   <div class="ph"><h1>Ещё</h1><p>Настройки и справка</p></div>
   <div class="menu">
     <button onclick="go('profile')"><span>🏢</span><b>Моя компания</b><small>реквизиты для документов</small></button>
-    <button onclick="go('cats')"><span>🏷️</span><b>Что я продаю</b><small>категории и слова</small></button>
+    <button onclick="go('cats')"><span>🏷️</span><b>Что я продаю</b><small>свои категории</small></button>
     <button onclick="go('files')"><span>📂</span><b>Документы компании</b><small>что распознано, чего не хватает</small></button>
     <button onclick="go('sites')"><span>🔐</span><b>Сайты и пароли</b><small>вход и автозаполнение</small></button>
-    <button onclick="go('notif')"><span>🔔</span><b>Уведомления</b><small>о вскрытии и победе</small></button>
-    <button onclick="go('license')"><span>💳</span><b>Подписка</b><small>оплата картой</small></button>
-    <button onclick="go('sec')"><span>🔒</span><b>Безопасность</b><small>пароль и шифрование</small></button>
     <button onclick="go('rq')"><span>🏦</span><b>Реквизиты заказчиков</b><small>найти по названию</small></button>
-    <button onclick="go('fb')"><span>💬</span><b>Обратная связь</b><small>ошибка, идея, вопрос</small></button>
+    <button onclick="go('settings')"><span>⚙️</span><b>Настройки</b><small>тема, уведомления, подписка, резервная копия</small></button>
     <button onclick="go('help')"><span>❓</span><b>Справка</b><small>как пользоваться</small></button>
   </div>
   <div class="note" style="margin-top:16px"><b>📱 Вы на телефоне</b>Программа работает на вашем компьютере, телефон подключён к ней по Wi-Fi.
@@ -459,6 +467,7 @@ body.remote .pc-only{display:none!important}
 
 <!-- =================== УВЕДОМЛЕНИЯ =================== -->
 <section class="page" id="p-notif">
+  <a href="#" class="back" onclick="go('settings');return false">← Настройки</a>
   <div class="ph"><h1>🔔 Уведомления</h1><p>Куда сообщать о вскрытии тендера и о победе.</p></div>
   <div class="card"><h2>Проверка итогов</h2>
     <label class="chk"><input type="checkbox" id="nWatch" onchange="saveNotif()"> Следить за вскрытием и итогами тендеров, на которые готовил пакет</label>
@@ -483,8 +492,66 @@ body.remote .pc-only{display:none!important}
   <div class="card"><h2>Последние уведомления</h2><div id="notifList" class="sub">—</div></div>
 </section>
 
+<!-- =================== НАСТРОЙКИ =================== -->
+<section class="page" id="p-settings">
+  <div class="ph"><h1>⚙️ Настройки</h1><p>Оформление, поиск, уведомления, безопасность, подписка и резервная копия всех данных.</p></div>
+  <div class="card"><h2>🎨 Оформление</h2>
+    <label class="f">Цвет темы</label>
+    <div class="themes" id="themeList">
+      <button class="theme" data-t="" style="--a:#0f6e56;--s:#17231f"><i></i><b>Изумруд</b><small>спокойный, по умолчанию</small></button>
+      <button class="theme" data-t="ocean" style="--a:#1f5fd6;--s:#0f1a30"><i></i><b>Океан</b><small>деловой синий</small></button>
+      <button class="theme" data-t="amethyst" style="--a:#6b3fd0;--s:#1a1430"><i></i><b>Аметист</b><small>современный фиолетовый</small></button>
+      <button class="theme" data-t="terracotta" style="--a:#c0501b;--s:#2a1912"><i></i><b>Терракота</b><small>тёплый</small></button>
+    </div>
+    <label class="f" style="margin-top:14px">Размер текста</label>
+    <div class="chips" id="sizeChips"><span class="chip" data-v="">Обычный</span><span class="chip" data-v="lg">Крупный</span></div>
+  </div>
+  <div class="card"><h2>🔍 Поиск</h2>
+    <div class="g3">
+      <div><label class="f">Сколько объявлений просматривать</label><select id="pages">
+        <option value="5">250 последних — быстро (~1 мин)</option><option value="20">1000 последних — обычно (~3 мин)</option>
+        <option value="40">2000 последних — подробно (~6 мин)</option><option value="80">4000 последних — максимум (~12 мин)</option></select>
+        <div class="help">Чем больше — тем дольше, но меньше пропусков</div></div>
+      <div><label class="f">Проверять сайт автоматически</label><select id="auto">
+        <option value="0">Нет, только по кнопке</option><option value="60">Каждый час</option><option value="180">Каждые 3 часа</option><option value="720">Два раза в день</option></select>
+        <div class="help">Работает, пока программа открыта</div></div>
+      <div><label class="f">Окно браузера при поиске</label><select id="showBr"><option value="">Скрыто (быстрее)</option><option value="1">Показывать (видно, что делает программа)</option></select>
+        <div class="help">Включите, если поиск не находит — увидите, что происходит на сайте</div></div>
+    </div>  <div class="row" style="margin-top:10px"><button class="btn" onclick="saveSettings()">Сохранить</button></div></div>
+
+  <div class="tiles">
+    <button onclick="go('notif')"><span>🔔</span><b>Уведомления</b><small>вскрытие и победа, Telegram</small></button>
+    <button onclick="go('sec')"><span>🔒</span><b>Безопасность</b><small>пароль на вход, шифрование</small></button>
+    <button onclick="go('phone')" class="pc-only"><span>📱</span><b>Телефон</b><small>доступ с Android по Wi-Fi</small></button>
+    <button onclick="go('license')"><span>💳</span><b>Подписка</b><small id="licTile">оплата картой</small></button>
+    <button onclick="go('fb')"><span>💬</span><b>Обратная связь</b><small>ошибка, идея, вопрос</small></button>
+    <button onclick="go('help')"><span>❓</span><b>Справка</b><small>как пользоваться</small></button>
+  </div>
+  <div class="card" id="bkCard"><h2>💾 Резервная копия: сохранить и загрузить все данные</h2>
+    <p class="desc">Один файл со всем, что вы настроили: компания, категории, сайты и пароли, избранное, история пакетов, реквизиты заказчиков, счётчики номеров и настройки.
+      Пригодится при переезде на другой компьютер или переустановке Windows.</p>
+    <div class="g2">
+      <div><h3 style="margin:4px 0 8px">Сохранить в файл</h3>
+        <label class="chk"><input type="checkbox" id="bkPwds" checked> Пароли сайтов</label>
+        <label class="chk"><input type="checkbox" id="bkFiles" checked> Мои шаблоны документов</label>
+        <label class="chk"><input type="checkbox" id="bkDocs"> Папка «Документы компании» <span class="sub" id="bkDocsSize"></span></label>
+        <input type="password" id="bkPass" placeholder="Пароль для файла (минимум 6 символов)" style="margin-top:6px">
+        <div class="help">Файл зашифрован этим паролем — без него его не открыть. Запомните пароль: восстановить его нельзя.</div>
+        <button class="btn" style="margin-top:10px" onclick="bkExport()">💾 Сохранить все данные</button>
+        <div id="bkExpMsg" class="sub" style="margin-top:6px"></div></div>
+      <div><h3 style="margin:4px 0 8px">Загрузить из файла</h3>
+        <input type="file" id="bkFile" accept=".tbbak">
+        <input type="password" id="bkPass2" placeholder="Пароль от файла" style="margin-top:8px">
+        <button class="btn ghost" style="margin-top:10px" onclick="bkCheck()">Проверить файл</button>
+        <div id="bkPreview" style="margin-top:10px"></div></div>
+    </div></div>
+  <div class="card"><h2>ℹ️ О программе</h2><div id="aboutBox" class="sub">—</div>
+    <div class="row" style="margin-top:10px"><button class="btn ghost sm" onclick="checkUpd()">Проверить обновления</button></div></div>
+</section>
+
 <!-- =================== ПОДПИСКА =================== -->
 <section class="page" id="p-license">
+  <a href="#" class="back" onclick="go('settings');return false">← Настройки</a>
   <div class="ph"><h1>💳 Подписка</h1><p>Оплата банковской картой. После оплаты программа открывается сама — никаких ключей и кодов вводить не нужно.</p></div>
   <div class="card" id="licCard"><div class="sub">Загрузка…</div></div>
   <div class="card" id="payBox">
@@ -513,6 +580,7 @@ body.remote .pc-only{display:none!important}
 
 <!-- =================== БЕЗОПАСНОСТЬ =================== -->
 <section class="page" id="p-sec">
+  <a href="#" class="back" onclick="go('settings');return false">← Настройки</a>
   <div class="ph"><h1>🔒 Безопасность</h1><p>Защита ваших данных на этом компьютере.</p></div>
   <div class="card"><h2>🔐 Шифрование данных</h2>
     <p>Реквизиты, пароли сайтов, история и скачанные письма <b>зашифрованы</b> средствами Windows и привязаны к вашей учётной записи.
@@ -536,6 +604,7 @@ body.remote .pc-only{display:none!important}
 
 <!-- =================== ОБРАТНАЯ СВЯЗЬ =================== -->
 <section class="page" id="p-fb">
+  <a href="#" class="back" onclick="go('settings');return false">← Настройки</a>
   <div class="ph"><h1>💬 Обратная связь</h1><p>Нашли ошибку, есть идея или вопрос — напишите. Обращение придёт разработчику,
     а ответ и статус вы увидите здесь же.</p></div>
   <div class="card">
@@ -552,6 +621,7 @@ body.remote .pc-only{display:none!important}
 
 <!-- =================== ТЕЛЕФОН =================== -->
 <section class="page" id="p-phone">
+  <a href="#" class="back" onclick="go('settings');return false">← Настройки</a>
   <div class="ph"><h1>📱 Телефон</h1>
     <p>Пользуйтесь TenderBot с телефона: ищите тендеры, отмечайте избранное, готовьте пакеты. Программа работает на этом компьютере,
       телефон подключается к ней по домашнему или офисному Wi-Fi.</p></div>
@@ -676,10 +746,11 @@ let S={categories:[]}, P={}, ST={}, current=null;
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2600)}
 
 /* ---------- навигация ---------- */
-function go(p){$$('.nav button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));$$('.page').forEach(x=>x.classList.toggle('on',x.id==='p-'+p));
-  $('main').scrollTop=0; if(p==='files')loadFiles(); if(p==='sites')loadSites(); if(p==='fav')loadFav(); if(p==='phone')loadPhone(); if(p==='packs')loadHist(); if(p==='res')loadRes(); if(p==='notif')loadNotif(); if(p==='license')loadLicense(); if(p==='rq')rqSaved(); if(p==='fb')fbList(); if(p==='sec')loadSec(); if(p==='search'){renderChips();loadSrc()}}
+const PARENT={notif:'settings',sec:'settings',phone:'settings',license:'settings',fb:'settings'};
+function go(p){$$('.nav button').forEach(b=>b.classList.toggle('on',b.dataset.p===(PARENT[p]||p)));$$('.page').forEach(x=>x.classList.toggle('on',x.id==='p-'+p));
+  $('main').scrollTop=0; if(p==='files')loadFiles(); if(p==='sites')loadSites(); if(p==='fav')loadFav(); if(p==='phone')loadPhone(); if(p==='packs')loadHist(); if(p==='res')loadRes(); if(p==='notif')loadNotif(); if(p==='license')loadLicense(); if(p==='rq')rqSaved(); if(p==='fb')fbList(); if(p==='sec')loadSec(); if(p==='search')openSearch(); if(p==='settings')loadSettingsPage()}
 $$('.nav button').forEach(b=>b.onclick=()=>go(b.dataset.p));
-document.addEventListener('click',e=>{const c=e.target.closest('.chip');if(c&&c.closest('#typeChips,#catChips'))c.classList.toggle('on')});
+
 function marks(){
   const req=['company_name','inn','director_name','phone','legal_address'];
   $('#nv-profile').classList.toggle('ok',req.every(k=>P[k]));
@@ -722,10 +793,8 @@ async function saveProfile(next){
 }
 
 /* ---------- категории ---------- */
-async function loadSettings(){S=await api('/api/settings');$('#pages').value=String(S.pages);if(!$('#pages').value)$('#pages').value='20';
+async function loadSettings(){S=await api('/api/settings');applyLook(S.theme,S.size);$('#pages').value=String(S.pages);if(!$('#pages').value)$('#pages').value='20';
   $('#auto').value=String(S.auto_minutes||0);if(!$('#auto').value)$('#auto').value='0';$('#showBr').value=S.show_browser?'1':'';renderCats();renderChips();marks()}
-function renderChips(){$('#catChips').innerHTML=S.categories.length?S.categories.map(c=>`<span class="chip ${c.active!==false?'on':''}" data-v="${esc(c.name)}" title="${esc((c.keywords||[]).join(', '))}">${esc(c.name)}</span>`).join('')
-  :'<span class="sub">Категорий пока нет — <a href="#" onclick="go(\'cats\');return false">добавьте их на шаге 2</a></span>'}
 function renderCats(){
   $('#catList').innerHTML=S.categories.map((c,i)=>`<div class="cat"><div class="g3">
     <div><label class="f">Название категории</label><input type="text" value="${esc(c.name)}" oninput="S.categories[${i}].name=this.value"><div class="help">Для себя, например «Оргтехника»</div></div>
@@ -740,34 +809,53 @@ function addCat(){S.categories.push({name:'Новая категория',keywor
 async function saveSettings(next){S.pages=+$('#pages').value;S.auto_minutes=+$('#auto').value;S.show_browser=!!$('#showBr').value;const {_filesOk,...body}=S;await api('/api/settings',body);renderChips();marks();toast('Сохранено ✓');if(next)go('files')}
 
 /* ---------- поиск ---------- */
-let SRC=[];
+let SRC=[],CAT='',CATS=null,qTimer=null;
 async function loadSrc(){const r=await api('/api/sites');SRC=r.items.filter(x=>x.search);
   const on=new Set($$('#srcChips .chip.on').map(c=>c.dataset.v));const first=!$$('#srcChips .chip').length;
   $('#srcChips').innerHTML=SRC.map(x=>`<span class="chip ${first||on.has(x.src)?'on':''}" data-v="${esc(x.src)}">${esc(x.name)} <span class="cnt" data-c="${esc(x.src)}"></span></span>`).join('')
-    ||'<span class="sub">Нет сайтов для поиска — добавьте в «Сайты и пароли»</span>'}
-document.addEventListener('click',e=>{if(e.target.closest('#srcChips .chip'))setTimeout(show,0)});
-function filters(){const q=$('#q').value.trim();return{query:q,sources:$$('#srcChips .chip.on').map(c=>c.dataset.v),exclude:$('#excl').value,min_amount:$('#minA').value,max_amount:$('#maxA').value,
-  categories:q?[]:$$('#catChips .chip.on').map(c=>c.dataset.v),types:$$('#typeChips .chip.on').map(c=>c.dataset.v),
-  only_open:$('#onlyOpen').checked,sort:$('#sort').value}}
-$('#q').addEventListener('keydown',e=>{if(e.key==='Enter')find()});
+    ||'<span class="sub">Нет сайтов — <a href="#" onclick="go(\'sites\');return false">добавьте</a></span>'}
+async function loadCatTiles(){
+  try{CATS=await api('/api/categories')}catch(e){return}
+  const tile=(id,icon,name,n,title)=>`<span class="ctile ${CAT===id?'on':''} ${n===0&&id?'zero':''}" data-cat="${esc(id)}" title="${esc(title||'')}"><span class="ci">${icon}</span>${esc(name)}${n!=null?`<span class="cn">${n}</span>`:''}</span>`;
+  const mine=CATS.mine.filter(c=>c.active);
+  $('#catTiles').innerHTML=tile('','📋','Все',CATS.open,'Все открытые тендеры в базе')
+    +(mine.length?tile('mine','⭐','Мои',null,'Все ваши категории из «Что я продаю»'):'')
+    +CATS.mine.map(c=>tile('u:'+c.name,'🏷️',c.name,c.count,(c.words||[]).join(', '))).join('')
+    +(()=>{const ps=[...CATS.presets].sort((a,b)=>b.count-a.count);const sel=ps.findIndex(p=>'p:'+p.id===CAT);
+       const N=window.innerWidth<760?ps.length:Math.max(8,sel+1);const top=ps.slice(0,N),rest=ps.slice(N);
+       return top.map(p=>tile('p:'+p.id,p.icon,p.name,p.count,'Ищет: '+p.words.join(', ')+'…')).join('')
+         +(rest.length?`<span class="ctile edit" id="moreCats" onclick="this.outerHTML=MORECATS">Ещё категории (${rest.length}) ▾</span>`:'')
+         +(window.MORECATS=rest.map(p=>tile('p:'+p.id,p.icon,p.name,p.count,'Ищет: '+p.words.join(', ')+'…')).join(''),'')})()
+    +`<span class="ctile edit" onclick="go('cats')" title="Добавить свою категорию со своими словами">✏️ Свои</span>`;
+}
+function renderChips(){loadCatTiles()}
+document.addEventListener('click',e=>{
+  const t=e.target.closest('#catTiles .ctile[data-cat]');if(t){CAT=CAT===t.dataset.cat?'':t.dataset.cat;$$('#catTiles .ctile').forEach(x=>x.classList.toggle('on',x.dataset.cat===CAT));show();return}
+  const c=e.target.closest('#srcChips .chip, #typeChips .chip');if(c){c.classList.toggle('on');show()}});
+function filters(){return{query:$('#q').value.trim(),cat:CAT,sources:$$('#srcChips .chip.on').map(c=>c.dataset.v),exclude:$('#excl').value,
+  min_amount:$('#minA').value,max_amount:$('#maxA').value,types:$$('#typeChips .chip.on').map(c=>c.dataset.v),only_open:$('#onlyOpen').checked,sort:$('#sort').value}}
+$('#q').addEventListener('keydown',e=>{if(e.key==='Enter'){clearTimeout(qTimer);find()}});
+$('#q').addEventListener('input',()=>{clearTimeout(qTimer);qTimer=setTimeout(()=>show(),350)});  // мгновенно — по базе
+['#onlyOpen','#minA','#maxA','#excl','#sort'].forEach(id=>$(id).addEventListener('change',()=>show()));
 $('#btnFind').onclick=find;
 $('#btnRefresh').onclick=()=>fetchSite('refresh');
-$('#sort').onchange=show;
 $$('th.s').forEach(th=>th.onclick=()=>{$('#sort').value=th.dataset.s;show()});
-document.addEventListener('click',e=>{if(e.target.closest('#catChips .chip')){$('#q').value='';setTimeout(show,0)}});
 async function find(){
-  const f=filters();
-  if(!f.query&&!f.categories.length){setStatus('Напишите, что ищете, или выберите категорию.','warn');return}
-  await show();                         // сразу показываем, что уже есть в базе
-  if(f.query) fetchSite('query');       // и ищем на самом сайте
+  await show();                                   // сразу — что есть в базе
+  if($('#q').value.trim()) fetchSite('query');    // и дополнительно ищем на сайтах (старые и не попавшие в базу)
+  else if(CAT&&CATS){const p=CAT.startsWith('p:')?CATS.presets.find(x=>'p:'+x.id===CAT):CATS.mine.find(x=>'u:'+x.name===CAT);
+    if(p&&p.words&&p.words.length)fetchSite('query',p.words.filter(w=>w.length>=4).slice(0,5).join(', '))}
   else{const st=await api('/api/status');if(st.cache_age_min==null||st.cache_age_min>60)fetchSite('refresh')}
 }
-async function fetchSite(mode){
-  const r=await api('/api/search',{query:mode==='refresh'?'':$('#q').value.trim(),mode});
+let _autoRefreshed=false;
+async function openSearch(){loadSrc();await loadCatTiles();show();
+  if(!_autoRefreshed){_autoRefreshed=true;const st=await api('/api/status');if(st.cache_age_min==null||st.cache_age_min>180)fetchSite('refresh')}}
+async function fetchSite(mode,words){
+  const r=await api('/api/search',{query:mode==='refresh'?'':(words||$('#q').value.trim()),mode});
   if(r&&r.locked){setStatus(`<b>${esc(r.message||'Пробный период закончился')}</b><button class="btn sm" style="margin-top:8px" onclick="go('license')">💳 Оплатить подписку</button>`,'warn');return}
   if(!r.ok){setStatus(r.msg);return}
   $('#btnFind').disabled=$('#btnRefresh').disabled=true;$('#prog').style.display='block';
-  setStatus(mode==='refresh'?'Загружаю свежие объявления и ищу по вашим категориям…':'Ищу на сайте zakupki.gov.kg…');poll();
+  setStatus(mode==='refresh'?'Загружаю свежие объявления со всех сайтов…':'Ищу на сайтах…');poll();
 }
 function setStatus(t,kind){$('#status').innerHTML=kind?`<div class="note ${kind}" style="margin:0">${t}</div>`:esc(t)}
 async function poll(){
@@ -784,15 +872,16 @@ function leftBadge(d){const cls=d==null?'':d<1?'late':d<3?'soon':'ok';
   const left=d==null?'':d<0?'приём закрыт':d<1?'осталось '+Math.max(1,Math.round(d*24))+' ч':'осталось '+Math.floor(d)+' дн';return `<span class="dl ${cls}">${left}</span>`}
 async function show(quiet){
   const f=filters();
-  if(!f.query&&!f.categories.length)return;
   const r=await api('/api/results',f);
   $$('#srcChips .cnt').forEach(c=>{const n=(r.src_counts||{})[c.dataset.c];c.textContent=n?'('+n+')':''});
-  $('#resTitle').textContent=r.items.length?`Найдено: ${r.items.length}`:(quiet?'Ищу…':'Ничего не найдено');
-  $('#resSub').textContent=(f.query?`По запросу «${f.query}» · `:'По категориям · ')+`в базе ${r.total_cached} объявлений`+(ST.last_run?` · обновлено ${ST.last_run}`:'');
+  $('#resTitle').textContent=r.items.length?`Найдено: ${r.total_open||r.items.length}`:(quiet?'Ищу…':'Ничего не найдено');
+  const cname=f.cat?(($(`#catTiles .ctile[data-cat="${CSS.escape(f.cat)}"]`)||{}).textContent||'').replace(/\d+$/,'').trim():'';
+  $('#resSub').textContent=[f.query?`«${f.query}»`:'',cname?`категория: ${cname}`:'',`в базе ${r.total_cached} объявлений`,ST.last_run?`обновлено ${ST.last_run}`:''].filter(Boolean).join(' · ')
+    +(r.total_open>r.items.length?` · показаны первые ${r.items.length}`:'');
   const closedHtml=(r.closed&&r.closed.length)?`<tr class="sep"><td colspan="7"><div style="padding:10px 4px;font-weight:700;color:var(--muted)">Завершённые и закрытые закупки по этому запросу: ${r.closed.length} <span class="sub" style="font-weight:400">— для справки: кто и что покупал раньше</span></div></td></tr>`+r.closed.map(t=>rowHtml(t,true)).join(''):'';
   if(!r.items.length&&closedHtml&&!quiet){$('#resTitle').textContent='Открытых тендеров сейчас нет';
-    $('#res').innerHTML=`<tr><td colspan="7"><div class="note warn" style="margin:6px 0"><b>Сейчас приём заявок по запросу «${esc(f.query)}» не идёт</b>Ниже — прошлые закупки с этим словом. Отметьте ☆ категорию или включите автопроверку — программа найдёт новые, как только они появятся.</div></td></tr>`+closedHtml;return}
-  if(!r.items.length){if(!quiet)$('#res').innerHTML=`<tr><td colspan="7"><div class="empty">${r.total_cached?'<b>Ничего не найдено</b>Попробуйте другое слово или синоним, уберите фильтры. Если поиск на сайте ещё идёт — результаты появятся сами.':'<b>База объявлений пуста</b>Нажмите «Найти» или «⟳ Обновить».'}</div></td></tr>`;return}
+    $('#res').innerHTML=`<tr><td colspan="7"><div class="note warn" style="margin:6px 0"><b>Открытых тендеров ${f.query?'по запросу «'+esc(f.query)+'»':'в этой категории'} сейчас нет</b>Ниже — прошлые закупки: кто и что покупал. Включите автопроверку в «Настройках» — программа найдёт новые, как только они появятся.</div></td></tr>`+closedHtml;return}
+  if(!r.items.length){if(!quiet)$('#res').innerHTML=`<tr><td colspan="7"><div class="empty">${r.total_cached?'<b>Ничего не найдено</b>Попробуйте другое слово или уберите категорию и фильтры. Если поиск на сайтах ещё идёт — результаты появятся сами.':'<b>База объявлений пуста</b>Нажмите «Найти» или «⟳ Обновить».'}</div></td></tr>`;return}
   $('#res').innerHTML=r.items.map(t=>rowHtml(t,false)).join('')+closedHtml;
 }
 function rowHtml(t,closed){
@@ -1188,6 +1277,59 @@ function renderUpd(u){const bar=$('#updBar');if(!u||!u.newer){bar.style.display=
   bar.innerHTML=`<div>🆕 <b>Доступна новая версия ${esc(u.version)}</b>${u.notes?` — ${esc(u.notes.split('\n')[0].slice(0,140))}`:''}<div class="sub">Скачайте и запустите установщик — он поставит новую версию поверх, ваши данные сохранятся${mb}.</div></div>
     <a class="btn sm" href="${esc(u.url)}" target="_blank">Скачать обновление</a>`;bar.style.display='flex'}
 
+
+
+/* ---------- настройки и темы ---------- */
+function applyLook(theme,size){const d=document.documentElement;d.dataset.theme=theme||'';d.dataset.size=size||'';
+  try{localStorage.setItem('tb_theme',theme||'');localStorage.setItem('tb_size',size||'')}catch(e){}
+  $$('#themeList .theme').forEach(b=>b.classList.toggle('on',b.dataset.t===(theme||'')));
+  $$('#sizeChips .chip').forEach(c=>c.classList.toggle('on',c.dataset.v===(size||'')))}
+async function setLook(k,v){S[k]=v;applyLook(S.theme,S.size);const {_filesOk,tg_connected,...body}=S;await api('/api/settings',body);toast('Оформление сохранено ✓')}
+document.addEventListener('click',e=>{const t=e.target.closest('#themeList .theme');if(t)setLook('theme',t.dataset.t);
+  const c=e.target.closest('#sizeChips .chip');if(c)setLook('size',c.dataset.v)});
+async function loadSettingsPage(){applyLook(S.theme,S.size);
+  const st=await api('/api/status');const l=st.lic||{};$('#licTile').textContent=licBadge(l)||'оплата картой';
+  $('#aboutBox').innerHTML=`Версия <b>${esc(st.version||'')}</b> · папка данных: <code>${esc(st.root||'')}</code>`;
+  try{const b=await api('/api/backup/info');$('#bkDocsSize').textContent=b.docs_mb!=null?`(${b.docs_mb} МБ)`:''}catch(e){}}
+async function checkUpd(){const r=await api('/api/update?force=1');if(r.update&&r.update.newer){ST.update=r.update;renderUpd(r.update);toast('Есть новая версия '+r.update.version)}else toast('У вас последняя версия ✓')}
+
+
+/* ---------- резервная копия ---------- */
+let BK=null;
+async function bkExport(){
+  const password=$('#bkPass').value;if(password.length<6){toast('Придумайте пароль для файла — минимум 6 символов');return}
+  $('#bkExpMsg').textContent='Сохраняю…';
+  const r=await api('/api/backup/export',{password,passwords:$('#bkPwds').checked,templates:$('#bkFiles').checked,docs:$('#bkDocs').checked});
+  if(!r.ok){$('#bkExpMsg').innerHTML='<span style="color:var(--red)">'+esc(r.error)+'</span>';return}
+  $('#bkPass').value='';
+  $('#bkExpMsg').innerHTML=`✓ Сохранено: <b>${esc(r.name)}</b> (${r.size_mb} МБ)<br><span class="sub">${esc(r.path)}</span><br>
+    <a class="btn ghost sm" style="margin-top:6px" href="${r.url}">⬇ Скачать файл</a> <span class="sub">— храните копию на флешке или в облаке.</span>`;
+}
+async function bkCheck(){
+  const f=$('#bkFile').files[0];if(!f){toast('Выберите файл .tbbak');return}
+  const fd=new FormData();fd.append('file',f);fd.append('password',$('#bkPass2').value);
+  $('#bkPreview').textContent='Проверяю…';
+  const r=await fetch('/api/backup/inspect',{method:'POST',body:fd}).then(x=>x.json()).catch(()=>({error:'Нет связи с программой'}));
+  if(!r.ok){$('#bkPreview').innerHTML='<div class="note warn" style="margin:0"><b>Не открылся</b>'+esc(r.error||'')+'</div>';return}
+  BK=r;
+  $('#bkPreview').innerHTML=`<div class="note" style="margin:0 0 8px"><b>Файл в порядке</b>Создан ${esc(r.created)} на компьютере «${esc(r.computer||'')}», версия ${esc(r.version||'')}.</div>
+    <div class="sub" style="margin-bottom:4px">Что загрузить:</div>
+    ${r.parts.map(p=>`<label class="chk"><input type="checkbox" class="bkp" value="${esc(p.key)}" checked> ${esc(p.name)} <span class="sub">(${p.count})</span></label>`).join('')}
+    ${r.site_passwords?`<div class="sub">Вместе с сайтами — ${r.site_passwords} сохранённых паролей.</div>`:''}
+    <div class="chips" id="bkMode" style="margin-top:8px"><span class="chip on" data-v="merge">Объединить с моими данными</span><span class="chip" data-v="replace">Заменить мои данные</span></div>
+    <div class="help">«Объединить» — добавит недостающее, совпадающее возьмёт из файла. Перед загрузкой программа сама сохранит копию текущих данных.</div>
+    <button class="btn" style="margin-top:10px" onclick="bkRestore()">⬆ Загрузить</button>`;
+}
+document.addEventListener('click',e=>{const c=e.target.closest('#bkMode .chip');if(c){$$('#bkMode .chip').forEach(x=>x.classList.toggle('on',x===c))}});
+async function bkRestore(){
+  const parts=$$('.bkp:checked').map(x=>x.value);if(!parts.length){toast('Отметьте, что загрузить');return}
+  const mode=$('#bkMode .chip.on').dataset.v;
+  if(mode==='replace'&&!confirm('Заменить выбранные данные данными из файла? Текущие будут сохранены в страховочную копию.'))return;
+  const r=await api('/api/backup/restore',{token:BK.token,parts,mode});
+  if(!r.ok){toast(r.error||'Не удалось');return}
+  $('#bkPreview').innerHTML=`<div class="note" style="margin:0"><b>✓ Загружено</b>${r.done.map(esc).join('<br>')}<div class="sub" style="margin-top:6px">Страховочная копия прежних данных: ${esc(r.safety)}</div></div>`;
+  $('#bkPass2').value='';toast('Данные загружены ✓');await loadSettings();loadProfile();loadSites();favCount();
+}
 
 /* ---------- реквизиты заказчика ---------- */
 function triedHtml(list){if(!list||!list.length)return '';

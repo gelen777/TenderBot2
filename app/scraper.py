@@ -821,7 +821,7 @@ def match_tender(t: dict, keywords: list[str], exclude: list[str]) -> list[str]:
 
 
 def filter_and_sort(tenders, keywords, exclude=(), min_amount=0, max_amount=0,
-                    types=(), only_open=True, sort="relevance", query=""):
+                    types=(), only_open=True, sort="relevance", query="", match_all=False):
     now = datetime.now()
     q = _search.Query(query or "")
     out = []
@@ -834,7 +834,7 @@ def filter_and_sort(tenders, keywords, exclude=(), min_amount=0, max_amount=0,
         hits = match_tender(t, keywords, []) if keywords else []
         if q and not sc:          # есть запрос — показываем только то, что ему соответствует
             continue
-        if not q and not hits:    # запроса нет — работаем по категориям
+        if not q and not hits and not match_all:    # запроса нет — работаем по категориям
             continue
         if min_amount and t.get("amount", 0) < min_amount:
             continue
