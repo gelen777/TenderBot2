@@ -2207,9 +2207,12 @@ def learn_site(site_id):
                 return
             cookies = _site_cookies(site_id)
 
-            def fetch(url, browser=False):
+            plain = scraper.make_fetch(None, cookies)
+            st = {}
+
+            def browser():
                 nonlocal pw, br, page
-                if browser and page is None:
+                if page is None:
                     from playwright.sync_api import sync_playwright
                     pw = sync_playwright().start()
                     br = scraper.launch_browser(pw, True)
@@ -2220,14 +2223,21 @@ def learn_site(site_id):
                             page.context.add_cookies([{k: c[k] for k in ("name", "value", "domain", "path") if k in c}])
                         except Exception:
                             pass
-                return scraper.make_fetch(page if browser else None, cookies)(url, browser)
+                    st["f"] = scraper.make_fetch(page, cookies)
+                return st["f"]
 
-            _learn["msg"][site_id] = "Изучаю сайт…"
+            def fetch(url, use_browser=False):
+                return browser()(url, True) if use_browser else plain(url, False)
+            fetch.json = lambda u: (st["f"] if "f" in st else plain).json(u)
+            fetch.captured = lambda: st["f"].captured() if "f" in st else []
+
             prof = universal.learn(site.get("list_url") or site["url"], fetch,
-                                   say=lambda m: _learn["msg"].__setitem__(site_id, m))
+                                   say=lambda m: _learn["msg"].__setitem__(site_id, m),
+                                   browser_search=lambda u, kw: scraper._browser_search(browser() and page)(u, kw))
         except Exception as e:
             traceback.print_exc()
-            prof = {"found": 0, "note": f"Сайт не открылся: {str(e).splitlines()[0][:200]}", "learned": time.strftime("%d.%m.%Y %H:%M")}
+            prof = {"found": 0, "note": f"Сайт не открылся: {str(e).splitlines()[0][:200]}", "learned": time.strftime("%d.%m.%Y %H:%M"),
+                    "v": universal.VERSION}
         finally:
             for x in (br, ):
                 try:
@@ -2268,6 +2278,12 @@ def sites_list():
         y["has_password"] = bool(x.get("password_enc"))
         lp = x.get("learn") or {}
         y["learn"] = {k: lp.get(k) for k in ("found", "list_urls", "feeds", "search", "browser", "note", "learned", "sample")} if lp else None
+        if lp:
+            y["learn"]["api"] = bool(lp.get("api"))
+            y["learn"]["more"] = len(lp.get("more_lists") or [])
+        if (x.get("kind") or scraper.detect_kind(x.get("url", ""))) == "generic" and x.get("search") and x.get("url") \
+                and (lp or {}).get("v") != universal.VERSION and x["id"] not in _learn["running"]:
+            learn_site(x["id"])          # добавлен раньше или программа научилась новому — изучаем заново
         y["learning"] = x["id"] in _learn["running"]
         y["learn_msg"] = _learn["msg"].get(x["id"], "")
         y["status"] = (w.status.get(x["id"]) if w else None) or {"state": "idle", "msg": "Окно не открыто"}

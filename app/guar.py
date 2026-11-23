@@ -65,6 +65,8 @@ def _from_fields(fields: dict, key_rx):
         if k.startswith("_"):
             continue
         if key_rx.search(k):
+            if re.search(r"%|процент", k, re.I) and re.fullmatch(r"\s*" + _N + r"\s*", v or "") and _num(v.strip()):
+                return {"kind": "pct", "pct": _num(v.strip()), "text": f"{v.strip()}%"}
             g = _value(v)
             if g:
                 return g

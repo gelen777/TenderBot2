@@ -10,7 +10,7 @@ import os
 import re
 import time
 from datetime import datetime
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlparse
 
 import requests
 from bs4 import BeautifulSoup
@@ -474,14 +474,35 @@ def _tenderskg_browser(page, src, keywords, latest, say, add):
             add(r, src, kw or None)
 
 
+def _listen_json(page):
+    """Запоминать JSON-ответы, которые получает страница (так узнаём «канал данных» сайта)."""
+    if page is None or getattr(page, "_tb_json", None) is not None:
+        return
+    page._tb_json = []
+
+    def on_resp(resp):
+        try:
+            if resp.request.resource_type not in ("xhr", "fetch"):
+                return
+            if "json" not in (resp.headers.get("content-type") or ""):
+                return
+            if len(page._tb_json) < 60:
+                page._tb_json.append((resp.url, resp.json()))
+        except Exception:
+            pass
+    page.on("response", on_resp)
+
+
 def make_fetch(page=None, cookies=None):
-    """fetch(url, browser) → (html, адрес): сначала обычным запросом, браузером — когда нужно."""
+    """fetch(url, browser) → (html, адрес): сначала обычным запросом, браузером — когда нужно.
+    fetch.json(url) — ответ «канала данных»; fetch.captured() — что страница загружала сама."""
     sess = requests.Session()
     for c in cookies or []:
         try:
             sess.cookies.set(c["name"], c["value"], domain=c.get("domain", "").lstrip("."), path=c.get("path", "/"))
         except Exception:
             pass
+    _listen_json(page)
 
     def fetch(url, browser=False):
         if browser and page is not None:
@@ -497,6 +518,20 @@ def make_fetch(page=None, cookies=None):
         if not r.encoding or r.encoding.lower() == "iso-8859-1":
             r.encoding = r.apparent_encoding
         return r.text, r.url
+
+    def fetch_json(url):
+        try:
+            r = sess.get(url, headers={**HEADERS, "Accept": "application/json, text/plain, */*",
+                                       "Referer": "{0.scheme}://{0.netloc}/".format(urlparse(url))}, timeout=45)
+            r.raise_for_status()
+            return r.json()
+        except Exception:
+            if page is None:
+                raise
+            return page.evaluate("async u => (await fetch(u, {credentials: 'include'})).json()", url)
+
+    fetch.json = fetch_json
+    fetch.captured = lambda: getattr(page, "_tb_json", None) or []
     return fetch
 
 
@@ -519,6 +554,8 @@ def _browser_search(page):
             target = target or el
         if target is None:
             raise RuntimeError("на сайте не найдено поле поиска")
+        n0 = len(getattr(page, "_tb_json", None) or [])
+        u0 = page.url
         target.fill(kw)
         target.press("Enter")
         try:
@@ -526,6 +563,16 @@ def _browser_search(page):
         except Exception:
             pass
         time.sleep(1)
+        if page.url == u0 and len(getattr(page, "_tb_json", None) or []) == n0:
+            btn = page.locator('button:visible, input[type="submit"]:visible').filter(
+                has_text=re.compile(r"поиск|найти|издөө|search|find", re.I))
+            if btn.count():
+                btn.first.click()
+                try:
+                    page.wait_for_load_state("networkidle", timeout=20000)
+                except Exception:
+                    pass
+                time.sleep(1)
         return page.content(), page.url
     return run
 
@@ -535,9 +582,10 @@ def _universal_collect(page, src, keywords, latest, pages, say, add, report):
     import universal
     fetch = make_fetch(page, src.get("cookies"))
     prof = src.get("learn") or {}
-    if not prof.get("list_urls") and not prof.get("feeds") and not src.get("list_url"):
+    if prof.get("v") != universal.VERSION or not prof.get("list_urls") and not prof.get("feeds") and not prof.get("api"):
         say(f"{src.get('name')}: изучаю сайт…")
-        prof = universal.learn(src.get("list_url") or src["url"], fetch, say=lambda m: say(f"{src.get('name')}: {m}"))
+        prof = universal.learn(src.get("list_url") or src["url"], fetch, say=lambda m: say(f"{src.get('name')}: {m}"),
+                               browser_search=_browser_search(page) if page is not None else None)
         report[src["id"]]["learn"] = prof
     got = universal.collect(src, prof, fetch, keywords, latest=latest, pages=max(1, min(5, pages // 4 or 1)),
                             say=say, browser_search=_browser_search(page) if page is not None else None)
@@ -679,7 +727,27 @@ def generic_detail(tender, session=None):
     except Exception as e:
         return {"fields": {}, "requirements": [], "attachments": [], "lots": [lot],
                 "warning": f"Карточка объявления не открылась ({e.__class__.__name__}) — откройте его по ссылке."}
+    import universal
+    vis_text = ""
+    if universal._looks_js(html):                 # карточка рисуется скриптом — открываем браузером
+        try:
+            from playwright.sync_api import sync_playwright
+            with sync_playwright() as pw:
+                br = launch_browser(pw, True)
+                pg = br.new_page(locale="ru-RU", user_agent=HEADERS["User-Agent"])
+                pg.goto(tender["url"], wait_until="domcontentloaded", timeout=45000)
+                try:
+                    pg.wait_for_load_state("networkidle", timeout=15000)
+                except Exception:
+                    pass
+                time.sleep(1)
+                html, vis_text = pg.content(), pg.inner_text("body")
+                br.close()
+        except Exception:
+            pass
     det = parse_detail_html(html, tender)
+    for k, v in universal.text_fields(vis_text).items():
+        det["fields"].setdefault(k, v)
     soup = BeautifulSoup(html, "html.parser")
     for t in soup(["script", "style", "nav", "footer", "header", "noscript"]):
         t.decompose()

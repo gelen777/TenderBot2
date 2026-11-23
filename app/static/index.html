@@ -1466,11 +1466,12 @@ const SST={ok:['ok','✓'],busy:['soon','…'],wait:['soon','⏳'],warn:['soon',
 function learnBox(x){const L=x.learn;
   if(x.learning)return `<div class="gret grey" style="margin-top:8px">🧠 Изучаю сайт… ${esc(x.learn_msg||'')}</div>`;
   if(!L)return `<div class="gret grey" style="margin-top:8px">🧠 Сайт ещё не изучен <button class="btn sm" onclick="siteLearn('${x.id}')">Изучить сейчас</button></div>`;
-  const s=L.search||{},srch=s.type==='get'?'есть':s.type==='browser'?'есть (через окно сайта)':'нет — ищу по списку объявлений';
+  const s=L.search||{},srch=s.type==='get'||s.type==='api'?'есть':s.type==='browser'?'есть (через окно сайта)':'нет — ищу по списку объявлений';
+  const nt=L.found&&L.note?`<div class="sub" style="margin-top:4px">ℹ️ ${esc(L.note)}</div>`:'';
   if(!L.found)return `<div class="gret red" style="margin-top:8px;display:block">🧠 <b>Объявления не найдены</b> (${esc(L.learned||'')}). ${esc(L.note||'')}
     <div class="row" style="gap:8px;margin-top:6px"><button class="btn sm" onclick="editSite('${x.id}')">Указать страницу со списком</button><button class="btn ghost sm" onclick="siteLearn('${x.id}')">Изучить заново</button></div></div>`;
-  return `<div class="gret green" style="margin-top:8px;display:block">🧠 <b>Программа разобралась с сайтом</b> — нашла объявлений: ${L.found} <span class="sub">(${esc(L.learned||'')})</span>
-    <div class="sub" style="margin-top:4px">Список: ${(L.list_urls||[]).map(u=>`<a href="${esc(u)}" target="_blank">${esc(u.length>70?u.slice(0,70)+'…':u)}</a>`).join(', ')||'—'}${(L.feeds||[]).length?' · лента RSS: есть':''} · поиск на сайте: ${srch}${L.browser?' · сайт открывается браузером':''}</div>
+  return `<div class="gret green" style="margin-top:8px;display:block">🧠 <b>Программа разобралась с сайтом</b> — нашла объявлений: ${L.found} <span class="sub">(${esc(L.learned||'')})</span>${nt}
+    <div class="sub" style="margin-top:4px">Список: ${(L.list_urls||[]).map(u=>`<a href="${esc(u)}" target="_blank">${esc(u.length>70?u.slice(0,70)+'…':u)}</a>`).join(', ')||'—'}${L.api?' · данные берёт напрямую из сайта (быстро)':''}${L.more?' · разделов-категорий: '+L.more:''}${(L.feeds||[]).length?' · лента RSS: есть':''} · поиск на сайте: ${srch}${L.browser?' · сайт открывается браузером':''}</div>
     <details style="margin-top:6px"><summary class="sub" style="cursor:pointer">Показать, что нашлось</summary>
       ${(L.sample||[]).map(i=>`<div class="sub" style="margin:4px 0">• <a href="${esc(i.url)}" target="_blank">${esc(i.name)}</a>${i.org?' — '+esc(i.org):''}${i.amount?' · '+fmt(i.amount):''}${i.deadline?' · до '+esc(i.deadline):''}</div>`).join('')}</details>
     <div class="row" style="gap:8px;margin-top:6px"><button class="btn ghost sm" onclick="siteLearn('${x.id}')">Изучить заново</button></div></div>`}

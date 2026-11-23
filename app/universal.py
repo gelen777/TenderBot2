@@ -28,7 +28,10 @@ LIST_WORDS = re.compile(r"все\s+(тендеры|закупки|объявле
 NEXT_WORDS = re.compile(r"^(›|»|>|→|>>|след(ующая)?\.?|далее|вперёд|next|следующая\s+страница|наступна)$", re.I)
 SKIP_HREF = re.compile(r"^(javascript:|mailto:|tel:|#)|\.(jpg|jpeg|png|gif|svg|css|js|ico|zip|rar)(\?|$)", re.I)
 NAV_TEXT = re.compile(r"^(главная|о нас|контакты|новости|вход|войти|регистрация|выход|home|about|contacts?|login|"
-                      r"sign\s*in|register|faq|помощь|help|ещё|more|подробнее|читать далее|read more)$", re.I)
+                      r"sign\s*in|register|faq|помощь|help|кирүү|катталуу)$", re.I)
+MORE_TEXT = re.compile(r"^(ещё|more|подробнее|читать далее|read more|узнать больше|просмотр|смотреть|открыть|"
+                       r"перейти|детали|details|view|толугураак|кененирээк)\.?$", re.I)
+ORG_HREF = re.compile(r"zakazchik|customer|company|organi[sz]ation|buyer|purchaser|agency|/org", re.I)
 
 COL = {
     "name": re.compile(r"наимен|название|предмет|описан|title|name|subject|description|тема|лот", re.I),
@@ -62,6 +65,9 @@ AMOUNT_RXS = [
     re.compile(r"(?:сумм\w*|стоимост\w*|бюджет\w*|budget|amount|value|цена)\s*[:\-–]?\s*(\d[\d   .,]{2,})", re.I),
 ]
 NUM_RX = re.compile(r"(?:№|\bNo\.?\s|\bN\s|#|\bID[:\s]|\bRef\.?[:\s]*)\s*([A-Za-zА-Яа-я0-9\-/.]*\d[\w\-/.]{1,30})")
+
+
+VERSION = 2          # растёт, когда программа учится новому — сайты переизучаются сами
 
 
 def clean(t):
@@ -262,22 +268,26 @@ def _cards(soup, base):
             good = []
             for el in els:
                 links = [(a, _good_link(a, base)) for a in ([el] if el.name == "a" else el.find_all("a", href=True))]
-                links = [(a, u) for a, u in links if u and len(clean(a.get_text(" "))) >= 6]
+                links = [(a, u) for a, u in links if u and (len(clean(a.get_text(" "))) >= 6 or MORE_TEXT.match(clean(a.get_text(" "))))]
+                links = [(a, u) for a, u in links if not ORG_HREF.search(u)] or links
                 txt = clean(el.get_text(" | "))
                 if not links or len(txt) < 25 or len(txt) > 3000:
                     continue
                 h = el.find(["h1", "h2", "h3", "h4", "h5", "strong", "b"])
                 title = clean(h.get_text(" ")) if h is not None and len(clean(h.get_text(" "))) >= 10 else ""
-                a, url = max(links, key=lambda x: len(clean(x[0].get_text(" "))))
+                a, url = max(links, key=lambda x: len(clean(x[0].get_text(" "))) * (0 if MORE_TEXT.match(clean(x[0].get_text(" "))) else 1))
                 if h is not None and h.find("a", href=True) is not None and _good_link(h.find("a", href=True), base):
                     url = _good_link(h.find("a", href=True), base)
-                title = title or clean(a.get_text(" "))
+                title = title or ("" if MORE_TEXT.match(clean(a.get_text(" "))) else clean(a.get_text(" ")))
                 if len(title) < 10:
                     continue
                 org = ""
                 m = re.search(r"(?:заказчик|организатор|покупатель|организация|customer|buyer|organi[sz]ation|agency)\s*[:\-–]\s*([^|]{3,120})", txt, re.I)
                 if m:
                     org = m.group(1)
+                if not org:
+                    oa = next((x for x in el.find_all("a", href=True) if ORG_HREF.search(x["href"]) and len(clean(x.get_text(" "))) > 5), None)
+                    org = clean(oa.get_text(" ")) if oa is not None else ""
                 good.append(_rec(title, url, txt, org=org))
             if len(good) >= max(3, len(els) // 2):
                 items += good
@@ -285,8 +295,23 @@ def _cards(soup, base):
     return items
 
 
+def _item_url(u):
+    """1 — похоже на страницу объявления, -1 — на раздел/категорию, 0 — непонятно."""
+    pu = urlparse(u)
+    seg = [x for x in pu.path.split("/") if x]
+    last = seg[-1] if seg else ""
+    if re.search(r"\d", last) or re.search(r"(^|&)(id|tender|lot|notice|item|guid)\w*=", pu.query, re.I):
+        return 1
+    if len(last) >= 16 and re.search(r"[-_]", last):
+        return 1
+    if len(last) < 16 and not pu.query:
+        return -1
+    return 0
+
+
 def _score(it):
-    s = 0
+    k = _item_url(it["url"])
+    s = 1 if k > 0 else -2 if k < 0 else 0
     if it["deadline"] or it["published"]:
         s += 2
     if it["amount"]:
@@ -345,6 +370,201 @@ def parse_feed(xml, base):
     return out
 
 
+def text_fields(text):
+    """«ПОДПИСЬ⏎значение» или «Подпись: значение» из видимого текста страницы."""
+    out = {}
+    lines = [clean(x) for x in (text or "").split("\n")]
+    lines = [x for x in lines if x]
+    for i, ln in enumerate(lines):
+        m = re.match(r"^([^:]{3,60}):\s*(.{1,300})$", ln)
+        if m and len(re.sub(r"[^A-Za-zА-Яа-яЁё]", "", m.group(1))) >= 3 and not re.search(r"(https?|\d)$", m.group(1)):
+            out.setdefault(m.group(1).strip().capitalize(), m.group(2).strip())
+            continue
+        letters = re.sub(r"[^A-Za-zА-Яа-яЁё]", "", ln)
+        if 3 <= len(ln) <= 80 and len(letters) >= 3 and letters.upper() == letters and i + 1 < len(lines):
+            nxt = lines[i + 1]
+            nl = re.sub(r"[^A-Za-zА-Яа-яЁё]", "", nxt)
+            if nxt and not (len(nl) >= 3 and nl.upper() == nl and len(nxt) <= 80 and len(nl) > len(nxt) * 0.6):
+                out.setdefault(ln.capitalize(), nxt[:300])
+    return out
+
+
+# ------------------------------------------------------------------ данные в JSON (сайты на React/Vue/Angular)
+JKEY = {
+    "name": re.compile(r"^(name|title|subject|nameRu|name_ru|titleRu|lotName|tenderName|description|naimenovanie)$", re.I),
+    "org": re.compile(r"(company|customer|organi[sz]ation|buyer|purchaser|agency|zakazchik|org)(Name|_name|Title)?$", re.I),
+    "amount": re.compile(r"^(amount|total|sum|budget|price|planSum|plannedSum|plannedAmount|estimatedValue|value|summa|cost)$", re.I),
+    "published": re.compile(r"^(datePublished|publishDate|published(At|Date)?|dateStart|startDate|createdAt|dateCreated|created)$", re.I),
+    "deadline": re.compile(r"^(dateContest|deadline|endDate|dateEnd|closingDate|closeDate|dateFinish|submissionDeadline|"
+                           r"bidDeadline|dateDeadline|expir\w*|dueDate)$", re.I),
+    "number": re.compile(r"^(number|code|refNo|reference|num|tenderNumber|noticeNumber)$", re.I),
+    "id": re.compile(r"^(id|_id|uuid|guid|tenderId)$", re.I),
+    "url": re.compile(r"^(url|link|href|externalUrl|permalink)$", re.I),
+    "type": re.compile(r"^(type|category|procurementType)$", re.I),
+}
+TYPE_RU = {"PRODUCT": "Товары", "GOODS": "Товары", "WORK": "Работы", "WORKS": "Работы", "SERVICE": "Услуги", "SERVICES": "Услуги"}
+
+
+def _lists(obj, depth=0):
+    if depth > 4:
+        return
+    if isinstance(obj, list):
+        if len(obj) >= 1 and all(isinstance(x, dict) for x in obj[:5]):
+            yield obj
+        for x in obj[:3]:
+            yield from _lists(x, depth + 1)
+    elif isinstance(obj, dict):
+        for v in obj.values():
+            yield from _lists(v, depth + 1)
+
+
+def json_map(rows):
+    """Какие поля списка — название, заказчик, сумма, даты, номер, id."""
+    keys = {}
+    for r in rows[:10]:
+        for k, v in r.items():
+            if isinstance(v, (str, int, float)) and v not in ("", None):
+                keys.setdefault(k, []).append(v)
+    m = {}
+    for f, rx in JKEY.items():
+        for k in keys:
+            if rx.search(k) and f not in m and k not in m.values():
+                m[f] = k
+    if "name" not in m:          # самое длинное текстовое поле
+        cand = [(sum(len(str(x)) for x in v) / len(v), k) for k, v in keys.items() if all(isinstance(x, str) for x in v)]
+        if cand:
+            m["name"] = max(cand)[1]
+    return m
+
+
+def json_records(obj):
+    """Лучший список объявлений в ответе сайта → (строки, карта полей)."""
+    best = None
+    for rows in _lists(obj):
+        m = json_map(rows)
+        sc = sum(1 for f in ("name", "amount", "deadline", "published", "org", "number") if f in m)
+        if "name" in m and sc >= 3 and (best is None or (sc, len(rows)) > (best[0], len(best[1]))):
+            best = (sc, rows, m)
+    return (best[1], best[2]) if best else ([], {})
+
+
+def _jdate(v):
+    if not v:
+        return ""
+    if isinstance(v, (int, float)) and v > 1e9:
+        return fmt_date(datetime.fromtimestamp(v / 1000 if v > 1e11 else v))
+    d = find_dates(str(v).replace("T", " "))
+    return fmt_date(d[0][1]) if d else ""
+
+
+def json_items(obj, m, link_tpl, base):
+    rows, m2 = json_records(obj)
+    m = m if (m and rows and m.get("name") in rows[0]) else m2
+    out = []
+    for r in rows:
+        name = str(r.get(m.get("name"), "") or "")
+        if len(name.strip()) < 3:
+            continue
+        rid = str(r.get(m.get("id"), "") or r.get(m.get("number"), "") or "")
+        url = str(r.get(m.get("url"), "") or "") if m.get("url") else ""
+        if link_tpl and rid:
+            url = link_tpl.replace("{id}", rid)
+        url = urljoin(base, url) if url else base + ("#" + rid if rid else "")
+        org = r.get(m.get("org"), "") if m.get("org") else ""
+        if isinstance(org, dict):
+            org = org.get("name") or org.get("title") or ""
+        try:
+            amount = float(r.get(m.get("amount")) or 0) if m.get("amount") else 0.0
+        except (TypeError, ValueError):
+            amount = find_amount(str(r.get(m.get("amount"))) + " сом")
+        rec = _rec(name, url, name, org=str(org or ""), amount=amount,
+                   deadline=_jdate(r.get(m.get("deadline"))) if m.get("deadline") else "",
+                   published=_jdate(r.get(m.get("published"))) if m.get("published") else "",
+                   number=str(r.get(m.get("number"), "") or ""),
+                   typ=TYPE_RU.get(str(r.get(m.get("type"), "")).upper(), "") if m.get("type") else "")
+        rec["id"] = stable_id(url)
+        out.append(rec)
+    return out
+
+
+PAGE_KEYS = ("first", "offset", "start", "skip", "from", "page", "pageNumber", "page_number", "p", "pageNo")
+SIZE_KEYS = ("rows", "size", "limit", "pageSize", "page_size", "per_page", "perPage", "count", "take")
+
+
+def api_page(url, n, per):
+    """Адрес n-й страницы (с 0) канала данных."""
+    pu = urlparse(url)
+    q = parse_qsl(pu.query, keep_blank_values=True)
+    out, done = [], False
+    for k, v in q:
+        if k in SIZE_KEYS and v.isdigit():
+            v = str(max(int(v), per))
+        elif k in PAGE_KEYS and v.isdigit() and not done:
+            done = True
+            v = str(n * per) if k in ("first", "offset", "start", "skip", "from") else str(int(v) + n)
+        out.append((k, v))
+    if not done and n:
+        return ""
+    return urlunparse(pu._replace(query=urlencode(out)))
+
+
+def _link_template(html, rows, m):
+    """Как сайт строит ссылку на объявление: ищем ссылку с id записи."""
+    if not html or not m.get("id"):
+        return ""
+    soup = BeautifulSoup(html, "html.parser")
+    for r in rows[:6]:
+        rid = str(r.get(m["id"], "") or "")
+        if len(rid) < 3:
+            continue
+        for a in soup.find_all("a", href=True):
+            h = a["href"]
+            i = h.find(rid)
+            if i >= 0:
+                return h[:i] + "{id}" + h[i + len(rid):].split("?")[0].split("#")[0]
+    return ""
+
+
+def learn_api(fetch, final, html, browser_search=None, say=lambda m: None):
+    """Сайт берёт объявления отдельным запросом (JSON) — находим этот запрос, его страницы и поиск."""
+    cap = getattr(fetch, "captured", None)
+    if not cap:
+        return None
+    best = None
+    for u, data in list(cap()):
+        rows, m = json_records(data)
+        if rows and (best is None or len(m) + len(rows) / 100 > len(best[2]) + len(best[1]) / 100):
+            best = (u, rows, m)
+    if not best:
+        return None
+    u, rows, m = best
+    api = {"url": api_page(u, 0, 50) or u, "map": m, "link": _link_template(html, rows, m), "search": "",
+           "paged": bool(api_page(u, 1, 50))}
+    if not api["link"] and not m.get("url"):
+        api["link"] = ""
+    say(f"Нашёл канал данных сайта: {len(rows)} объявлений в ответе")
+    # поиск: вводим слово из первого объявления и смотрим, какой запрос ушёл
+    if browser_search:
+        words = [w for w in re.findall(r"[A-Za-zА-Яа-яЁё]{5,}", str(rows[0].get(m["name"], "")))]
+        if words:
+            probe = words[0].lower()
+            n0 = len(cap())
+            try:
+                say(f"Проверяю поиск на сайте (слово «{probe}»)…")
+                browser_search(final, probe)
+                from urllib.parse import quote, quote_plus
+                for su, data in list(cap())[n0:]:
+                    for enc in (quote(probe), quote_plus(probe), probe):
+                        if enc in su and json_records(data)[0]:
+                            api["search"] = su.replace(enc, "{q}")
+                            break
+                    if api["search"]:
+                        break
+            except Exception as e:
+                say(f"поиск не проверен: {e}")
+    return api
+
+
 # ------------------------------------------------------------------ изучение сайта
 def _same_site(a, b):
     ha, hb = (urlparse(a).hostname or "").replace("www.", ""), (urlparse(b).hostname or "").replace("www.", "")
@@ -377,12 +597,12 @@ def _candidates(soup, base):
             s += 2
         if LIST_WORDS.search(t):
             s += 1
-        if len(t) > 60:
-            s -= 2                                     # длинная ссылка — это само объявление, а не раздел
+        if len(t) > 60 or _item_url(u) > 0 and re.search(r"\d{3,}", urlparse(u).path):
+            s -= 3                                     # это само объявление, а не раздел
         if s >= 2:
             cands.append((s, u))
     cands.sort(key=lambda x: -x[0])
-    return list(dict.fromkeys(u for _, u in cands))[:8]
+    return list(dict.fromkeys(u for _, u in cands))[:10]
 
 
 def _search_form(soup, base):
@@ -438,11 +658,24 @@ def _looks_js(html):
     return len(text) < 400 or len(soup.find_all("a")) < 8 or bool(soup.select("#root:empty, #app:empty, app-root"))
 
 
-def learn(url, fetch, say=lambda m: None):
+def learn(url, fetch, say=lambda m: None, browser_search=None):
     """Изучить сайт. fetch(url, browser=False) → (html, final_url).
     Возвращает профиль: где список, есть ли лента и поиск, сколько объявлений нашлось и примеры."""
+    prof = _learn(url, fetch, say, browser_search)
+    root = "{0.scheme}://{0.netloc}/".format(urlparse(url))
+    if not prof["found"] and url.rstrip("/") != root.rstrip("/"):
+        say("На этой странице объявлений нет — изучаю сайт с главной…")
+        p2 = _learn(root, fetch, say, browser_search)
+        if p2["found"]:
+            p2["note"] = ("Указанная страница требует входа или пустая — объявления беру из открытой части сайта."
+                          if prof.get("note") else "")
+            return p2
+    return prof
+
+
+def _learn(url, fetch, say, browser_search):
     prof = {"url": url, "list_urls": [], "feeds": [], "search": None, "browser": False, "found": 0, "sample": [],
-            "learned": time.strftime("%d.%m.%Y %H:%M"), "note": ""}
+            "learned": time.strftime("%d.%m.%Y %H:%M"), "note": "", "api": None, "v": VERSION}
     say("Открываю сайт…")
     html, final = fetch(url, False)
     if _looks_js(html):
@@ -454,6 +687,21 @@ def learn(url, fetch, say=lambda m: None):
         prof["note"] = "Сайт не открылся"
         return prof
     soup = BeautifulSoup(html, "html.parser")
+    if prof["browser"]:
+        api = learn_api(fetch, final, html, browser_search, say)
+        if api:
+            try:
+                data = fetch.json(api["url"])
+                its = json_items(data, api["map"], api["link"], final)
+            except Exception:
+                its = []
+            if len(its) >= 1:
+                prof["api"] = api
+                prof["found"] = len(its)
+                prof["list_urls"] = [final]
+                prof["search"] = {"type": "api"} if api["search"] else {"type": "browser"} if browser_search else None
+                prof["sample"] = [{k: i[k] for k in ("name", "url", "org", "amount", "deadline", "published")} for i in its[:8]]
+                return prof
     if soup.find("input", {"type": "password"}) is not None and len(extract_items(html, final)) < 3:
         prof["note"] = "Сайт показывает форму входа — войдите через кнопку «Войти / открыть», и программа будет искать под вашим входом."
     best = []
@@ -483,17 +731,46 @@ def learn(url, fetch, say=lambda m: None):
             pages.append((f, its, h))
         except Exception:
             continue
+    # раздел-«оглавление» (категории, регионы) — заглядываем на уровень глубже
+    if not any(len(its) >= 3 for _, its, _ in pages):
+        for f, its, h in list(pages[1:4]):
+            for cu in _candidates(BeautifulSoup(h, "html.parser"), f)[:5]:
+                if any(cu == p_[0] for p_ in pages):
+                    continue
+                try:
+                    h2, f2 = fetch(cu, prof["browser"])
+                    pages.append((f2, extract_items(h2, f2), h2))
+                except Exception:
+                    continue
     pages.sort(key=lambda x: -(len(x[1]) + sum(_score(i) for i in x[1]) / 5))
-    for f, its, h in pages[:2]:
-        if len(its) >= 3:
+    seen_ids = set()
+    for f, its, h in pages[:4]:
+        new = [i for i in its if i["id"] not in seen_ids]
+        if len(its) >= 3 and len(new) >= max(2, len(its) // 3) and len(prof["list_urls"]) < 3:
             prof["list_urls"].append(f)
             best += its
+            seen_ids |= {i["id"] for i in its}
     # 3) поиск
     for f, its, h in pages[:3]:
         sf = _search_form(BeautifulSoup(h, "html.parser"), f)
         if sf:
             prof["search"] = sf
             break
+    # списки разложены по категориям (…/tendery/remont, …/tendery/toplivo) — берём все соседние категории
+    if prof["list_urls"]:
+        lp = urlparse(prof["list_urls"][0])
+        parent = lp.path.rstrip("/").rsplit("/", 1)[0]
+        if parent and parent != "":
+            sib = []
+            for f, its, h in pages:
+                for a in BeautifulSoup(h, "html.parser").find_all("a", href=True):
+                    u = urljoin(f, a["href"]).split("#")[0]
+                    up = urlparse(u)
+                    rest = up.path.rstrip("/")[len(parent):]
+                    if _same_site(u, f) and up.path.startswith(parent + "/") and rest.count("/") == 1 and \
+                            _item_url(u) <= 0 and u not in prof["list_urls"] and u not in sib:
+                        sib.append(u)
+            prof["more_lists"] = sib[:25]
     uniq = {i["id"]: i for i in best}
     prof["found"] = len(uniq)
     prof["sample"] = [{k: i[k] for k in ("name", "url", "org", "amount", "deadline", "published")} for i in list(uniq.values())[:8]]
@@ -507,8 +784,41 @@ def collect(src, prof, fetch, keywords, latest=True, pages=3, say=lambda m: None
     """Собрать объявления по изученному профилю. Возвращает [(запись, слово-или-None)]."""
     import search as _s
     out = []
+    api = prof.get("api")
+    if api:
+        base = src["url"]
+        for n in range(max(1, pages)):
+            u = api_page(api["url"], n, 50) if n else api["url"]
+            if not u:
+                break
+            say(f"{src.get('name')}: объявления, стр. {n + 1}…")
+            its = json_items(fetch.json(u), api["map"], api["link"], base)
+            out += [(r, None) for r in its]
+            if len(its) < 10:
+                break
+        for kw in keywords or []:
+            if api.get("search"):
+                say(f"{src.get('name')}: поиск «{kw}»…")
+                try:
+                    from urllib.parse import quote
+                    out += [(r, kw) for r in json_items(fetch.json(api["search"].replace("{q}", quote(kw))), None, api["link"], base)]
+                    continue
+                except Exception as e:
+                    say(f"поиск не сработал: {e}")
+            q = _s.Query(kw)
+            for r, tag in list(out):
+                if tag is None and _s.matches({"name": r["name"], "org": r["org"]}, q)[0]:
+                    out.append((r, kw))
+        return out
     lists = ([src["list_url"]] if src.get("list_url") else []) + [u for u in prof.get("list_urls", []) if u != src.get("list_url")]
     if latest or not prof.get("search"):
+        for mu in prof.get("more_lists", []):
+            try:
+                say(f"{src.get('name')}: раздел {mu}")
+                h, f = fetch(mu, prof.get("browser", False))
+                out += [(r, None) for r in extract_items(h, f)]
+            except Exception as e:
+                say(f"раздел не открылся: {e}")
         for fu in prof.get("feeds", []):
             try:
                 fx, _ = fetch(fu, False)
