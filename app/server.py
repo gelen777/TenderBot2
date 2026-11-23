@@ -31,6 +31,7 @@ import categories as catlib  # noqa: E402
 import autosearch as autos  # noqa: E402
 import guar as guarlib  # noqa: E402
 import pdfconv  # noqa: E402
+import tpledit  # noqa: E402
 import results as tresults  # noqa: E402
 import samples  # noqa: E402
 import search  # noqa: E402
@@ -1909,6 +1910,160 @@ def templates_info():
             marks = []
         out.append({"file": fn, "marks": marks})
     return jsonify(items=out)
+
+
+# ---------------------------------------------------------------- редактор шаблонов
+def _tpl_path(kind, name):
+    folder = TEMPLATES_AFTER if kind == "after" else TEMPLATES
+    name = os.path.basename(name or "")
+    path = os.path.join(folder, name)
+    if not name or name.startswith((".", "~$")) or not os.path.isfile(path):
+        return None, folder
+    return path, folder
+
+
+def _tpl_marks(kind):
+    """Метки, которые можно вставить в шаблон, с примером значения."""
+    demo_t = {"name": "Поставка компьютерной техники", "number": "26111055", "org": "Айыл окмоту Ак-Жол", "amount": 450000}
+    company = load(F_PROFILE, {})
+    try:
+        if kind == "after":
+            v = documents.deal_values(demo_t, company, {"contract_no": "26/14", "contract_date": "", "doc_date": ""},
+                                      [{"name": "Ноутбук", "qty": 2, "price": 45000}])
+        else:
+            v = documents.placeholders(demo_t, {"fields": {}}, company, {"total": 450000, "lots": [{"name": "Ноутбук"}]})
+    except Exception:
+        traceback.print_exc()
+        v = {}
+    out = [{"key": k, "example": str(x)[:80]} for k, x in v.items() if not str(k).startswith("_")]
+    if kind == "after":
+        out += [{"key": f"т.{k}", "example": "строка таблицы товаров"} for k in ("№", "Наименование", "Ед", "Кол", "Цена", "Сумма")]
+    return out
+
+
+def _tpl_read(path):
+    return tpledit.docx_read(path) if path.lower().endswith(".docx") else tpledit.xlsx_read(path)
+
+
+@app.get("/api/tpl/<kind>/<path:name>")
+def tpl_open(kind, name):
+    path, _ = _tpl_path(kind, name)
+    if not path:
+        return jsonify(error="Шаблон не найден"), 404
+    if not path.lower().endswith((".docx", ".xlsx", ".xlsm")):
+        return jsonify(error="Править в программе можно файлы Word (.docx) и Excel (.xlsx). Этот откройте в Word."), 400
+    try:
+        data = _tpl_read(path)
+    except Exception as e:
+        return jsonify(error=f"Не получилось открыть файл: {e}"), 400
+    return jsonify(file=os.path.basename(path), data=data, versions=tpledit.versions(path), marks=_tpl_marks(kind),
+                   local=not phone_access().is_remote(request), pdf=bool(pdfconv.engine_name()), path=path)
+
+
+@app.post("/api/tpl/<kind>/<path:name>")
+def tpl_save(kind, name):
+    path, _ = _tpl_path(kind, name)
+    if not path:
+        return jsonify(error="Шаблон не найден"), 404
+    b = request.json or {}
+    try:
+        tpledit.backup(path)
+        if path.lower().endswith(".docx"):
+            n = tpledit.docx_save(path, b.get("changes"), b.get("inserts"), b.get("deletes"))
+        else:
+            n = tpledit.xlsx_save(path, b.get("cells"))
+    except PermissionError:
+        return jsonify(error="Файл сейчас открыт в Word или Excel — закройте его и сохраните ещё раз."), 409
+    except Exception as e:
+        traceback.print_exc()
+        return jsonify(error=f"Не получилось сохранить: {e}"), 500
+    return jsonify(ok=True, changed=n, data=_tpl_read(path), versions=tpledit.versions(path))
+
+
+@app.get("/api/tpl/<kind>/<path:name>/preview")
+def tpl_preview(kind, name):
+    path, _ = _tpl_path(kind, name)
+    if not path:
+        return "Шаблон не найден", 404
+    marks = {m["key"]: m["example"] for m in _tpl_marks(kind)}
+    body = tpledit.preview_html(_tpl_read(path), marks)
+    return ("<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
+            "<style>body{font:14px/1.45 'Times New Roman',serif;max-width:800px;margin:0 auto;padding:24px;background:#fff;color:#111}"
+            "p{margin:0 0 6px}table{border-collapse:collapse;width:100%;margin:8px 0}td{border:1px solid #999;padding:4px 6px;vertical-align:top}"
+            ".mk{background:#fff1b8;border-radius:3px;padding:0 2px;font-family:Consolas,monospace;font-size:12px}</style></head><body>"
+            + body + "</body></html>")
+
+
+@app.get("/api/tpl/<kind>/<path:name>/pdf")
+def tpl_pdf(kind, name):
+    """Вид как в Word: PDF-копия шаблона (во временной папке, шаблон не меняется)."""
+    path, _ = _tpl_path(kind, name)
+    if not path:
+        return jsonify(error="Шаблон не найден"), 404
+    import tempfile
+    tmp = tempfile.mkdtemp(prefix="tb_tplpdf_")
+    src = os.path.join(tmp, os.path.basename(path))
+    shutil.copy2(path, src)
+    try:
+        pdfconv.convert([src])
+    except Exception as e:
+        return jsonify(error=str(e)), 400
+    pdf = os.path.splitext(src)[0] + ".pdf"
+    if not os.path.isfile(pdf):
+        return jsonify(error="Не получилось сделать PDF для просмотра"), 500
+    return send_file(pdf, mimetype="application/pdf")
+
+
+@app.post("/api/tpl/<kind>/<path:name>/restore")
+def tpl_restore(kind, name):
+    path, _ = _tpl_path(kind, name)
+    if not path:
+        return jsonify(error="Шаблон не найден"), 404
+    try:
+        tpledit.restore(path, (request.json or {}).get("file", ""))
+    except Exception as e:
+        return jsonify(error=str(e)), 400
+    return jsonify(ok=True, data=_tpl_read(path), versions=tpledit.versions(path))
+
+
+@app.post("/api/tpl/<kind>/<path:name>/copy")
+def tpl_copy(kind, name):
+    path, folder = _tpl_path(kind, name)
+    if not path:
+        return jsonify(error="Шаблон не найден"), 404
+    ext = os.path.splitext(path)[1]
+    new = _dir_name((request.json or {}).get("name") or "", 80)
+    if not new:
+        return jsonify(error="Впишите название"), 400
+    dst = os.path.join(folder, new if new.lower().endswith(ext) else new + ext)
+    if os.path.exists(dst):
+        return jsonify(error="Шаблон с таким названием уже есть"), 400
+    shutil.copy2(path, dst)
+    return jsonify(ok=True, file=os.path.basename(dst))
+
+
+@app.post("/api/tpl/<kind>/new")
+def tpl_new(kind):
+    """Новый пустой шаблон Word с заголовком."""
+    folder = TEMPLATES_AFTER if kind == "after" else TEMPLATES
+    new = _dir_name((request.json or {}).get("name") or "", 80)
+    if not new:
+        return jsonify(error="Впишите название"), 400
+    dst = os.path.join(folder, new if new.lower().endswith(".docx") else new + ".docx")
+    if os.path.exists(dst):
+        return jsonify(error="Шаблон с таким названием уже есть"), 400
+    import docx
+    from docx.shared import Pt
+    d = docx.Document()
+    st = d.styles["Normal"]
+    st.font.name, st.font.size = "Times New Roman", Pt(12)
+    h = d.add_paragraph(new.replace(".docx", "").upper())
+    h.alignment = 1
+    h.runs[0].bold = True
+    d.add_paragraph("")
+    d.add_paragraph("Текст документа. Нажмите «＋ абзац ниже», чтобы добавить, и вставляйте метки справа.")
+    d.save(dst)
+    return jsonify(ok=True, file=os.path.basename(dst))
 
 
 @app.get("/api/files/<kind>")
