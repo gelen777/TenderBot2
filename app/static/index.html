@@ -137,6 +137,21 @@ td a.tn{color:var(--ink);text-decoration:none;font-weight:600}td a.tn:hover{colo
 .dl.ok{background:var(--acc2);color:var(--acc)}.dl.soon{background:var(--warn2);color:var(--warn)}.dl.late{background:var(--red2);color:var(--red)}
 .done{font-size:12px;color:var(--acc);font-weight:600;margin-top:3px}
 .empty{padding:46px 20px;text-align:center;color:var(--muted)}
+/* где документы */
+.dsec{border:1px solid var(--line);border-radius:10px;margin-top:12px;overflow:hidden}
+.dsec>.dh{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;background:#f6f8f5}
+.dsec>.dh b{font-size:14px}.dsec .dp{font-family:Consolas,monospace;font-size:12px;color:var(--muted);word-break:break-all}
+.dfile{display:flex;align-items:center;gap:10px;padding:7px 14px;border-top:1px solid var(--line);font-size:13px}
+.dfile .fn{flex:1;min-width:0;word-break:break-word}.dfile .fm{color:var(--muted);font-size:12px;white-space:nowrap}
+.dpath{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 14px;border-radius:10px;background:var(--acc2);margin-top:8px}
+.dpath code{flex:1 1 300px;font-family:Consolas,monospace;font-size:12.5px;word-break:break-all;color:var(--ink)}
+.prepl{cursor:pointer;text-decoration:underline dotted}
+/* удаление */
+.delopt{display:block;width:100%;text-align:left;border:2px solid var(--line);border-radius:12px;padding:12px 16px;margin-top:10px;background:var(--card);cursor:pointer;font:inherit;color:inherit}
+.delopt:hover{border-color:var(--acc)}.delopt b{display:block;font-size:15px;margin-bottom:2px}.delopt .sub{display:block}
+.delopt.danger b{color:#c0281b}.delopt.danger:hover{border-color:#c0281b;background:#fff7f6}
+.delopt:disabled{opacity:.45;cursor:not-allowed}
+.btn.del{color:#a3200f;border-color:#f0c2bc}.btn.del:hover{background:#fdecea}
 /* ГОКЗ / ГОИК */
 .gb{display:inline-block;font-size:12px;font-weight:700;border-radius:6px;padding:1px 8px;margin:4px 6px 0 0;white-space:nowrap;border:1px solid transparent}
 .gb.red{background:#fdecea;color:#c0281b;border-color:#f6c4bf}.gb.green{background:#e7f6ee;color:#137a43;border-color:#bfe6cf}
@@ -352,7 +367,7 @@ body.remote .pc-only{display:none!important}
 
 <!-- =================== ИЗБРАННОЕ =================== -->
 <section class="page" id="p-fav">
-  <div class="ph"><h1>⭐ Избранное</h1>
+  <div class="ph"><h1>⭐ Избранное <button class="btn ghost sm del" style="float:right" onclick="cleanupOld(['fav'])">🧹 Удалить старые</button></h1>
     <p>Тендеры, отмеченные звёздочкой. Они сами раскладываются по группам: ваши категории, товары / работы / услуги, заказчики, статус.
       Кнопка «Обновить» проверяет на сайте сроки и статусы.</p></div>
   <div class="card">
@@ -501,6 +516,7 @@ body.remote .pc-only{display:none!important}
       <span style="flex:1"></span>
       <button class="btn ghost sm" onclick="findsMark('seen_all')">✓ Отметить все просмотренными</button>
       <button class="btn ghost sm" onclick="findsExport()">⬇ В Excel</button>
+      <button class="btn ghost sm del" onclick="cleanupOld(['finds'])">🧹 Удалить старые</button>
     </div>
     <label class="f">Разложить по</label>
     <div class="chips" id="fGroup">
@@ -541,7 +557,7 @@ body.remote .pc-only{display:none!important}
 
 <!-- =================== ВСКРЫТИЕ И ИТОГИ =================== -->
 <section class="page" id="p-res">
-  <div class="ph"><h1>🏁 Вскрытие и итоги</h1>
+  <div class="ph"><h1>🏁 Вскрытие и итоги <button class="btn ghost sm del" style="float:right" onclick="cleanupOld(['track'])">🧹 Удалить старые</button></h1>
     <p>Тендеры, на которые вы готовили пакет (и те, что вы отметили сами). После срока подачи программа сама каждые 30 минут смотрит
       на сайте протокол вскрытия — кто участвовал и с какой ценой — и итоги: кто победил. Если победили вы — кнопка замигает,
       выскочит сообщение и придёт уведомление на телефон.</p></div>
@@ -612,6 +628,13 @@ body.remote .pc-only{display:none!important}
     <button onclick="go('fb')"><span>💬</span><b>Обратная связь</b><small>ошибка, идея, вопрос</small></button>
     <button onclick="go('help')"><span>❓</span><b>Справка</b><small>как пользоваться</small></button>
   </div>
+  <div class="card"><h2>📂 Где хранятся файлы</h2>
+    <p class="desc">Все документы программы лежат на этом компьютере. У каждого тендера своя папка в «Готовых пакетах» —
+      найти её проще всего кнопкой «🗂 Где документы» у тендера.</p><div id="foldersList" class="sub">Загружаю…</div></div>
+  <div class="card"><h2>🧹 Удалить старые тендеры</h2>
+    <p class="desc">Убирает тендеры, у которых давно прошёл срок подачи: из поиска, избранного, находок, готовых пакетов и итогов.
+      Можно удалить только сами тендеры (документы останутся в папке) или вместе со всеми документами.</p>
+    <button class="btn del ghost" onclick="cleanupOld()">🧹 Удалить старые тендеры…</button></div>
   <div class="card" id="bkCard"><h2>💾 Резервная копия: сохранить и загрузить все данные</h2>
     <p class="desc">Один файл со всем, что вы настроили: компания, категории, сайты и пароли, избранное, история пакетов, реквизиты заказчиков, счётчики номеров и настройки.
       Пригодится при переезде на другой компьютер или переустановке Windows.</p>
@@ -746,7 +769,8 @@ body.remote .pc-only{display:none!important}
   <div class="ph"><h1>Готовые пакеты документов</h1>
     <p>Все пакеты, которые вы подготовили. Каждый лежит в своей папке и в ZIP-архиве.</p></div>
   <div class="card"><div class="row" style="justify-content:space-between;align-items:center"><div class="sub" id="outPath"></div>
-    <button class="btn ghost sm" onclick="openFolder()">Открыть общую папку</button></div>
+    <div class="row" style="gap:8px"><button class="btn ghost sm del" onclick="cleanupOld(['packs','track'])">🧹 Удалить старые</button>
+    <button class="btn ghost sm" onclick="openFolder()">Открыть общую папку</button></div></div>
     <div id="oweBar" style="margin-top:12px"></div>
     <div class="chips" id="histF" style="margin:4px 0 8px"><span class="chip on" data-v="">Все пакеты</span><span class="chip" data-v="owe">🔴 ГОКЗ / ГОИК не вернули</span><span class="chip" data-v="ret">🟢 Вернули</span></div>
     <div id="histList"></div></div>
@@ -831,6 +855,8 @@ body.remote .pc-only{display:none!important}
 <div class="mbg" id="abg"><div class="modal" id="amodal"></div></div>
 <div class="mbg" id="obg"><div class="modal" id="omodal" style="max-width:1100px"></div></div>
 <div class="mbg" id="winbg" style="z-index:200"><div class="modal" style="max-width:560px" id="winmodal"></div></div>
+<div class="mbg" id="docsbg"><div class="modal" style="max-width:860px" id="docsmodal"></div></div>
+<div class="mbg" id="dbg"><div class="modal" style="max-width:640px" id="dmodal"></div></div>
 <div class="mbg" id="jbg"><div class="modal" style="max-width:820px" id="jmodal"></div></div>
 <div class="mbg" id="sbg"><div class="modal" style="max-width:780px" id="smodal"></div></div>
 <div class="toast" id="toast"></div>
@@ -846,7 +872,7 @@ function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clea
 /* ---------- навигация ---------- */
 const PARENT={finds:'auto',notif:'settings',sec:'settings',phone:'settings',license:'settings',fb:'settings'};
 function go(p){$$('.nav button').forEach(b=>b.classList.toggle('on',b.dataset.p===(PARENT[p]||p)));$$('.page').forEach(x=>x.classList.toggle('on',x.id==='p-'+p));
-  $('main').scrollTop=0; if(p==='files')loadFiles(); if(p==='sites')loadSites(); if(p==='fav')loadFav(); if(p==='phone')loadPhone(); if(p==='packs')loadHist(); if(p==='res')loadRes(); if(p==='notif')loadNotif(); if(p==='license')loadLicense(); if(p==='rq')rqSaved(); if(p==='fb')fbList(); if(p==='sec')loadSec(); if(p==='search')openSearch(); if(p==='settings')loadSettingsPage(); if(p==='auto'){if(!CATS)api('/api/categories').then(c=>{CATS=c;loadAuto()}).catch(()=>loadAuto());else loadAuto()} if(p==='finds')loadFinds()}
+  $('main').scrollTop=0; if(p==='files')loadFiles(); if(p==='sites')loadSites(); if(p==='fav')loadFav(); if(p==='phone')loadPhone(); if(p==='packs')loadHist(); if(p==='res')loadRes(); if(p==='notif')loadNotif(); if(p==='license')loadLicense(); if(p==='rq')rqSaved(); if(p==='fb')fbList(); if(p==='sec')loadSec(); if(p==='search')openSearch(); if(p==='settings'){loadSettingsPage();loadFolders()} if(p==='auto'){if(!CATS)api('/api/categories').then(c=>{CATS=c;loadAuto()}).catch(()=>loadAuto());else loadAuto()} if(p==='finds')loadFinds()}
 $$('.nav button').forEach(b=>b.onclick=()=>go(b.dataset.p));
 
 function marks(){
@@ -994,7 +1020,7 @@ function rowHtml(t,closed){
       <div class="sub"><span class="srcb">${esc(t.source_name||'Госзакупки КР')}</span> № ${t.number} · опубликовано ${esc(t.published)}${t.region?' · '+esc(t.region):''}</div>
       ${t.site_category?`<div class="sub">Категория сайта: ${esc(t.site_category)}</div>`:''}${tags.map(x=>`<span class="tag">${esc(x)}</span>`).join('')}
       <div>${guarB(t,closed)}</div>
-      ${t.prepared?`<div class="done">✓ Пакет подготовлен ${t.prepared.date}</div>`:''}</td>
+      ${t.prepared?`<div class="done prepl" onclick="docsOf('${t.id}')" title="Где лежат документы">✓ Пакет подготовлен ${t.prepared.date} · 🗂 документы</div>`:''}</td>
       <td>${HL(t.org,t.hl)}</td><td>${esc(t.type)}<div class="sub">${esc(t.method_ru)}</div></td>
       <td class="num">${t.amount?fmt(t.amount):'<span class="sub">не указана</span>'}</td>
       <td style="white-space:nowrap">${esc(t.deadline)}<br>${closed?`<span class="dl late">${esc(t.status||'приём закрыт')}</span>`:leftBadge(t.days_left)}</td>
@@ -1025,7 +1051,7 @@ function renderFav(){
         <div class="sub">№ ${t.number} · ${esc(t.org)} · ${esc(t.type||'')} · ${esc(t.method_ru||'')}</div>
         <div style="margin-top:4px">${t.groups.category.filter(c=>c!=='Без категории').map(c=>`<span class="tag">${esc(c)}</span>`).join('')}
           ${t.site_status?`<span class="tag" style="background:#eef1ec;color:var(--ink)">На сайте: ${esc(t.site_status)}</span>`:''}
-          ${t.prepared?`<span class="done">✓ пакет готов ${t.prepared.date}</span>`:''}<div>${guarB(t)}</div></div>
+          ${t.prepared?`<span class="done prepl" onclick="docsOf('${t.id}')">✓ пакет готов ${t.prepared.date} · 🗂 документы</span>`:''}<div>${guarB(t)}</div></div>
         <input type="text" placeholder="Заметка: например «уточнить цену у поставщика»" value="${esc(t.note||'')}" style="margin-top:8px;font-size:13px;padding:6px 9px"
           onchange="api('/api/fav/${t.id}',{note:this.value}).then(()=>toast('Заметка сохранена'))">
         <div class="sub" style="margin-top:4px">Добавлен ${esc(t.added||'')}${t.updated?' · проверен на сайте '+esc(t.updated):''}${t.update_error?' · <span style="color:var(--red)">не удалось проверить '+esc(t.update_error)+'</span>':''}</div></div>
@@ -1033,7 +1059,8 @@ function renderFav(){
         <div class="sub">до ${esc(t.deadline)}</div>${leftBadge(t.days_left)}
         <div style="margin-top:8px;display:flex;gap:6px;flex-direction:column"><button class="btn sm" onclick="openPrep('${t.id}')">Подготовить →</button>
         ${resBtn(t.id)}
-        <button class="btn ghost sm" onclick="openAfter('${t.id}')">📑 Победили: договор и закрывающие</button></div></div></div>`).join('')}</div>`).join('');
+        <button class="btn ghost sm" onclick="openAfter('${t.id}')">📑 Победили: договор и закрывающие</button>
+        <button class="btn ghost sm del" onclick="delTender(['${t.id}'])">🗑 Удалить</button></div></div></div>`).join('')}</div>`).join('');
 }
 async function favRefresh(){$('#btnFavRefresh').disabled=true;await api('/api/favorites/refresh',{});toast('Проверяю избранное на сайте…');setTimeout(loadFav,800)}
 
@@ -1365,8 +1392,9 @@ function renderHist(){
   $('#histList').innerHTML=items.map(h=>`<div class="hist"><div style="flex:1;min-width:0"><b>${esc(h.name)}</b><div class="sub">№ ${esc(h.number)} · ${esc(h.org)} · ваша цена ${fmt(h.total)} сом</div>
     <div class="sub">Подготовлен ${esc(h.date)} · подать до ${esc(h.deadline)}${h.won?' · <b style="color:var(--acc)">🏆 победа</b>':''}</div>
     ${gRet(h,'gokz')}${gRet(h,'goik')}</div>
-    <div class="row" style="flex-wrap:nowrap;gap:8px">${resBtn(h.id)}<button class="btn ghost sm" onclick="openAfter('${h.id}')" title="Договор, накладная, счёт, счёт-фактура, акт">📑 Победили</button><button class="btn sm" onclick='openFolder(${JSON.stringify(h.folder)})'>📂 Папка</button>
-    <a class="btn ghost sm" href="/api/download/${encodeURIComponent(h.zip)}">⬇ ZIP</a></div></div>`).join('')
+    <div class="row" style="flex-wrap:nowrap;gap:8px">${resBtn(h.id)}<button class="btn ghost sm" onclick="openAfter('${h.id}')" title="Договор, накладная, счёт, счёт-фактура, акт">📑 Победили</button><button class="btn sm" onclick="docsOf('${h.id}')">🗂 Где документы</button>
+    <a class="btn ghost sm" href="/api/download/${encodeURIComponent(h.zip)}">⬇ ZIP</a>
+    <button class="btn ghost sm del" title="Удалить" onclick="delTender(['${h.id}'])">🗑</button></div></div>`).join('')
     ||(HIST.length?'<div class="empty"><b>Таких пакетов нет</b></div>':'<div class="empty"><b>Пакетов пока нет</b>Найдите тендер и нажмите «Подготовить документы».</div>');
 }
 function gRet(h,k){
@@ -1383,6 +1411,95 @@ async function gRetSet(id,k,v){if(!v&&!confirm('Снова отметить ка
   const r=await api(`/api/history/${id}/guar`,{kind:k,returned:v});if(r.error){toast(r.error);return}toast(v?'🟢 Отмечено: вернули':'Отмечено: не вернули');loadHist()}
 async function gSum(id,k,cur){const v=prompt('Сумма гарантийного обеспечения, сом:',cur?Math.round(cur):'');if(v===null)return;
   const r=await api(`/api/history/${id}/guar`,{kind:k,sum:v});if(r.error){toast(r.error);return}loadHist()}
+/* ---------- где документы ---------- */
+const kb=n=>n<1024?n+' Б':n<1048576?(n/1024).toFixed(0)+' КБ':(n/1048576).toFixed(1)+' МБ';
+async function openPath(path,select){const r=await api('/api/open_path',{path,select:!!select});if(!r.ok)toast(r.error||'Не удалось открыть')}
+function copyPath(p){if(navigator.clipboard)navigator.clipboard.writeText(p).then(()=>toast('Путь скопирован'),()=>prompt('Путь:',p));else prompt('Путь:',p)}
+function pathRow(label,p,local,extra){return `<div class="dpath"><span>${label}</span><code>${esc(p)}</code>${local?`<button class="btn sm" onclick='openPath(${esc(JSON.stringify(p))})'>Открыть</button>`:''}
+  <button class="btn ghost sm" onclick='copyPath(${esc(JSON.stringify(p))})'>Скопировать путь</button>${extra||''}</div>`}
+async function docsOf(tid){
+  const r=await api('/api/docs/'+encodeURIComponent(tid));const L=r.local;
+  let h=`<div class="mh"><h2>🗂 Где документы</h2><button class="x" onclick="$('#docsbg').style.display='none'">✕</button></div><div class="mb">
+    <div><b>${esc(r.name||'Тендер')}</b><div class="sub">№ ${esc(r.number||'')} · ${esc(r.org||'')}${r.prepared?' · пакет подготовлен '+esc(r.date):''}</div></div>`;
+  if(!r.prepared){h+=`<div class="note" style="margin-top:12px"><b>Документы по этому тендеру ещё не готовили</b>Когда нажмёте «Подготовить документы», они появятся в отдельной папке:</div>
+    ${pathRow('📂',r.planned,false)}<div style="margin-top:12px"><button class="btn" onclick="$('#docsbg').style.display='none';openPrep('${tid}')">Подготовить документы →</button></div>`}
+  else{
+    if(r.folder_missing)h+=`<div class="gret red" style="margin-top:12px">🔴 <b>Папки пакета нет на месте</b> — её удалили или перенесли.${r.trash.length?' Она есть в «Корзине».':''}</div>`;
+    if(r.folder)h+=pathRow('📂 <b>Папка пакета</b>',r.folder,L);
+    if(r.zip)h+=`<div class="dpath"><span>🗜 <b>Архив ZIP</b></span><code>${esc(r.zip_name)} · ${kb(r.zip_size)}</code>
+      <a class="btn sm" href="/api/download/${encodeURIComponent(r.zip_name)}">⬇ Скачать</a>${L?`<button class="btn ghost sm" onclick='openPath(${esc(JSON.stringify(r.zip))},1)'>Показать в папке</button>`:''}</div>`;
+    if(r.folder)h+=`<div class="sub" style="margin-top:10px">Всего файлов: <b>${r.total}</b>. ${L?'Нажмите на файл, чтобы открыть его.':'С телефона файлы можно скачать.'}</div>`;
+    for(const sct of r.sections){h+=`<div class="dsec"><div class="dh"><div><b>${sct.title}</b> <span class="sub">(${sct.files.length})</span>${sct.note?`<div class="sub">${esc(sct.note)}</div>`:''}<div class="dp">${esc(sct.path)}</div></div>
+        ${L?`<button class="btn ghost sm" onclick='openPath(${esc(JSON.stringify(sct.path))})'>📂 Открыть папку</button>`:''}</div>
+      ${sct.files.map(f=>`<div class="dfile"><span>${/\.pdf$/i.test(f.name)?'📕':/\.xlsx?$/i.test(f.name)?'📗':/\.docx?$/i.test(f.name)?'📘':'📄'}</span>
+        <span class="fn">${L?`<a href="#" onclick='openPath(${esc(JSON.stringify(f.path))});return false'>${esc(f.name)}</a>`:esc(f.name)}</span>
+        <span class="fm">${kb(f.size)} · ${esc(f.time)}</span><a class="btn link sm" href="/api/docs/${encodeURIComponent(tid)}/file?rel=${encodeURIComponent(f.rel)}" title="Скачать">⬇</a></div>`).join('')}</div>`}
+    if(r.lib.length)h+=`<div class="dsec"><div class="dh"><div><b>🏢 Взяты из «Документов компании»</b> <span class="sub">(${r.lib.length})</span><div class="sub">оригиналы — в общей папке компании, в пакет положены копии</div><div class="dp">${esc(r.company_dir)}</div></div>
+      ${L?`<button class="btn ghost sm" onclick='openPath(${esc(JSON.stringify(r.company_dir))})'>📂 Открыть папку</button>`:''}</div>
+      ${r.lib.map(f=>`<div class="dfile"><span>📎</span><span class="fn">${esc(f.name)}</span>${L?`<button class="btn link sm" onclick='openPath(${esc(JSON.stringify(f.path))},1)'>показать</button>`:''}</div>`).join('')}</div>`;
+  }
+  if(r.letters.length)h+=`<div class="dsec"><div class="dh"><div><b>🏦 Письма заказчика с реквизитами</b><div class="dp">${esc(r.letters_dir)}</div></div>
+    ${L?`<button class="btn ghost sm" onclick='openPath(${esc(JSON.stringify(r.letters_dir))})'>📂 Открыть папку</button>`:''}</div>${r.letters.map(f=>`<div class="dfile"><span>✉️</span><span class="fn">${esc(f.name)}</span></div>`).join('')}</div>`;
+  if(r.trash.length)h+=`<div class="dsec"><div class="dh"><div><b>🗑 В Корзине</b> <span class="sub">(удалённые раньше, хранятся 30 дней)</span><div class="dp">${esc(r.trash_dir)}</div></div>
+    ${L?`<button class="btn ghost sm" onclick='openPath(${esc(JSON.stringify(r.trash_dir))})'>📂 Открыть Корзину</button>`:''}</div>${r.trash.map(n=>`<div class="dfile"><span>📁</span><span class="fn">${esc(n)}</span></div>`).join('')}</div>`;
+  h+='</div>';$('#docsmodal').innerHTML=h;$('#docsbg').style.display='flex'}
+async function loadFolders(){const r=await api('/api/folders');
+  $('#foldersList').innerHTML=`<div class="sub" style="margin-bottom:6px">Главная папка программы: <code>${esc(r.root)}</code></div>`+r.folders.map(f=>`<div class="dfile" style="padding:9px 0">
+    <span style="flex:1;min-width:0"><b style="color:var(--ink)">${f.title}</b> <span class="sub">· ${f.files} файлов, ${kb(f.size)}</span><div class="sub">${esc(f.note)}</div><div class="dp" style="font-family:Consolas,monospace;font-size:12px">${esc(f.path)}</div></span>
+    ${r.local&&f.exists?`<button class="btn ghost sm" onclick='openPath(${esc(JSON.stringify(f.path))})'>📂 Открыть</button>`:''}</div>`).join('')}
+
+/* ---------- удаление тендеров ---------- */
+const WHERE={base:'База поиска',fav:'Избранное',finds:'Находки автопоиска',packs:'Готовые пакеты',track:'Вскрытие и итоги'};
+function reloadPage(){const p=($('.page.on')||{id:'p-search'}).id.slice(2);if(p==='search')show(true);else go(p);favCount();refreshST()}
+function delButtons(onList,onAll,n,folders){
+  return `<button class="delopt" id="dOnly" onclick="${onList}" ${n?'':'disabled'}><b>Удалить только ${n>1?'тендеры':'тендер'}</b>
+      <span class="sub">Уберётся из программы${folders?'. Папки с документами останутся на диске — в «Готовых пакетах»':''}.</span></button>
+    <button class="delopt danger" id="dAll" onclick="${onAll}" ${n?'':'disabled'}><b>🗑 Удалить со всеми данными и документами</b>
+      <span class="sub">Тендер, итоги, отметки ГОКЗ, уведомления${folders?` и папки пакетов с документами и ZIP (${folders} шт.) — они переедут в «Корзину» и через 30 дней удалятся насовсем`:''}.</span></button>
+    <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn ghost" onclick="$('#dbg').style.display='none'">Отмена</button></div>`}
+async function delTender(ids){
+  const r=await api('/api/cleanup/preview',{ids});const it=r.items||[];if(!it.length)return;
+  const one=it.length===1?it[0]:null,owe=it.filter(x=>x.owe).length,folders=it.filter(x=>x.folder||x.zip).length;
+  $('#dmodal').innerHTML=`<div class="mh"><h2>Удалить ${one?'тендер':it.length+' тендеров'}?</h2><button class="x" onclick="$('#dbg').style.display='none'">✕</button></div><div class="mb">
+    ${one?`<div><b>${esc(one.name)}</b><div class="sub">№ ${esc(one.number)} · ${esc(one.org)} · срок ${esc(one.deadline)}</div>
+      <div style="margin-top:6px">${one.in.map(w=>`<span class="tag">${WHERE[w]}</span>`).join('')}${one.folder?'<span class="tag">📂 папка документов</span>':''}${one.won?'<span class="tag" style="background:#fff4d6;color:#8a5a00">🏆 победа</span>':''}</div></div>`:''}
+    ${it.some(x=>x.won)?`<div class="gret grey" style="margin-top:10px;color:#8a5a00;background:#fff8e6;border-color:#f3dca2">🏆 <b>Это ваша победа.</b> При удалении со всеми данными уйдут и договор, и закрывающие документы (папка «После_победы»).</div>`:''}
+    ${owe?`<div class="gret red" style="margin-top:10px">🔴 <b>ГОКЗ / ГОИК ещё не вернули</b> — после удаления напоминание пропадёт. Может, сначала отметить возврат?</div>`:''}
+    ${delButtons(`doDel(${esc(JSON.stringify(ids))},'list')`,`doDel(${esc(JSON.stringify(ids))},'all')`,it.length,folders)}</div>`;
+  $('#dbg').style.display='flex'}
+async function doDel(ids,mode){
+  if(mode==='all'&&!confirm('Удалить вместе с документами? Папки переедут в «Корзину» и через 30 дней удалятся насовсем.'))return;
+  const r=await api('/api/cleanup',{ids,mode});$('#dbg').style.display='none';
+  toast(r.ok?`Удалено: ${r.count}`+(r.files?` · документы перенесены в «Корзину»`:''):(r.error||'Не удалось удалить'));reloadPage()}
+let CLW=null;
+function cleanupOld(where){
+  CLW=where||['base','fav','finds','packs','track'];
+  $('#dmodal').innerHTML=`<div class="mh"><h2>🧹 Удалить старые тендеры</h2><button class="x" onclick="$('#dbg').style.display='none'">✕</button></div><div class="mb">
+    <label class="f" style="margin-top:0">Старые — это те, у которых срок подачи прошёл</label>
+    <div class="chips" id="clDays">${[[1,'вчера и раньше'],[7,'больше недели назад'],[30,'больше месяца назад'],[90,'больше 3 месяцев назад'],[365,'больше года назад']].map(([v,l])=>`<span class="chip ${v===30?'on':''}" data-v="${v}">${l}</span>`).join('')}</div>
+    <label class="f">Откуда удалить</label>
+    <div class="chips" id="clWhere">${Object.entries(WHERE).map(([k,l])=>`<span class="chip ${CLW.includes(k)?'on':''}" data-v="${k}">${l} <span class="cnt"></span></span>`).join('')}</div>
+    <label class="tog" style="margin-top:12px"><input type="checkbox" id="clOwe" checked> Не трогать тендеры, где ГОКЗ / ГОИК ещё не вернули</label>
+    <label class="tog" style="margin-top:6px"><input type="checkbox" id="clWon" checked> Не трогать мои победы (договоры, закрывающие)</label>
+    <div id="clPrev" class="note" style="margin-top:14px">Считаю…</div>
+    <div id="clBtns"></div></div>`;
+  $$('#clDays .chip').forEach(c=>c.onclick=()=>{$$('#clDays .chip').forEach(x=>x.classList.toggle('on',x===c));clPreview()});
+  $$('#clWhere .chip').forEach(c=>c.onclick=()=>{c.classList.toggle('on');clPreview()});
+  ['#clOwe','#clWon'].forEach(i=>$(i).onchange=clPreview);
+  $('#dbg').style.display='flex';clPreview()}
+function clArgs(){return{days:+(($('#clDays .chip.on')||{dataset:{v:30}}).dataset.v),where:$$('#clWhere .chip.on').map(c=>c.dataset.v),keep_owe:$('#clOwe').checked,keep_won:$('#clWon').checked}}
+async function clPreview(){
+  const a=clArgs();if(!a.where.length){$('#clPrev').innerHTML='Отметьте, откуда удалять';$('#clBtns').innerHTML=delButtons('','',0,0);return}
+  const r=await api('/api/cleanup/preview',a);
+  $$('#clWhere .chip').forEach(c=>{c.querySelector('.cnt').textContent=r.by[c.dataset.v]?'('+r.by[c.dataset.v]+')':''});
+  const sk=[r.skipped.owe?`${r.skipped.owe} с невозвращённым ГОКЗ`:'',r.skipped.won?`${r.skipped.won} побед`:''].filter(Boolean).join(' и ');
+  $('#clPrev').innerHTML=r.count?`<b>Будет удалено тендеров: ${r.count}</b>`+r.sample.map(x=>`<div class="sub">· ${esc(x.name.slice(0,80))} — срок ${esc(x.deadline)}</div>`).join('')+(r.count>r.sample.length?`<div class="sub">· и ещё ${r.count-r.sample.length}</div>`:'')+(sk?`<div class="sub" style="margin-top:6px">Не трогаю: ${sk}</div>`:'')
+    :`<b>Старых тендеров нет</b>${sk?`<div class="sub">Не трогаю: ${sk}</div>`:''}`;
+  $('#clBtns').innerHTML=delButtons('clDo(\'list\')','clDo(\'all\')',r.count,r.folders)}
+async function clDo(mode){
+  if(mode==='all'&&!confirm('Удалить вместе с документами? Папки переедут в «Корзину» и через 30 дней удалятся насовсем.'))return;
+  const r=await api('/api/cleanup',{...clArgs(),mode});$('#dbg').style.display='none';
+  toast(`Удалено тендеров: ${r.count}`+(r.files?` · документы перенесены в «Корзину»`:''));reloadPage()}
 /* метка ГОКЗ / ГОИК у объявления */
 function guarB(t,closed){
   const g=t.guar;if(!g){return closed?'':`<span class="gb grey" data-amt="${t.amount||0}" onclick="guarCheck('${t.id}',this)" title="Открыть карточку объявления и узнать, нужно ли ГОКЗ">ГОКЗ ?</span>`}
@@ -1675,7 +1792,7 @@ async function loadRes(){
     if(x.stage==='opened')return `<span class="dl soon">вскрыт${(sm.my_lots||[]).length?' · вы '+sm.my_lots.map(m=>m.rank+' из '+m.of).join(', '):''}</span>`;if(x.supported===false)return '<span class="dl late">смотреть на сайте</span>';return '<span class="dl">ждём вскрытия</span>'};
   $('#resList').innerHTML=r.items.map(x=>`<div class="trk"><div style="min-width:0"><b>${esc(x.name)}</b><div class="sub">№ ${esc(x.number)} · ${esc(x.org)} · срок подачи ${esc(x.deadline)}</div>
       <div style="margin-top:4px">${st(x)} <span class="sub">${x.last_check?'проверено '+esc(x.last_check):'ещё не проверялся'}</span></div></div>
-    <div class="row" style="flex-wrap:nowrap;gap:6px;flex:0 0 auto">${resBtn(x.tid)}<button class="btn link sm" onclick="trackSet('${x.tid}',false).then(loadRes)" title="Убрать из списка">✕</button></div></div>`).join('')
+    <div class="row" style="flex-wrap:nowrap;gap:6px;flex:0 0 auto">${resBtn(x.tid)}<button class="btn ghost sm" onclick="docsOf('${x.tid}')" title="Где лежат документы">🗂</button><button class="btn link sm" onclick="trackSet('${x.tid}',false).then(loadRes)" title="Убрать из списка">✕</button></div></div>`).join('')
     ||'<div class="empty"><b>Пока пусто</b>Подготовьте пакет на тендер — он появится здесь, и программа сама проверит вскрытие и итоги.</div>';
 }
 async function resCheckAll(){const r=await api('/api/track');for(const x of r.items)if(x.stage!=='evaluated')await api('/api/opening/'+x.tid,{});toast('Проверяю… обновлю список через минуту');setTimeout(loadRes,60000)}
@@ -1828,12 +1945,12 @@ function findRow(t){
   return `<tr class="${t.is_new?'isnew':''} ${t.closed?'closed':''}" id="fr-${esc(t.id)}"><td><button class="star ${t.fav?'on':''}" onclick="toggleFav('${t.id}',this)" title="В избранное">${t.fav?'★':'☆'}</button></td>
     <td style="max-width:460px">${t.is_new?'<span class="newb">НОВОЕ</span>':''}<a class="tn" href="${t.url}" target="_blank" onclick="findsMark('seen',['${t.id}'],1)">${esc(t.name)}</a>
       <div class="sub"><span class="srcb">${esc(t.source_name)}</span> № ${esc(t.number||'')} · ${esc(t.type||'')}${t.region?' · '+esc(t.region):''}</div>
-      ${(t.cat_list||[]).slice(0,3).map(x=>`<span class="tag">${esc(x)}</span>`).join('')}<div>${guarB(t,t.closed)}</div>${t.prepared?`<div class="done">✓ Пакет подготовлен ${t.prepared.date}</div>`:''}</td>
+      ${(t.cat_list||[]).slice(0,3).map(x=>`<span class="tag">${esc(x)}</span>`).join('')}<div>${guarB(t,t.closed)}</div>${t.prepared?`<div class="done prepl" onclick="docsOf('${t.id}')">✓ Пакет подготовлен ${t.prepared.date} · 🗂 документы</div>`:''}</td>
     <td>${esc(t.org||'')}</td><td class="num">${t.amount?fmt(t.amount):'<span class="sub">не указана</span>'}</td>
     <td style="white-space:nowrap">${esc(t.deadline||'')}<br>${t.closed?'<span class="dl late">приём закрыт</span>':leftBadge(t.days_left)}</td>
     <td class="sub" style="white-space:nowrap">${esc(t.found_ru)}<br>${esc((t.job_names||[]).join(', '))}</td>
     <td style="white-space:nowrap">${t.closed?'':`<button class="btn sm" onclick="findsMark('seen',['${t.id}'],1);openPrep('${t.id}')">Подготовить →</button>`}
-      <div style="margin-top:6px">${t.is_new?`<button class="btn link sm" onclick="findsMark('seen',['${t.id}'])">✓ Просмотрено</button>`:''}<button class="btn link sm" onclick="findsMark('hide',['${t.id}'])" title="Убрать из находок">Скрыть</button></div></td></tr>`}
+      <div style="margin-top:6px">${t.is_new?`<button class="btn link sm" onclick="findsMark('seen',['${t.id}'])">✓ Просмотрено</button>`:''}<button class="btn link sm" onclick="findsMark('hide',['${t.id}'])" title="Убрать из находок">Скрыть</button><button class="btn link sm" style="color:#a3200f" onclick="delTender(['${t.id}'])">Удалить</button></div></td></tr>`}
 async function findsMark(act,ids,quiet){
   if(act==='seen_all'){await api('/api/auto/mark',{act,job:$('#fJob').value});loadFinds();refreshST();return}
   await api('/api/auto/mark',{act,ids});

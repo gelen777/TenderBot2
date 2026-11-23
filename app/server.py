@@ -5,6 +5,7 @@ import json
 from datetime import datetime
 import re
 import os
+import shutil
 import secrets
 import subprocess
 import sys
@@ -92,6 +93,8 @@ F_ORGBANK = os.path.join(DATA, "org_bank.json")
 F_ORGBUYER = os.path.join(DATA, "org_buyer.json")
 F_AUTO = os.path.join(DATA, "autosearch.json")      # задания автопоиска и находки
 F_GUAR = os.path.join(DATA, "guarantees.json")      # ГОКЗ / ГОИК по объявлениям (из карточек)
+F_DELETED = os.path.join(DATA, "deleted.json")      # удалённые вручную — чтобы поиск не вернул их обратно
+TRASH = os.path.join(ROOT, "Корзина")               # удалённые папки пакетов, хранятся 30 дней
 TEMPLATES_AFTER = os.path.join(DATA, "templates_after")
 os.makedirs(TEMPLATES_AFTER, exist_ok=True)
 DOC_COUNTER = documents.OutNumber(os.path.join(DATA, "doc_counter.json"))
@@ -643,7 +646,10 @@ def run_search(settings, query="", mode="refresh"):
                                           headless=not settings.get("show_browser"))
         state["report"] = report
         cache = {t["id"]: t for t in load(F_CACHE, [])}
+        gone = load(F_DELETED, {})
         for t in items:
+            if t["id"] in gone:
+                continue
             old = cache.get(t["id"], {})
             fb = list(dict.fromkeys(old.get("found_by", []) + t.get("found_by", [])))
             cache[t["id"]] = {**old, **t, "found_by": fb}
@@ -1162,6 +1168,308 @@ def history_guar(tid):
     h[kind] = g
     save(F_HISTORY, hist)
     return jsonify(ok=True, guar=g)
+
+
+# ---------------------------------------------------------------- удаление тендеров
+def _closed_days(t, now=None):
+    """Сколько дней назад закончился приём заявок (None — ещё открыт / срок неизвестен)."""
+    now = now or datetime.now()
+    dl = scraper.parse_date(t.get("deadline", ""))
+    st = t.get("status") or ""
+    if dl and dl < now:
+        return (now - dl).days
+    if st and st != "Приём заявок":      # завершён / отменён раньше срока
+        return 0 if dl else 9999
+    return None
+
+
+def _in_output(path):
+    try:
+        return bool(path) and os.path.commonpath([os.path.abspath(path), os.path.abspath(OUTPUT)]) == os.path.abspath(OUTPUT) \
+            and os.path.abspath(path) != os.path.abspath(OUTPUT)
+    except ValueError:
+        return False
+
+
+def _footprint(tid, stores):
+    """Что есть в программе по этому тендеру."""
+    cache, fav, hist, tr, finds = stores
+    h = hist.get(tid) or {}
+    gk, gi = _hist_guar(tid, h, stores_guar[0]) if h else (None, None)
+    won = bool(((tr.get(tid) or {}).get("summary") or {}).get("win"))
+    t = cache.get(tid) or fav.get(tid) or h or tr.get(tid) or (finds.get(tid) or {}).get("t") or {}
+    return {
+        "id": tid, "name": t.get("name", ""), "number": t.get("number", ""), "org": t.get("org", ""),
+        "deadline": t.get("deadline", ""),
+        "in": [n for n, ok in (("base", tid in cache), ("fav", tid in fav), ("packs", tid in hist),
+                                ("track", tid in tr), ("finds", tid in finds)) if ok],
+        "folder": h.get("folder") if _in_output(h.get("folder")) and os.path.isdir(h.get("folder", "")) else "",
+        "zip": h.get("zip") if _in_output(h.get("zip")) and os.path.isfile(h.get("zip", "")) else "",
+        "owe": bool(gk and gk.get("returned") is False and not gk.get("decl")) or bool(won and gi and gi.get("returned") is False),
+        "won": won,
+    }
+
+
+stores_guar = [{}]
+
+
+def _stores():
+    stores_guar[0] = load(F_GUAR, {})
+    return ({t["id"]: t for t in load(F_CACHE, [])}, load(F_FAV, {}), load(F_HISTORY, {}), load(F_TRACK, {}),
+            load(F_AUTO, {}).get("finds", {}))
+
+
+def _to_trash(path):
+    os.makedirs(TRASH, exist_ok=True)
+    dst = os.path.join(TRASH, time.strftime("%Y-%m-%d_%H%M%S_") + os.path.basename(path.rstrip("/\\")))
+    n = 1
+    while os.path.exists(dst):
+        dst = f"{dst}_{n}"
+        n += 1
+    shutil.move(path, dst)
+    return dst
+
+
+def _trash_purge(days=30):
+    if not os.path.isdir(TRASH):
+        return
+    for n in os.listdir(TRASH):
+        pth = os.path.join(TRASH, n)
+        try:
+            if time.time() - os.path.getmtime(pth) > days * 86400:
+                shutil.rmtree(pth) if os.path.isdir(pth) else os.remove(pth)
+        except OSError:
+            pass
+
+
+def delete_tenders(ids, mode="list", where=None):
+    """mode: list — убрать тендер из программы, документы на диске остаются;
+    all — вместе со всеми данными: папка пакета, ZIP, «после победы» → Корзина, уведомления, ГОКЗ.
+    where — из каких разделов (по умолчанию — отовсюду)."""
+    where = set(where or ("base", "fav", "packs", "track", "finds"))
+    ids = set(ids)
+    if not ids:
+        return {"count": 0, "files": 0}
+    hist = load(F_HISTORY, {})
+    files = 0
+    if mode == "all" and "packs" in where:
+        for tid in ids:
+            h = hist.get(tid) or {}
+            for key in ("folder", "zip"):
+                pth = h.get(key)
+                if _in_output(pth) and os.path.exists(pth):
+                    try:
+                        _to_trash(pth)
+                        files += 1
+                    except OSError:
+                        traceback.print_exc()
+    if "packs" in where:
+        save(F_HISTORY, {k: v for k, v in hist.items() if k not in ids})
+    if "fav" in where:
+        fav = load(F_FAV, {})
+        if ids & set(fav):
+            save(F_FAV, {k: v for k, v in fav.items() if k not in ids})
+    if "track" in where:
+        tr = load(F_TRACK, {})
+        if ids & set(tr):
+            save(F_TRACK, {k: v for k, v in tr.items() if k not in ids})
+    if "finds" in where:
+        au = load(F_AUTO, {})
+        if ids & set(au.get("finds", {})):
+            au["finds"] = {k: v for k, v in au["finds"].items() if k not in ids}
+            save(F_AUTO, au)
+    if "base" in where:
+        cache = load(F_CACHE, [])
+        if any(t["id"] in ids for t in cache):
+            save(F_CACHE, [t for t in cache if t["id"] not in ids])
+        gone = load(F_DELETED, {})
+        now = time.time()
+        gone.update({tid: now for tid in ids})
+        save(F_DELETED, {k: v for k, v in gone.items() if now - v < 180 * 86400})
+    if mode == "all":
+        g = load(F_GUAR, {})
+        if ids & set(g):
+            save(F_GUAR, {k: v for k, v in g.items() if k not in ids})
+        nt = load(F_NOTIFY, [])
+        if any(n.get("tid") in ids for n in nt):
+            save(F_NOTIFY, [n for n in nt if n.get("tid") not in ids])
+    return {"count": len(ids), "files": files}
+
+
+def _old_ids(days, where, keep_owe=True, keep_won=True):
+    stores = _stores()
+    cache, fav, hist, tr, finds = stores
+    now = datetime.now()
+    sets = {"base": cache, "fav": fav, "packs": hist, "track": tr, "finds": {k: (v.get("t") or {}) for k, v in finds.items()}}
+    out = {}
+    for w in where:
+        for tid, t in sets.get(w, {}).items():
+            if tid in out:
+                continue
+            src = cache.get(tid) or t
+            if not src.get("deadline") and w == "packs":
+                src = {**src, "deadline": hist[tid].get("deadline", "")}
+            d = _closed_days(src, now)
+            if d is None or d < days:
+                continue
+            out[tid] = _footprint(tid, stores)
+    skipped = {"owe": 0, "won": 0}
+    res = []
+    for f in out.values():
+        if keep_owe and f["owe"]:
+            skipped["owe"] += 1
+            continue
+        if keep_won and f["won"]:
+            skipped["won"] += 1
+            continue
+        res.append(f)
+    return res, skipped
+
+
+@app.post("/api/cleanup/preview")
+def cleanup_preview():
+    b = request.json or {}
+    if b.get("ids"):   # один / несколько выбранных
+        stores = _stores()
+        return jsonify(items=[_footprint(t, stores) for t in b["ids"]])
+    items, skipped = _old_ids(int(b.get("days") or 30), b.get("where") or ["base", "fav", "packs", "track", "finds"],
+                              b.get("keep_owe", True), b.get("keep_won", True))
+    by = {w: sum(1 for f in items if w in f["in"]) for w in ("base", "fav", "packs", "track", "finds")}
+    return jsonify(count=len(items), by=by, skipped=skipped, folders=sum(1 for f in items if f["folder"]),
+                   sample=[{k: f[k] for k in ("name", "number", "deadline")} for f in items[:8]])
+
+
+@app.post("/api/cleanup")
+def cleanup():
+    b = request.json or {}
+    mode = "all" if b.get("mode") == "all" else "list"
+    where = b.get("where") or ["base", "fav", "packs", "track", "finds"]
+    if b.get("ids"):
+        ids = b["ids"]
+    else:
+        items, _ = _old_ids(int(b.get("days") or 30), where, b.get("keep_owe", True), b.get("keep_won", True))
+        ids = [f["id"] for f in items]
+    r = delete_tenders(ids, mode, where)
+    return jsonify(ok=True, **r)
+
+
+# ---------------------------------------------------------------- где лежат документы тендера
+DOC_SECTIONS = [
+    ("", "📄 Ваши документы для подачи", "заявка, ценовое предложение, квалификация, декларация, письма"),
+    ("Документация_заказчика", "📥 Документация заказчика", "файлы, скачанные из объявления"),
+    ("Документы_компании", "🏢 Копии документов компании", "свидетельство, устав, лицензии и т. п. — копии из папки «Документы компании»"),
+    ("Образцы_недостающих_документов", "📝 Образцы недостающих документов", "заполните и подпишите сами"),
+    ("После_победы", "🏆 После победы", "договор, накладная, счёт, счёт-фактура, акт"),
+]
+
+
+def _ls(folder, rel=""):
+    out = []
+    try:
+        for n in sorted(os.listdir(os.path.join(folder, rel))):
+            pth = os.path.join(folder, rel, n)
+            if os.path.isfile(pth):
+                st = os.stat(pth)
+                out.append({"name": n, "rel": os.path.join(rel, n).replace(os.sep, "/"), "path": pth, "size": st.st_size,
+                            "time": time.strftime("%d.%m.%Y %H:%M", time.localtime(st.st_mtime))})
+    except OSError:
+        pass
+    return out
+
+
+@app.get("/api/docs/<tid>")
+def tender_docs(tid):
+    """Где лежат все документы по тендеру: папка пакета по разделам, ZIP, документы компании, письма, корзина."""
+    h = load(F_HISTORY, {}).get(tid) or {}
+    t = next((x for x in load(F_CACHE, []) if x["id"] == tid), None) or load(F_FAV, {}).get(tid) or h \
+        or load(F_TRACK, {}).get(tid) or (load(F_AUTO, {}).get("finds", {}).get(tid) or {}).get("t") or {}
+    folder = h.get("folder") if _in_output(h.get("folder")) and os.path.isdir(h.get("folder", "")) else ""
+    sections = []
+    if folder:
+        known = {d for d, _, _ in DOC_SECTIONS if d}
+        for d, title, note in DOC_SECTIONS:
+            files = _ls(folder, d)
+            if files:
+                sections.append({"dir": d, "title": title, "note": note, "path": os.path.join(folder, d) if d else folder,
+                                 "files": files})
+        for d in sorted(os.listdir(folder)):   # другие подпапки (если вы что-то положили сами)
+            if os.path.isdir(os.path.join(folder, d)) and d not in known:
+                files = _ls(folder, d)
+                if files:
+                    sections.append({"dir": d, "title": "📁 " + d.replace("_", " "), "note": "", "path": os.path.join(folder, d),
+                                     "files": files})
+    zp = h.get("zip") if _in_output(h.get("zip")) and os.path.isfile(h.get("zip", "")) else ""
+    lib = [{"name": os.path.basename(f["path"]), "path": f["path"], "type": f.get("type", "")}
+           for f in h.get("lib_files", []) if os.path.isfile(f.get("path", ""))]
+    letters = []
+    ldir = os.path.join(DATA, "letters")
+    num = str(t.get("number") or "")
+    if os.path.isdir(ldir) and (num or tid):
+        letters = [{"name": n} for n in sorted(os.listdir(ldir)) if (num and num in n) or tid in n]
+    trash = []
+    if os.path.isdir(TRASH) and h.get("folder"):
+        base = os.path.basename(h["folder"].rstrip("/\\"))
+        trash = [n for n in os.listdir(TRASH) if base and base in n]
+    planned = os.path.join(OUTPUT, f'{t.get("number", "")}_{documents.safe_name(t.get("name", ""), 50)}') if not h else ""
+    return jsonify(tid=tid, name=t.get("name", ""), number=t.get("number", ""), org=t.get("org", ""),
+                   prepared=bool(h), date=h.get("date", ""), folder=folder, folder_missing=bool(h.get("folder")) and not folder,
+                   zip=zp, zip_name=os.path.basename(zp), zip_size=os.path.getsize(zp) if zp else 0,
+                   sections=sections, lib=lib, company_dir=COMPANY_FILES, letters=letters, letters_dir=ldir,
+                   trash=trash, trash_dir=TRASH, planned=planned, total=sum(len(x["files"]) for x in sections),
+                   local=not phone_access().is_remote(request))
+
+
+@app.get("/api/docs/<tid>/file")
+def tender_doc_file(tid):
+    """Скачать файл пакета (с телефона, где папку не открыть)."""
+    h = load(F_HISTORY, {}).get(tid) or {}
+    folder = h.get("folder", "")
+    rel = request.args.get("rel", "")
+    pth = os.path.abspath(os.path.join(folder, rel))
+    if not _in_output(folder) or not pth.startswith(os.path.abspath(folder) + os.sep) or not os.path.isfile(pth):
+        return jsonify(error="Файл не найден"), 404
+    return send_file(pth, as_attachment=True, download_name=os.path.basename(pth))
+
+
+@app.get("/api/folders")
+def app_folders():
+    """Папки программы на этом компьютере."""
+    rows = [("📦 Готовые пакеты документов", OUTPUT, "по папке на каждый тендер: ваши документы, документация заказчика, «После победы»"),
+            ("🏢 Документы компании", COMPANY_FILES, "ваши свидетельство, устав, лицензии — программа берёт их в пакеты"),
+            ("📝 Шаблоны документов", TEMPLATES, "ваши шаблоны заявки и писем"),
+            ("📑 Шаблоны после победы", TEMPLATES_AFTER, "договор, накладная, счёт, акт"),
+            ("💾 Резервные копии", BACKUP_DIR, "файлы .tbbak из «Сохранить все данные»"),
+            ("🗑 Корзина", TRASH, "удалённые пакеты — хранятся 30 дней"),
+            ("🏦 Письма с реквизитами", os.path.join(DATA, "letters"), "скачанные письма заказчиков о банковских реквизитах")]
+    out = []
+    for title, pth, note in rows:
+        n = size = 0
+        if os.path.isdir(pth):
+            for r, _, fs in os.walk(pth):
+                for f in fs:
+                    n += 1
+                    try:
+                        size += os.path.getsize(os.path.join(r, f))
+                    except OSError:
+                        pass
+        out.append({"title": title, "path": pth, "note": note, "exists": os.path.isdir(pth), "files": n, "size": size})
+    return jsonify(root=ROOT, folders=out, local=not phone_access().is_remote(request))
+
+
+@app.post("/api/open_path")
+def open_any_path():
+    """Открыть папку или файл программы в Проводнике (только внутри папки TenderBot)."""
+    if phone_access().is_remote(request):
+        return jsonify(ok=False, error="Папки открываются только на компьютере"), 400
+    pth = (request.json or {}).get("path") or ""
+    if not os.path.exists(pth):
+        return jsonify(ok=False, error="Такой папки или файла уже нет"), 404
+    if (request.json or {}).get("select") and sys.platform.startswith("win") and os.path.isfile(pth):
+        if not os.path.abspath(pth).startswith(os.path.abspath(ROOT)):
+            return jsonify(ok=False), 400
+        subprocess.Popen(["explorer", "/select,", os.path.abspath(pth)])
+        return jsonify(ok=True)
+    return _open_path(pth)
 
 
 @app.get("/api/download/<path:name>")
@@ -2316,6 +2624,8 @@ _auto = {"running": "", "log": "", "lock": threading.Lock(), "kick": set()}
 
 def _merge_cache(items):
     cache = {t["id"]: t for t in load(F_CACHE, [])}
+    gone = load(F_DELETED, {})
+    items = [t for t in items if t["id"] not in gone]
     for t in items:
         old = cache.get(t["id"], {})
         fb = list(dict.fromkeys(old.get("found_by", []) + t.get("found_by", [])))
@@ -2750,6 +3060,7 @@ def main():
         sys.stdout = sys.stderr = log
     threading.Thread(target=auto_loop, daemon=True).start()
     threading.Thread(target=guar_loop, daemon=True).start()
+    threading.Thread(target=_trash_purge, daemon=True).start()
     threading.Thread(target=results_loop, daemon=True).start()
     threading.Thread(target=update_loop, daemon=True).start()
     threading.Thread(target=license_loop, daemon=True).start()
