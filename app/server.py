@@ -32,6 +32,7 @@ import autosearch as autos  # noqa: E402
 import guar as guarlib  # noqa: E402
 import pdfconv  # noqa: E402
 import tpledit  # noqa: E402
+import universal  # noqa: E402
 import results as tresults  # noqa: E402
 import samples  # noqa: E402
 import search  # noqa: E402
@@ -95,7 +96,7 @@ F_FAV = os.path.join(DATA, "favorites.json")
 F_ORGBANK = os.path.join(DATA, "org_bank.json")
 F_ORGBUYER = os.path.join(DATA, "org_buyer.json")
 F_AUTO = os.path.join(DATA, "autosearch.json")      # задания автопоиска и находки
-F_GUAR = os.path.join(DATA, "guarantees.json")      # ГОКЗ / ГОИК по объявлениям (из карточек)
+F_GUAR = os.path.join(DATA, "guarantees.json")      # ГОКЗ / ГОИД по объявлениям (из карточек)
 F_DELETED = os.path.join(DATA, "deleted.json")      # удалённые вручную — чтобы поиск не вернул их обратно
 TRASH = os.path.join(ROOT, "Корзина")               # удалённые папки пакетов, хранятся 30 дней
 TEMPLATES_AFTER = os.path.join(DATA, "templates_after")
@@ -704,6 +705,7 @@ def run_search(settings, query="", mode="refresh"):
                                           kw_pages=3 if mode == "query" else 1, debug_dir=DEBUG, latest=latest,
                                           headless=not settings.get("show_browser"))
         state["report"] = report
+        _save_learned(report, srcs)
         cache = {t["id"]: t for t in load(F_CACHE, [])}
         gone = load(F_DELETED, {})
         for t in items:
@@ -1166,7 +1168,7 @@ def prepare(tid):
 
 
 def _hist_guar(tid, h, gstore=None):
-    """ГОКЗ/ГОИК пакета: сохранённые при подготовке, а для старых пакетов — из карточки объявления."""
+    """ГОКЗ/ГОИД пакета: сохранённые при подготовке, а для старых пакетов — из карточки объявления."""
     gstore = load(F_GUAR, {}) if gstore is None else gstore
     gk = h.get("gokz") if "gokz" in h else None
     if "gokz" not in h:
@@ -1180,7 +1182,7 @@ def _hist_guar(tid, h, gstore=None):
     if gi and "returned" not in gi:
         gi = {"pct": gi.get("pct"), "sum": gi.get("sum"), "returned": False}
     if gi and gi.get("pct") and not gi.get("sum") and h.get("total"):
-        gi = {**gi, "sum": round(float(h["total"]) * float(gi["pct"]) / 100, 2)}   # ГОИК — от цены договора
+        gi = {**gi, "sum": round(float(h["total"]) * float(gi["pct"]) / 100, 2)}   # ГОИД — от цены договора
     return gk, gi or None
 
 
@@ -1204,7 +1206,7 @@ def history():
 
 @app.post("/api/history/<tid>/guar")
 def history_guar(tid):
-    """Отметить: ГОКЗ / ГОИК вернули (или не вернули), поправить сумму."""
+    """Отметить: ГОКЗ / ГОИД вернули (или не вернули), поправить сумму."""
     b = request.json or {}
     kind = b.get("kind")
     if kind not in ("gokz", "goik"):
@@ -2111,7 +2113,7 @@ def library_open():
 
 # ---------------------------------------------------------------- сайты и автозаполнение
 SITE_FIELDS = ("name", "url", "login_url", "login", "mode", "keepalive", "keepalive_url", "ok_marker",
-               "logout_marker", "sel_login", "sel_password", "sel_submit", "rules", "search", "kind")
+               "logout_marker", "sel_login", "sel_password", "sel_submit", "rules", "search", "kind", "list_url")
 
 
 DEFAULT_SITES = [
@@ -2155,9 +2157,103 @@ def search_sources():
     out = []
     for x in load(F_SITES, []):
         if x.get("search") and x.get("url"):
-            out.append({"id": x.get("src") or x["id"], "name": x.get("name") or x["url"], "url": x["url"],
-                        "kind": x.get("kind") or scraper.detect_kind(x["url"])})
+            kind = x.get("kind") or scraper.detect_kind(x["url"])
+            d = {"id": x.get("src") or x["id"], "name": x.get("name") or x["url"], "url": x["url"], "kind": kind}
+            if kind == "generic":
+                d.update(learn=x.get("learn") or {}, list_url=x.get("list_url", ""), cookies=_site_cookies(x["id"]),
+                         site_id=x["id"])
+            out.append(d)
     return out
+
+
+def _site_cookies(site_id):
+    """Сохранённый вход на сайт (из окна «Войти / открыть») — чтобы искать и под вашим аккаунтом."""
+    try:
+        d = crypto.secure_load(os.path.join(PROFILES, site_id, "tb_session.json"), {})
+        if d and time.time() - d.get("t", 0) < 7 * 86400:
+            return d.get("cookies", [])
+    except Exception:
+        pass
+    return []
+
+
+_learn = {"msg": {}, "running": set()}
+
+
+def _save_learned(report, srcs):
+    """Сайт, который программа изучила во время поиска, — запоминаем, чтобы не изучать каждый раз."""
+    learned = {s_["id"]: r["learn"] for s_ in srcs for sid, r in report.items() if sid == s_["id"] and r.get("learn")}
+    if not learned:
+        return
+    sites = load(F_SITES, [])
+    for x in sites:
+        k = x.get("src") or x["id"]
+        if k in learned:
+            x["learn"] = learned[k]
+    save(F_SITES, sites)
+
+
+def learn_site(site_id):
+    """Изучить сайт в фоне: где тендеры, как устроен список, есть ли поиск."""
+    if site_id in _learn["running"]:
+        return
+    _learn["running"].add(site_id)
+
+    def run():
+        pw = br = page = None
+        try:
+            site = next((x for x in load(F_SITES, []) if x["id"] == site_id), None)
+            if not site:
+                return
+            cookies = _site_cookies(site_id)
+
+            def fetch(url, browser=False):
+                nonlocal pw, br, page
+                if browser and page is None:
+                    from playwright.sync_api import sync_playwright
+                    pw = sync_playwright().start()
+                    br = scraper.launch_browser(pw, True)
+                    page = br.new_page(locale="ru-RU", user_agent=scraper.HEADERS["User-Agent"])
+                    page.set_default_timeout(45000)
+                    for c in cookies:
+                        try:
+                            page.context.add_cookies([{k: c[k] for k in ("name", "value", "domain", "path") if k in c}])
+                        except Exception:
+                            pass
+                return scraper.make_fetch(page if browser else None, cookies)(url, browser)
+
+            _learn["msg"][site_id] = "Изучаю сайт…"
+            prof = universal.learn(site.get("list_url") or site["url"], fetch,
+                                   say=lambda m: _learn["msg"].__setitem__(site_id, m))
+        except Exception as e:
+            traceback.print_exc()
+            prof = {"found": 0, "note": f"Сайт не открылся: {str(e).splitlines()[0][:200]}", "learned": time.strftime("%d.%m.%Y %H:%M")}
+        finally:
+            for x in (br, ):
+                try:
+                    x and x.close()
+                except Exception:
+                    pass
+            try:
+                pw and pw.stop()
+            except Exception:
+                pass
+            _learn["running"].discard(site_id)
+            _learn["msg"].pop(site_id, None)
+        sites = load(F_SITES, [])
+        for x in sites:
+            if x["id"] == site_id:
+                x["learn"] = prof
+        save(F_SITES, sites)
+    threading.Thread(target=run, daemon=True).start()
+
+
+@app.post("/api/sites/<sid>/learn")
+def sites_learn(sid):
+    if not any(x["id"] == sid for x in load(F_SITES, [])):
+        return jsonify(error="Сайт не найден"), 404
+    learn_site(sid)
+    return jsonify(ok=True)
 
 
 @app.get("/api/sites")
@@ -2170,6 +2266,10 @@ def sites_list():
         y["id"] = x["id"]
         y["src"] = x.get("src") or x["id"]
         y["has_password"] = bool(x.get("password_enc"))
+        lp = x.get("learn") or {}
+        y["learn"] = {k: lp.get(k) for k in ("found", "list_urls", "feeds", "search", "browser", "note", "learned", "sample")} if lp else None
+        y["learning"] = x["id"] in _learn["running"]
+        y["learn_msg"] = _learn["msg"].get(x["id"], "")
         y["status"] = (w.status.get(x["id"]) if w else None) or {"state": "idle", "msg": "Окно не открыто"}
         out.append(y)
     return jsonify(items=out)
@@ -2195,7 +2295,14 @@ def sites_save():
         site["password_enc"] = vault.encrypt(b["password"])
     if b.get("clear_password"):
         site["password_enc"] = ""
+    relearn = site["kind"] == "generic" and site.get("search") and (
+        not site.get("learn") or "url" in b and b["url"] != site.get("_learned_url") or "list_url" in b and b.get("list_url") != site.get("_learned_list"))
+    if relearn:
+        site["learn"] = None
+        site["_learned_url"], site["_learned_list"] = site.get("url"), site.get("list_url", "")
     save(F_SITES, sites)
+    if relearn:
+        learn_site(site["id"])
     return jsonify(ok=True, id=site["id"])
 
 
@@ -3052,7 +3159,7 @@ def bk_restore():
 
 
 
-# ---------------------------------------------------------------- ГОКЗ / ГОИК
+# ---------------------------------------------------------------- ГОКЗ / ГОИД
 _guar = {"lock": threading.Lock(), "queue": [], "now": "", "checked": 0}
 
 
@@ -3062,7 +3169,7 @@ def _guar_can_guess(t):
 
 
 def guar_put(t, det):
-    """Запомнить ГОКЗ/ГОИК по карточке объявления."""
+    """Запомнить ГОКЗ/ГОИД по карточке объявления."""
     g = guarlib.parse(det, can_guess=_guar_can_guess(t))
     if not det.get("fields") and det.get("warning"):
         g["na"] = True               # сайт без карточек — смотреть в объявлении
@@ -3123,7 +3230,7 @@ def _is_open(t, now=None):
 
 
 def guar_loop():
-    """Фоном читаем карточки открытых объявлений и запоминаем ГОКЗ/ГОИК (вежливо: по одному, с паузой)."""
+    """Фоном читаем карточки открытых объявлений и запоминаем ГОКЗ/ГОИД (вежливо: по одному, с паузой)."""
     time.sleep(20)
     while True:
         try:
@@ -3297,6 +3404,7 @@ def run_auto_job(jid, manual=False):
                     srcs, pages=3 if job.get("initial_done") else 6, keywords=_job_terms(job, user_cats),
                     progress=lambda m: (state.update(log=f"Автопоиск «{job['name']}»: {m}"), _auto.update(log=m)),
                     kw_pages=1, debug_dir=DEBUG, latest=True, headless=not settings.get("show_browser"))
+                _save_learned(report, srcs)
                 errs = [f'{r["name"]}: {r["error"]}' for r in report.values() if r.get("error")]
                 if errs and not items:
                     err = "Сайты не ответили: " + "; ".join(errs)[:300]

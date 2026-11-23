@@ -32,7 +32,7 @@ DATA_FILES = {
     "sites": ("sites.json", "Сайты и логины"),
     "favorites": ("favorites.json", "Избранное"),
     "autosearch": ("autosearch.json", "Автопоиск: задания и находки"),
-    "guarantees": ("guarantees.json", "ГОКЗ / ГОИК по объявлениям"),
+    "guarantees": ("guarantees.json", "ГОКЗ / ГОИД по объявлениям"),
     "history": ("history.json", "История подготовленных пакетов"),
     "org_bank": ("org_bank.json", "Банковские реквизиты заказчиков"),
     "org_buyer": ("org_buyer.json", "Данные заказчиков для договоров"),

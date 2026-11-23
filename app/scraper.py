@@ -442,8 +442,7 @@ def fetch_all(sources, pages=10, keywords=None, progress=None, headless=True, kw
                         say(f"{name}: вхожу через браузер ({e.__class__.__name__})…")
                         _tenderskg_browser(page, src, keywords or [], latest, say, add)
                 else:
-                    if page is not None:
-                        _generic_collect(page, src, keywords or [], say, add)
+                    _universal_collect(page, src, keywords or [], latest, pages, say, add, report)
             except Exception as e:
                 report[src["id"]]["error"] = f"{e.__class__.__name__}: {str(e).splitlines()[0][:200]}"
                 say(f"{name}: ошибка — {report[src['id']]['error']}")
@@ -475,11 +474,35 @@ def _tenderskg_browser(page, src, keywords, latest, say, add):
             add(r, src, kw or None)
 
 
-def _generic_collect(page, src, keywords, say, add):
-    """Любой другой сайт: ищем поле поиска, вводим слово, собираем ссылки на объявления."""
-    url = src["url"]
-    for kw in keywords:
-        say(f"{src.get('name')}: поиск «{kw}»…")
+def make_fetch(page=None, cookies=None):
+    """fetch(url, browser) → (html, адрес): сначала обычным запросом, браузером — когда нужно."""
+    sess = requests.Session()
+    for c in cookies or []:
+        try:
+            sess.cookies.set(c["name"], c["value"], domain=c.get("domain", "").lstrip("."), path=c.get("path", "/"))
+        except Exception:
+            pass
+
+    def fetch(url, browser=False):
+        if browser and page is not None:
+            page.goto(url, wait_until="domcontentloaded")
+            try:
+                page.wait_for_load_state("networkidle", timeout=15000)
+            except Exception:
+                pass
+            time.sleep(0.8)
+            return page.content(), page.url
+        r = sess.get(url, headers=HEADERS, timeout=45)
+        r.raise_for_status()
+        if not r.encoding or r.encoding.lower() == "iso-8859-1":
+            r.encoding = r.apparent_encoding
+        return r.text, r.url
+    return fetch
+
+
+def _browser_search(page):
+    """Поиск через поле на странице (для сайтов, где поиск отправляется скриптом/POST)."""
+    def run(url, kw):
         page.goto(url, wait_until="domcontentloaded")
         try:
             page.wait_for_load_state("networkidle", timeout=15000)
@@ -503,19 +526,25 @@ def _generic_collect(page, src, keywords, say, add):
         except Exception:
             pass
         time.sleep(1)
-        import search as _s
-        q = _s.Query(kw)
-        soup = BeautifulSoup(page.content(), "html.parser")
-        for a in soup.find_all("a", href=True):
-            text = _clean(a.get_text(" "))
-            if len(text) < 12 or not _s.matches({"name": text, "org": ""}, q)[0]:
-                continue
-            href = requests.compat.urljoin(page.url, a["href"])
-            box_text = _clean((a.find_parent(["tr", "li", "article", "div"]) or a).get_text(" "))[:600]
-            dates = RE_DATE.findall(box_text)
-            add({"id": str(abs(hash(href)) % 10 ** 12), "number": "", "name": text[:300], "org": "",
-                 "type": "", "method": "", "amount": 0.0, "published": dates[0] if dates else "",
-                 "deadline": dates[-1] if len(dates) > 1 else "", "status": "", "url": href}, src, kw)
+        return page.content(), page.url
+    return run
+
+
+def _universal_collect(page, src, keywords, latest, pages, say, add, report):
+    """Любой сайт: программа сама изучает его (раздел с тендерами, лента, поиск) и разбирает список."""
+    import universal
+    fetch = make_fetch(page, src.get("cookies"))
+    prof = src.get("learn") or {}
+    if not prof.get("list_urls") and not prof.get("feeds") and not src.get("list_url"):
+        say(f"{src.get('name')}: изучаю сайт…")
+        prof = universal.learn(src.get("list_url") or src["url"], fetch, say=lambda m: say(f"{src.get('name')}: {m}"))
+        report[src["id"]]["learn"] = prof
+    got = universal.collect(src, prof, fetch, keywords, latest=latest, pages=max(1, min(5, pages // 4 or 1)),
+                            say=say, browser_search=_browser_search(page) if page is not None else None)
+    for rec, kw in got:
+        add(rec, src, kw)
+    if not got and prof.get("note"):
+        report[src["id"]]["error"] = prof["note"]
 
 
 def _popp_collect(page, src, pages, keywords, kw_pages, latest, say, add, debug_dir):
@@ -630,13 +659,47 @@ def fetch_detail(tender: dict, session: requests.Session | None = None) -> dict:
     if tender.get("kind") == "tenderskg" or "tenders.kg" in url:
         return TendersKg(_origin(url) + "/").detail(tender)
     if tender.get("kind") == "generic":
-        return {"fields": {}, "requirements": [], "attachments": [],
-                "lots": [{"number": "1", "name": tender.get("name", ""), "amount": tender.get("amount", 0), "place": "", "terms": ""}],
-                "warning": "Подробности с этого сайта программа не читает — откройте объявление по ссылке."}
+        return generic_detail(tender, session)
     s = session or requests.Session()
     r = s.get(url, headers=HEADERS, timeout=60)
     r.raise_for_status()
     return parse_detail_html(r.text, tender)
+
+
+def generic_detail(tender, session=None):
+    """Карточка объявления с любого сайта: поля «подпись — значение», текст, вложения."""
+    lot = {"number": "1", "name": tender.get("name", ""), "amount": tender.get("amount", 0), "place": "", "terms": ""}
+    try:
+        s = session or requests.Session()
+        r = s.get(tender["url"], headers=HEADERS, timeout=45)
+        r.raise_for_status()
+        if not r.encoding or r.encoding.lower() == "iso-8859-1":
+            r.encoding = r.apparent_encoding
+        html = r.text
+    except Exception as e:
+        return {"fields": {}, "requirements": [], "attachments": [], "lots": [lot],
+                "warning": f"Карточка объявления не открылась ({e.__class__.__name__}) — откройте его по ссылке."}
+    det = parse_detail_html(html, tender)
+    soup = BeautifulSoup(html, "html.parser")
+    for t in soup(["script", "style", "nav", "footer", "header", "noscript"]):
+        t.decompose()
+    main = soup.find("main") or soup.find("article") or soup.body or soup
+    text = _clean(main.get_text(" "))
+    if text:
+        det["fields"].setdefault("Описание", text[:3000])
+        det["requirements"] = det.get("requirements") or [p for p in re.split(r"(?<=[.;])\s+", text)
+                                                          if re.search(r"требован|документ|квалиф|гарант|срок|поставк|"
+                                                                       r"requirement|document|deadline|deliver", p, re.I)][:30]
+    seen = {a.get("url") for a in det.get("attachments", [])}
+    for a in soup.find_all("a", href=True):
+        if re.search(r"\.(pdf|docx?|xlsx?|zip|rar)(\?|$)", a["href"], re.I) or re.search(r"download|скачать|файл", a.get_text(" "), re.I):
+            u = requests.compat.urljoin(tender["url"], a["href"])
+            if u not in seen:
+                det.setdefault("attachments", []).append({"name": _clean(a.get_text(" ")) or u.rsplit("/", 1)[-1], "url": u})
+                seen.add(u)
+    if not det.get("lots"):
+        det["lots"] = [lot]
+    return det
 
 
 def parse_detail_html(html: str, tender: dict | None = None) -> dict:
