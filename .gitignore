@@ -10,6 +10,7 @@ activation_server/feedback.json
 activation_server/payments.json
 activation_server/subscriptions.json
 activation_server/plans.json
+activation_server/relay.json
 
 # --- сборка ---
 build/stage/

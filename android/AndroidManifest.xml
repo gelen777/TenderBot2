@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="kg.tenderbot.app" android:versionCode="4" android:versionName="1.8.0">
+    package="kg.tenderbot.app" android:versionCode="5" android:versionName="1.13.0">
     <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="23" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -18,6 +18,14 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- ссылка-приглашение из QR-кода программы: …/m/connect?pair=… -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="*" android:pathPrefix="/m/connect" />
+                <data android:scheme="http" android:host="*" android:pathPrefix="/m/connect" />
             </intent-filter>
         </activity>
         <receiver android:name=".Poller" android:exported="false">

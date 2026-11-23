@@ -42,7 +42,7 @@ import android.widget.Toast;
 
 /**
  * TenderBot для Android. Подключается к программе TenderBot на компьютере
- * по Wi-Fi (адрес и 6-значный код показаны на компьютере в разделе «Телефон»).
+ * по Wi-Fi или через интернет (QR-код в программе: Настройки → Телефон).
  */
 public class MainActivity extends Activity {
     private static final int DARK = 0xFF17231F, ACC = 0xFF0F6E56, LIGHT = 0xFFF3F5F2, MUTED = 0xFF8FA39B;
@@ -54,11 +54,13 @@ public class MainActivity extends Activity {
     private ProgressBar progress;
     private ValueCallback<Uri[]> fileCallback;
     private boolean showingError = false;
+    private String base = "";
+    private boolean retried = false;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        prefs = getSharedPreferences("tenderbot", MODE_PRIVATE);
+        prefs = Link.prefs(this);
         Window w = getWindow();
         if (Build.VERSION.SDK_INT >= 21) {
             w.setStatusBarColor(DARK);
@@ -69,8 +71,51 @@ public class MainActivity extends Activity {
         setContentView(root);
         Poller.schedule(this);
         pendingTid = getIntent() != null ? getIntent().getStringExtra("tid") : null;
-        String addr = prefs.getString("addr", "");
-        if (addr.isEmpty()) showSetup(null); else openWeb(addr, null);
+        Uri data = getIntent() != null ? getIntent().getData() : null;
+        if (data != null && data.getPath() != null && data.getPath().startsWith("/m/connect")) pairWith(data);
+        else if (Link.configured(this)) connect();
+        else showSetup(null);
+    }
+
+    /** Подключение по ссылке из QR-кода. */
+    private void pairWith(final Uri link) {
+        showWait("Подключаюсь к компьютеру…");
+        new Thread(new Runnable() { @Override public void run() {
+            final String err = Link.pair(getApplicationContext(), link);
+            final String b = err == null ? Link.pick(getApplicationContext()) : null;
+            runOnUiThread(new Runnable() { @Override public void run() {
+                if (err != null) showSetup(err);
+                else if (b == null) showOffline();
+                else { Toast.makeText(MainActivity.this, "Телефон подключён ✓", Toast.LENGTH_SHORT).show(); openWeb(b, null); }
+            } });
+        } }).start();
+    }
+
+    /** Выбираем путь: Wi-Fi или интернет. */
+    private void connect() {
+        showWait("Подключаюсь к компьютеру…");
+        new Thread(new Runnable() { @Override public void run() {
+            final String b = Link.pick(getApplicationContext());
+            runOnUiThread(new Runnable() { @Override public void run() {
+                if (b == null) showOffline(); else openWeb(b, null);
+            } });
+        } }).start();
+    }
+
+    private void showWait(String msg) {
+        showingError = false;
+        root.removeAllViews();
+        if (web != null) { web.destroy(); web = null; }
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER);
+        box.setBackgroundColor(DARK);
+        ProgressBar pb = new ProgressBar(this);
+        box.addView(pb);
+        TextView t = text(msg, 17, Color.WHITE, false);
+        t.setGravity(Gravity.CENTER);
+        box.addView(t, lp(16));
+        root.addView(box, new FrameLayout.LayoutParams(-1, -1));
     }
 
     private String pendingTid;
@@ -78,6 +123,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        Uri data = intent.getData();
+        if (data != null && data.getPath() != null && data.getPath().startsWith("/m/connect")) { pairWith(data); return; }
         String tid = intent.getStringExtra("tid");
         if (tid != null && web != null) showTender(tid); else pendingTid = tid;
     }
@@ -91,7 +138,19 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        new Thread(new Runnable() { @Override public void run() { try { Poller.poll(getApplicationContext()); } catch (Throwable ignored) { } } }).start();
+        final String cur = base;
+        final boolean open = web != null && !showingError;
+        new Thread(new Runnable() { @Override public void run() {
+            // вернулись в приложение, а сеть сменилась (ушли из дома / пришли домой) — переподключаемся
+            if (open && !cur.isEmpty()) {
+                String lan = prefs.getString("lan", "");
+                boolean better = cur.startsWith("https://") && Link.alive(lan, 1200);
+                if (better || !Link.alive(cur, 6000)) {
+                    runOnUiThread(new Runnable() { @Override public void run() { retried = false; connect(); } });
+                }
+            }
+            try { Poller.poll(getApplicationContext()); } catch (Throwable ignored) { }
+        } }).start();
     }
 
     private int dp(float v) {
@@ -152,8 +211,10 @@ public class MainActivity extends Activity {
         box.addView(title);
         box.addView(text("Поиск тендеров zakupki.gov.kg и подготовка документов", 15, 0xFFB9C6C1, false), lp(4));
 
-        TextView how = text("Как подключиться:\n1. На компьютере откройте TenderBot → «📱 Телефон» → «Включить».\n"
-                + "2. Телефон и компьютер — в одной сети Wi-Fi.\n3. Впишите адрес и код, которые показаны на компьютере.", 14, 0xFFCFD9D5, false);
+        TextView how = text("Как подключиться:\n1. На компьютере: TenderBot → Настройки → «📱 Телефон» → «Включить».\n"
+                + "2. Проще всего — наведите камеру телефона на QR-код и выберите «TenderBot».\n"
+                + "   QR «по Wi-Fi» — если телефон в той же сети, QR «через интернет» — откуда угодно.\n"
+                + "3. Или впишите ниже адрес и код (только по Wi-Fi), либо вставьте ссылку «через интернет».", 14, 0xFFCFD9D5, false);
         how.setLineSpacing(0, 1.25f);
         how.setBackground(rounded(0xFF24332E, 12));
         how.setPadding(dp(14), dp(12), dp(14), dp(12));
@@ -166,8 +227,9 @@ public class MainActivity extends Activity {
             box.addView(err, lp(14));
         }
 
-        box.addView(text("Адрес компьютера", 14, MUTED, true), lp(20));
-        final EditText addr = field("например 192.168.1.5:8766", prefs.getString("addr", ""), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        box.addView(text("Адрес компьютера или ссылка", 14, MUTED, true), lp(20));
+        String lanNow = prefs.getString("lan", "").replace("http://", "");
+        final EditText addr = field("например 192.168.1.5:8766", lanNow, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         box.addView(addr, lp(6));
         box.addView(text("Код доступа (6 цифр)", 14, MUTED, true), lp(16));
         final EditText code = field("••••••", "", InputType.TYPE_CLASS_NUMBER);
@@ -189,12 +251,21 @@ public class MainActivity extends Activity {
 
         final View.OnClickListener connect = new View.OnClickListener() {
             @Override public void onClick(View v) {
-                String a = addr.getText().toString().trim().replace("http://", "").replace("https://", "");
+                String raw = addr.getText().toString().trim();
+                if (raw.contains("/m/connect")) {
+                    pairWith(Uri.parse(raw.startsWith("http") ? raw : "https://" + raw));
+                    return;
+                }
+                if (raw.startsWith("https://")) {
+                    showSetup("Через интернет вход по коду закрыт для защиты. Вставьте полную ссылку («Скопировать ссылку» на компьютере) или наведите камеру на QR-код «через интернет».");
+                    return;
+                }
+                String a = raw.replace("http://", "");
                 while (a.endsWith("/")) a = a.substring(0, a.length() - 1);
                 if (a.isEmpty()) { Toast.makeText(MainActivity.this, "Впишите адрес компьютера", Toast.LENGTH_SHORT).show(); return; }
                 if (!a.contains(":")) a = a + ":8766";
-                prefs.edit().putString("addr", a).apply();
-                openWeb(a, code.getText().toString().trim());
+                prefs.edit().putString("lan", "http://" + a).apply();
+                openWeb("http://" + a, code.getText().toString().trim());
             }
         };
         go.setOnClickListener(connect);
@@ -208,6 +279,7 @@ public class MainActivity extends Activity {
     private void openWeb(final String addr, String code) {
         showingError = false;
         root.removeAllViews();
+        if (web != null) { web.destroy(); web = null; }
         web = new WebView(this);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -220,10 +292,12 @@ public class MainActivity extends Activity {
         CookieManager.getInstance().setAcceptCookie(true);
         if (Build.VERSION.SDK_INT >= 21) CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
 
-        final String base = "http://" + addr;
+        base = addr;
+        String token = prefs.getString("token", "");
+        if (!token.isEmpty()) CookieManager.getInstance().setCookie(base, "tbk=" + token + "; path=/");
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, String url) {
-                if (url.startsWith(base)) return false;
+                if (url.startsWith(base) || ours(url)) return false;
                 try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception ignored) { }
                 return true; // сайты закупок и внешние ссылки — в обычном браузере
             }
@@ -231,17 +305,22 @@ public class MainActivity extends Activity {
                 progress.setVisibility(View.GONE);
                 CookieManager.getInstance().flush();
                 String ck = CookieManager.getInstance().getCookie(base);
-                if (ck != null && ck.length() > 0) prefs.edit().putString("cookie", ck).apply();
+                if (ck != null && ck.contains("tbk=")) {
+                    String t = ck.substring(ck.indexOf("tbk=") + 4);
+                    if (t.contains(";")) t = t.substring(0, t.indexOf(';'));
+                    if (!t.trim().isEmpty() && !t.trim().equals(prefs.getString("token", ""))) prefs.edit().putString("token", t.trim()).apply();
+                }
+                if (url.startsWith(base) && !url.contains("/m/")) retried = false;
                 if (pendingTid != null && url.startsWith(base) && !url.contains("/m/login")) {
                     final String t = pendingTid; pendingTid = null;
                     v.postDelayed(new Runnable() { @Override public void run() { showTender(t); } }, 1500);
                 }
             }
             @Override public void onReceivedError(WebView v, WebResourceRequest req, WebResourceError err) {
-                if (req.isForMainFrame()) showOffline(addr);
+                if (Build.VERSION.SDK_INT >= 23 && req.isForMainFrame()) lost();
             }
             @Override public void onReceivedError(WebView v, int errorCode, String description, String failingUrl) {
-                if (failingUrl != null && failingUrl.startsWith(base)) showOffline(addr);
+                if (Build.VERSION.SDK_INT < 23 && failingUrl != null && failingUrl.startsWith(base)) lost();
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
@@ -291,10 +370,24 @@ public class MainActivity extends Activity {
 
         if (code != null && !code.isEmpty()) web.loadUrl(base + "/m/login?code=" + Uri.encode(code));
         else web.loadUrl(base + "/");
+        if ("inet".equals(prefs.getString("via", "")) && base.startsWith("https://"))
+            Toast.makeText(this, "🌐 Подключено через интернет", Toast.LENGTH_SHORT).show();
+    }
+
+    private boolean ours(String url) {
+        String lan = prefs.getString("lan", ""), inet = prefs.getString("inet", "");
+        return (!lan.isEmpty() && url.startsWith(lan)) || (!inet.isEmpty() && url.startsWith(inet));
+    }
+
+    /** Связь пропала (сменилась сеть: ушли из дома, Wi-Fi → мобильный интернет) — пробуем другой путь. */
+    private void lost() {
+        if (showingError) return;
+        if (!retried) { retried = true; connect(); return; }
+        showOffline();
     }
 
     /** Компьютер недоступен. */
-    private void showOffline(final String addr) {
+    private void showOffline() {
         if (showingError) return;
         showingError = true;
         root.removeAllViews();
@@ -304,9 +397,13 @@ public class MainActivity extends Activity {
         box.setBackgroundColor(DARK);
         box.setPadding(dp(28), dp(28), dp(28), dp(28));
         box.addView(text("Нет связи с компьютером", 22, Color.WHITE, true));
-        TextView t = text("Адрес: " + addr + "\n\nПроверьте:\n• компьютер включён, TenderBot запущен;\n"
-                + "• в TenderBot → «📱 Телефон» доступ включён;\n• телефон в той же сети Wi-Fi, что и компьютер;\n"
-                + "• Windows разрешила доступ (брандмауэр → «Частные сети»).", 15, 0xFFCFD9D5, false);
+        boolean hasInet = !prefs.getString("inet", "").isEmpty();
+        TextView t = text("Пробовал: " + (prefs.getString("lan", "").isEmpty() ? "" : "по Wi-Fi " + prefs.getString("lan", "").replace("http://", ""))
+                + (hasInet ? "\nи через интернет" : "") + "\n\nПроверьте:\n• компьютер включён, TenderBot запущен, есть интернет;\n"
+                + "• в TenderBot → Настройки → «📱 Телефон» доступ включён;\n"
+                + (hasInet ? "• если компьютер перезапускался — адрес через интернет мог смениться: наведите камеру на новый QR-код\n  (или он обновится сам, когда телефон будет в одной сети Wi-Fi с компьютером);\n"
+                           : "• без Wi-Fi: на компьютере включите «Через интернет» и наведите камеру на тот QR-код;\n")
+                + "• по Wi-Fi: телефон в той же сети, Windows разрешила доступ (брандмауэр → «Частные сети»).", 15, 0xFFCFD9D5, false);
         t.setLineSpacing(0, 1.2f);
         box.addView(t, lp(14));
         Button retry = new Button(this);
@@ -318,13 +415,13 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams p1 = lp(24); p1.height = dp(54);
         box.addView(retry, p1);
         Button change = new Button(this);
-        change.setText("Изменить адрес или код");
+        change.setText("Подключить заново (адрес, код, ссылка)");
         change.setAllCaps(false);
         change.setTextColor(0xFFCFD9D5);
         change.setBackground(rounded(0xFF24332E, 12));
         LinearLayout.LayoutParams p2 = lp(10); p2.height = dp(50);
         box.addView(change, p2);
-        retry.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { openWeb(addr, null); } });
+        retry.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { retried = false; connect(); } });
         change.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { showSetup(null); } });
         root.addView(box, new FrameLayout.LayoutParams(-1, -1));
     }

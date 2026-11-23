@@ -48,14 +48,17 @@ public class Poller extends BroadcastReceiver {
     }
 
     static void poll(Context c) throws Exception {
-        SharedPreferences p = c.getSharedPreferences("tenderbot", Context.MODE_PRIVATE);
-        String addr = p.getString("addr", ""), cookie = p.getString("cookie", "");
-        if (addr.isEmpty() || cookie.isEmpty()) return;
+        SharedPreferences p = Link.prefs(c);
+        String token = p.getString("token", "");
+        if (!Link.configured(c) || token.isEmpty()) return;
+        String base = Link.pick(c); // по Wi-Fi или через интернет
+        if (base == null) return;
         long last = p.getLong("last_notice", -1);
-        HttpURLConnection con = (HttpURLConnection) new URL("http://" + addr + "/api/notify?since=" + Math.max(last, 0)).openConnection();
+        HttpURLConnection con = (HttpURLConnection) new URL(base + "/api/notify?since=" + Math.max(last, 0)).openConnection();
         con.setConnectTimeout(8000);
         con.setReadTimeout(15000);
-        con.setRequestProperty("Cookie", cookie);
+        con.setInstanceFollowRedirects(false);
+        con.setRequestProperty("Cookie", "tbk=" + token);
         if (con.getResponseCode() != 200) return;
         StringBuilder sb = new StringBuilder();
         BufferedReader r = new BufferedReader(new InputStreamReader(con.getInputStream(), "UTF-8"));

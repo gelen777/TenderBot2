@@ -522,7 +522,7 @@ body.remote .pc-only{display:none!important}
   <div class="tiles">
     <button onclick="go('notif')"><span>🔔</span><b>Уведомления</b><small>вскрытие и победа, Telegram</small></button>
     <button onclick="go('sec')"><span>🔒</span><b>Безопасность</b><small>пароль на вход, шифрование</small></button>
-    <button onclick="go('phone')" class="pc-only"><span>📱</span><b>Телефон</b><small>доступ с Android по Wi-Fi</small></button>
+    <button onclick="go('phone')" class="pc-only"><span>📱</span><b>Телефон</b><small>Android — по Wi-Fi и через интернет</small></button>
     <button onclick="go('license')"><span>💳</span><b>Подписка</b><small id="licTile">оплата картой</small></button>
     <button onclick="go('fb')"><span>💬</span><b>Обратная связь</b><small>ошибка, идея, вопрос</small></button>
     <button onclick="go('help')"><span>❓</span><b>Справка</b><small>как пользоваться</small></button>
@@ -598,7 +598,8 @@ body.remote .pc-only{display:none!important}
     <div id="secMsg" class="sub" style="margin-top:8px"></div>
     <div class="note warn" style="margin-top:10px"><b>Запомните пароль</b>Его спрашивают при каждом запуске — и на компьютере, и на телефоне. Восстановить забытый пароль нельзя, но данные не потеряются: пароль можно снять и задать заново, если вы вошли в Windows под своей учётной записью.</div></div>
   <div class="card"><h2>Доступ с телефона</h2>
-    <p>Телефон подключается к программе по коду из 6 цифр, только в вашей сети Wi-Fi. После 5 неверных попыток подряд вход блокируется на 5 минут.
+    <p>По Wi-Fi телефон подключается по коду из 6 цифр (после 5 неверных попыток вход блокируется на 5 минут) или по QR-коду.
+      Через интернет вход по коду закрыт — только по QR-коду/ссылке со случайным длинным ключом, связь шифруется (https).
       Если установлен пароль на вход — с телефона тоже спросят сначала код, потом пароль. Потеряли телефон — смените код в разделе «Телефон», все телефоны сразу отключатся.</p></div>
 </section>
 
@@ -623,32 +624,35 @@ body.remote .pc-only{display:none!important}
 <section class="page" id="p-phone">
   <a href="#" class="back" onclick="go('settings');return false">← Настройки</a>
   <div class="ph"><h1>📱 Телефон</h1>
-    <p>Пользуйтесь TenderBot с телефона: ищите тендеры, отмечайте избранное, готовьте пакеты. Программа работает на этом компьютере,
-      телефон подключается к ней по домашнему или офисному Wi-Fi.</p></div>
+    <p>Пользуйтесь TenderBot с телефона: ищите тендеры, отмечайте избранное, готовьте пакеты, получайте уведомления о победах.
+      Программа работает на этом компьютере, телефон подключается к ней — по Wi-Fi или через мобильный интернет.</p></div>
   <div class="card"><div class="row" style="justify-content:space-between;align-items:center">
-    <div style="flex:1 1 300px"><h2 id="phState">Доступ с телефона выключен</h2><div class="sub">Компьютер и телефон должны быть в одной сети Wi-Fi. Компьютер должен быть включён.</div></div>
+    <div style="flex:1 1 300px"><h2 id="phState">Доступ с телефона выключен</h2><div class="sub">Компьютер должен быть включён (программа может быть свёрнута).</div></div>
     <button class="btn big" id="phBtn" style="flex:0 0 auto" onclick="phoneToggle()">Включить</button></div>
-    <div class="note warn" id="phFw" style="display:none"><b>Если Windows спросит про брандмауэр</b>Нажмите «Разрешить доступ» и отметьте «Частные сети». Без этого телефон не подключится.</div></div>
+    <div class="note warn" id="phFw" style="display:none"><b>Если Windows спросит про брандмауэр</b>Нажмите «Разрешить доступ» и отметьте «Частные сети». Без этого телефон не подключится по Wi-Fi.</div></div>
   <div id="phOn" style="display:none">
+    <div class="card"><h2>1. Установите приложение на Android</h2>
+      <div class="row" style="align-items:center;gap:18px"><div id="phQrApk" style="width:170px;flex:0 0 170px"></div>
+      <div class="sub" style="flex:1 1 260px">Телефон в той же сети Wi-Fi, что и компьютер: наведите камеру на код → скачайте TenderBot.apk → откройте файл → «Установить».
+        Если телефон спросит — разрешите установку из этого источника. Google может предупредить, что приложение не из Play Маркета, — нажмите «Всё равно установить».
+        <span id="phApkInet"></span></div></div></div>
     <div class="g2">
-      <div class="card" style="text-align:center"><h2>Код доступа</h2><div id="phCode" style="font-size:44px;font-weight:800;letter-spacing:10px;color:var(--acc);margin:10px 0"></div>
-        <div class="sub">Введите его в телефоне при первом входе</div><button class="btn link" onclick="phoneAct('newcode')">Сменить код (все телефоны выйдут)</button></div>
-      <div class="card" style="text-align:center"><h2>Или наведите камеру телефона</h2><div id="phQr" style="width:210px;margin:6px auto"></div>
-        <div class="sub">Откроется TenderBot в браузере телефона, код введётся сам</div></div>
+      <div class="card" style="text-align:center"><h2>📶 2. Подключите по Wi-Fi</h2><div id="phQr" style="width:200px;margin:6px auto"></div>
+        <div class="sub">Наведите камеру телефона → выберите «TenderBot» — приложение подключится само, без кода.</div>
+        <div class="sub" style="margin-top:12px">Или впишите в приложении вручную:</div>
+        <div id="phAddr" style="font-size:20px;font-weight:700;font-family:Consolas,monospace;margin:4px 0"></div>
+        <div class="sub">Код доступа</div><div id="phCode" style="font-size:34px;font-weight:800;letter-spacing:8px;color:var(--acc)"></div>
+        <button class="btn link" onclick="phoneAct('newcode')">Сменить код (все телефоны выйдут)</button></div>
+      <div class="card" id="phInetCard" style="text-align:center"><h2>🌐 Без Wi-Fi — через интернет</h2>
+        <div class="sub" style="margin-bottom:10px">Телефон работает с программой откуда угодно: по мобильному интернету, в другом городе, с чужого Wi-Fi.
+          Бесплатно, через защищённый канал Cloudflare (https).</div>
+        <div id="phInetBody"></div></div>
     </div>
-    <div class="g2">
-    <div class="card" style="text-align:center"><h2>1. Установите приложение на Android</h2><div id="phQrApk" style="width:190px;margin:6px auto"></div>
-      <div class="sub">Наведите камеру телефона на код → скачайте TenderBot.apk → откройте файл → «Установить».
-        Если телефон спросит — разрешите установку из этого источника. Google может предупредить, что приложение не из Play Маркета, — нажмите «Всё равно установить».</div></div>
-    <div class="card"><h2>2. Подключите приложение</h2><p class="desc">Откройте TenderBot на телефоне и впишите:</p>
-      <div class="sub">Адрес компьютера</div><div id="phAddr" style="font-size:22px;font-weight:700;font-family:Consolas,monospace;margin-bottom:10px"></div>
-      <div class="sub">Код доступа</div><div id="phCode2" style="font-size:22px;font-weight:700;letter-spacing:4px"></div></div>
-    </div>
-    <div class="card"><h2>Подсказки</h2><div id="phAddr" style="font-size:22px;font-weight:700;font-family:Consolas,monospace"></div>
+    <div class="card"><h2>Подсказки</h2>
       <ul style="margin:8px 0 0;padding-left:20px;line-height:1.8">
-        <li>Телефон и компьютер должны быть в одной сети Wi-Fi, а компьютер — включён (программа может быть свёрнута).</li>
-        <li>Можно и без приложения: наведите камеру на код «Или наведите камеру» выше, в Chrome нажмите ⋮ → «Добавить на главный экран».</li>
-        <li>Потеряли телефон? Нажмите «Сменить код» — все подключённые телефоны сразу потеряют доступ.</li></ul></div>
+        <li>Подключите телефон один раз — дальше приложение само выбирает: дома по Wi-Fi, вне дома — через интернет.</li>
+        <li>Можно и без приложения: наведите камеру на QR-код, откройте в Chrome и нажмите ⋮ → «Добавить на главный экран».</li>
+        <li>Потеряли телефон? Нажмите «Сменить код» — все подключённые телефоны сразу потеряют доступ (и по Wi-Fi, и через интернет).</li></ul></div>
   </div>
 </section>
 
@@ -1559,14 +1563,50 @@ async function tgSetup(){const tok=$('#tgTok').value.trim();const r=await api('/
 async function tgOffF(){await api('/api/telegram',{off:true});S.tg_connected=false;loadNotif()}
 
 /* ---------- телефон ---------- */
+let phTimer=null;
 async function loadPhone(){const r=await api('/api/phone');renderPhone(r)}
 function renderPhone(r){
   $('#phState').textContent=r.enabled?'Доступ с телефона включён ✓':'Доступ с телефона выключен';
   $('#phBtn').textContent=r.enabled?'Выключить':'Включить';$('#phBtn').className='btn big'+(r.enabled?' ghost':'');
   $('#phOn').style.display=r.enabled?'block':'none';$('#phFw').style.display=r.enabled?'block':'none';
-  $('#phCode').textContent=r.code||'';$('#phQr').innerHTML=r.qr||'';$('#phQrApk').innerHTML=r.qr_apk||'';$('#phCode2').textContent=r.code||'';$('#phAddr').innerHTML=(r.addresses||[]).map(esc).join('<br>')||'нет сети';
+  $('#phCode').textContent=r.code||'';$('#phQr').innerHTML=r.qr||'';$('#phQrApk').innerHTML=r.qr_apk||'';
+  $('#phAddr').innerHTML=(r.addresses||[]).map(esc).join('<br>')||'нет сети Wi-Fi';
+  const i=r.inet||{},st=i.state||'off';let h='';
+  if(!r.inet_on){
+    h=`<button class="btn big" onclick="phoneAct('inet_on')">Включить доступ через интернет</button>
+      <div class="sub" style="margin-top:8px">При первом включении программа скачает с сайта Cloudflare файл cloudflared (около 60 МБ).</div>`;
+  }else if(st==='on'&&r.inet_url){
+    h=`<div style="color:var(--acc);font-weight:700;margin-bottom:4px">● Работает</div><div id="phQrInet" style="width:200px;margin:6px auto">${r.qr_inet||''}</div>
+      <div class="sub">Наведите камеру телефона → «TenderBot». Телефон запомнит оба пути — по Wi-Fi и через интернет.</div>
+      <div class="row" style="justify-content:center;margin-top:8px;gap:8px"><button class="btn ghost sm" onclick="phCopy()">Скопировать ссылку</button>
+      <button class="btn ghost sm" onclick="phoneAct('inet_off')">Выключить</button></div>
+      <div class="sub" style="margin-top:10px;text-align:left">${i.fixed?'Постоянный адрес: <b>'+esc(r.inet_url)+'</b>':
+        (r.relay?'Адрес меняется при перезапуске компьютера — телефон узнаёт новый сам.':
+        'Адрес меняется при перезапуске компьютера. Телефон обновит его сам, как только окажется в одной сети Wi-Fi с компьютером. '
+        +'Если вы далеко — новая ссылка придёт в Telegram (если он подключён в «Уведомлениях»).')}</div>
+      <div class="note warn" style="text-align:left;margin-top:10px"><b>Не пересылайте эту ссылку и QR-код посторонним</b>По ним входят в программу без кода. Если ссылка попала не туда — нажмите «Сменить код».</div>`;
+  }else if(st==='download'){
+    h=`<div class="sub">Скачиваю cloudflared… ${i.progress||0}%</div><div style="height:8px;background:var(--line);border-radius:6px;margin:8px 0"><div style="height:8px;width:${i.progress||0}%;background:var(--acc);border-radius:6px"></div></div>`;
+  }else if(st==='starting'||(st==='off'&&r.inet_on)){
+    h='<div class="sub">⏳ Подключаюсь к Cloudflare… обычно 5–20 секунд</div>';
+  }else{
+    h=`<div class="note warn" style="text-align:left">${esc(i.error||'Нет связи с Cloudflare')}</div>
+      <div class="sub" style="text-align:left">Проверьте интернет на компьютере. Антивирус может блокировать cloudflared — разрешите его. Программа сама пробует снова.</div>
+      <button class="btn ghost sm" onclick="phoneAct('inet_off')">Выключить</button>`;
+  }
+  if(r.inet_on)h+=`<details style="text-align:left;margin-top:12px"><summary class="sub" style="cursor:pointer">Свой постоянный адрес (для опытных)</summary>
+    <div class="sub" style="margin:6px 0">Если у вас есть домен в Cloudflare и туннель (как для сервера оплаты): добавьте в туннеле адрес, например
+      tender.вашдомен.kg → http://localhost:8766, и впишите его сюда. Тогда адрес не будет меняться.</div>
+    <div class="row"><input id="phFixed" placeholder="https://tender.вашдомен.kg" value="${esc(r.fixed_url||'')}" style="flex:1 1 220px">
+    <button class="btn sm" onclick="phFixed()">Сохранить</button></div></details>`;
+  $('#phInetBody').innerHTML=h;
+  $('#phApkInet').innerHTML=r.inet_url?'<br>Телефон не в этой сети? Откройте на телефоне ссылку через интернет и скачайте приложение по адресу …/TenderBot.apk.':'';
+  window._phLink=r.link_inet||'';
+  clearTimeout(phTimer);if(r.enabled&&r.inet_on&&(st!=='on'||!r.inet_url)&&$('#p-phone').classList.contains('on'))phTimer=setTimeout(loadPhone,2000);
   if(r.error)toast(r.error)}
-async function phoneAct(a){const r=await api('/api/phone',{action:a});renderPhone(r)}
+async function phoneAct(a,extra){const r=await api('/api/phone',Object.assign({action:a},extra||{}));renderPhone(r)}
+function phFixed(){phoneAct('fixed',{url:$('#phFixed').value.trim()})}
+function phCopy(){const t=window._phLink||'';if(navigator.clipboard)navigator.clipboard.writeText(t).then(()=>toast('Ссылка скопирована'),()=>prompt('Ссылка:',t));else prompt('Ссылка:',t)}
 function phoneToggle(){phoneAct($('#phBtn').textContent==='Выключить'?'disable':'enable')}
 
 /* ---------- прочее ---------- */

@@ -23,6 +23,7 @@ import licensing  # noqa: E402
 import documents  # noqa: E402
 import library  # noqa: E402
 import phone  # noqa: E402
+import tunnel as tunnel_mod  # noqa: E402
 import scraper  # noqa: E402
 import categories as catlib  # noqa: E402
 import results as tresults  # noqa: E402
@@ -208,15 +209,84 @@ def phone_access():
     return PH[0]
 
 
-_FREE_PATHS = ("/favicon.ico", "/manifest.json", "/icon.svg", "/TenderBot.apk")
-_UNLOCK_OK = ("/api/lock", "/api/unlock", "/unlock", "/api/ping", "/icon.svg", "/api/notify")
+# ---------------------------------------------------------------- телефон через интернет
+TUN: list = [None]
+
+
+def tunnel():
+    if TUN[0] is None:
+        TUN[0] = tunnel_mod.Tunnel(os.path.join(ROOT, "tools"), phone.PHONE_PORT, on_url=_inet_new_url)
+    return TUN[0]
+
+
+def _inet_url():
+    ph = phone_access()
+    if not ph.cfg.get("inet"):
+        return ""
+    return (ph.cfg.get("fixed_url") or "").rstrip("/") or (TUN[0].url if TUN[0] else "")
+
+
+def _inet_apply():
+    """Включить/выключить туннель по настройкам телефона."""
+    ph = phone_access()
+    want = ph.enabled and ph.cfg.get("inet") and not ph.cfg.get("fixed_url")
+    if want:
+        tunnel().start()
+    elif TUN[0]:
+        TUN[0].stop()
+    if ph.enabled and ph.cfg.get("inet") and ph.cfg.get("fixed_url"):
+        threading.Thread(target=_relay_push, args=(ph.cfg["fixed_url"],), daemon=True).start()
+
+
+def _relay_push(url):
+    """Сообщаем свой новый адрес серверу поддержки — телефон спросит его там."""
+    ph = phone_access()
+    ph.ensure_ids()
+    act = _act_url()
+    if not act:
+        return False
+    try:
+        return requests.post(f"{act}/api/relay", json={"id": ph.cfg["link_id"], "key": ph.cfg["relay_key"], "url": url},
+                             timeout=20).ok
+    except Exception:
+        return False
+
+
+def _inet_new_url(url):
+    ph = phone_access()
+    pushed = _relay_push(url)
+    last = ph.cfg.get("last_inet_url")
+    ph.set_opt(last_inet_url=url)
+    if last and last != url and not pushed:
+        telegram_send("📱 TenderBot: адрес для телефона через интернет изменился (компьютер перезапускался).\n"
+                      "Если телефон не подключается сам — откройте на телефоне эту ссылку:\n" + ph.connect_link(url))
+
+
+def _phone_info():
+    ph = phone_access()
+    inet = TUN[0].info() if TUN[0] else {"state": "off"}
+    if ph.cfg.get("fixed_url"):
+        inet = {"state": "on", "url": ph.cfg["fixed_url"], "fixed": True}
+    d = ph.info(_inet_url(), inet)
+    d["relay"] = bool(_act_url())
+    return d
+
+
+def _phone_links():
+    ph = phone_access()
+    ph.ensure_ids()
+    return {"lan": ph.lan_urls(), "inet": _inet_url(), "link_id": ph.cfg["link_id"], "relay": _act_url()}
+
+
+_FREE_PATHS = ("/favicon.ico", "/manifest.json", "/icon.svg", "/TenderBot.apk", "/m/ping")
+_UNLOCK_OK = ("/api/lock", "/api/unlock", "/unlock", "/api/ping", "/icon.svg", "/api/notify", "/m/link")
 
 
 @app.before_request
 def _gate_lock():
     """Пароль на вход: пока не ввели пароль — доступ закрыт (и на компьютере, и с телефона)."""
     p = request.path
-    if p.startswith("/static") or p in _FREE_PATHS or p in _UNLOCK_OK or p.startswith("/m/login"):
+    if p.startswith("/static") or p in _FREE_PATHS or p in _UNLOCK_OK or p.startswith(("/m/login", "/m/connect")):
         return None
     if not _is_unlocked():
         if p.startswith("/api/"):
@@ -242,7 +312,7 @@ def _guard_remote():
         if request.remote_addr not in ("127.0.0.1", "::1", None) and ph is None:
             return "Доступ запрещён", 403
         return None
-    if request.path.startswith("/m/login") or request.path in ("/favicon.ico", "/manifest.json", "/icon.svg", "/TenderBot.apk"):
+    if request.path.startswith(("/m/login", "/m/connect")) or request.path in ("/favicon.ico", "/manifest.json", "/icon.svg", "/TenderBot.apk", "/m/ping"):
         return None
     if not ph.enabled:
         return "Доступ с телефона выключен на компьютере", 403
@@ -261,16 +331,65 @@ def phone_login():
     code = request.values.get("code", "")
     err = ""
     if code:
-        if ph.blocked(request):
+        if ph.via_internet(request):
+            err = ("Через интернет вход по коду закрыт для защиты. Откройте на телефоне ссылку или QR-код "
+                   "«Через интернет» из программы на компьютере (Настройки → Телефон).")
+        elif ph.blocked(request):
             err = "Слишком много попыток. Подождите 5 минут."
         elif ph.try_code(request, code):
-            r = make_response(redirect("/"))
-            r.set_cookie(phone.COOKIE, ph.cfg["token"], max_age=365 * 86400, httponly=True, samesite="Lax")
-            return r
+            return _phone_cookie(make_response(redirect("/")))
         else:
             err = "Неверный код. Посмотрите код в программе на компьютере."
     html = phone.LOGIN_HTML.replace("__ERR__", f'<div class="e">{err}</div>' if err else "")
     return html
+
+
+def _https(req):
+    return req.is_secure or req.headers.get("X-Forwarded-Proto", "") == "https" or "https" in req.headers.get("Cf-Visitor", "")
+
+
+def _phone_cookie(resp):
+    ph = phone_access()
+    resp.set_cookie(phone.COOKIE, ph.cfg["token"], max_age=365 * 86400, httponly=True,
+                    samesite="Lax", secure=_https(request))
+    return resp
+
+
+CONNECT_BAD = """<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TenderBot</title><style>body{margin:0;font:16px/1.5 system-ui,sans-serif;background:#17231f;color:#fff;min-height:100vh;display:flex;
+align-items:center;justify-content:center;padding:24px;box-sizing:border-box}.c{max-width:380px}h1 span{color:#7fd1b4}</style></head>
+<body><div class="c"><h1>Tender<span>Bot</span></h1><p>Ссылка устарела. Откройте на компьютере TenderBot → Настройки → Телефон
+и наведите камеру телефона на новый QR-код.</p></div></body></html>"""
+
+
+@app.get("/m/connect")
+def phone_connect():
+    """Ссылка-приглашение из QR-кода: вход без ввода кода (по Wi-Fi и через интернет)."""
+    ph = phone_access()
+    if not ph.try_pair(request, request.args.get("pair", "")):
+        return CONNECT_BAD, 403
+    return _phone_cookie(make_response(redirect("/")))
+
+
+@app.get("/m/connect.json")
+def phone_connect_json():
+    """То же для приложения Android: отдаёт ключ доступа и все адреса компьютера."""
+    ph = phone_access()
+    if not ph.try_pair(request, request.args.get("pair", "")):
+        return jsonify(error="Ссылка устарела — покажите новый QR-код на компьютере"), 403
+    return _phone_cookie(jsonify(token=ph.cfg["token"], **_phone_links()))
+
+
+@app.get("/m/ping")
+def phone_ping():
+    """Телефон проверяет, доступен ли компьютер по этому адресу."""
+    return jsonify(app="tenderbot", on=bool(PH[0] and PH[0].enabled))
+
+
+@app.get("/m/link")
+def phone_link():
+    """Подключённый телефон узнаёт текущие адреса (адрес через интернет меняется)."""
+    return jsonify(_phone_links())
 
 
 UNLOCK_HTML = """<!doctype html><html lang=ru><head><meta charset=utf-8>
@@ -291,7 +410,7 @@ if(r.ok){location.href='/'}else{document.getElementById('e').textContent='Нев
 
 @app.get("/api/phone")
 def phone_info():
-    return jsonify(phone_access().info())
+    return jsonify(_phone_info())
 
 
 # ---------------------------------------------------------------- лицензия и активация
@@ -399,15 +518,26 @@ def phone_set():
     ph = phone_access()
     act = (request.json or {}).get("action")
     try:
+        b = request.json or {}
         if act == "enable":
             ph.start()
         elif act == "disable":
             ph.stop()
         elif act == "newcode":
             ph.new_code()
+        elif act == "inet_on":
+            ph.set_opt(inet=True)
+        elif act == "inet_off":
+            ph.set_opt(inet=False)
+        elif act == "fixed":
+            u = (b.get("url") or "").strip().rstrip("/")
+            if u and not re.match(r"^https://[a-z0-9.-]+\.[a-z]{2,}(:\d+)?$", u, re.I):
+                return jsonify(error="Адрес должен быть вида https://tender.вашдомен.kg"), 400
+            ph.set_opt(fixed_url=u)
+        _inet_apply()
     except OSError as e:
         return jsonify(error=f"Не удалось открыть доступ (порт {phone.PHONE_PORT} занят?): {e}"), 500
-    return jsonify(ph.info())
+    return jsonify(_phone_info())
 
 
 @app.get("/TenderBot.apk")
@@ -560,6 +690,8 @@ def ping():
 
 @app.post("/api/quit")
 def quit_app():
+    if TUN[0]:
+        TUN[0].stop()
     threading.Timer(0.5, lambda: os._exit(0)).start()
     return jsonify(ok=True)
 
@@ -1991,6 +2123,8 @@ def watchdog():
         if watching or BACKGROUND or int(s.get("auto_minutes") or 0) > 0 or state["running"] or (_worker[0] and _worker[0].has_open()) or (PH[0] and PH[0].enabled):
             continue
         if time.time() - _last_ping[0] > 120:
+            if TUN[0]:
+                TUN[0].stop()
             os._exit(0)
 
 
@@ -2011,6 +2145,12 @@ def main():
     threading.Thread(target=update_loop, daemon=True).start()
     threading.Thread(target=license_loop, daemon=True).start()
     phone_access()
+    try:
+        _inet_apply()
+    except Exception as e:
+        print("Телефон через интернет:", e, flush=True)
+    import atexit
+    atexit.register(lambda: TUN[0] and TUN[0].stop())
     if not os.environ.get("TENDERBOT_NO_BROWSER"):
         threading.Thread(target=watchdog, daemon=True).start()
         if not BACKGROUND:
