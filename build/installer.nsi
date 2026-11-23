@@ -1,7 +1,7 @@
 Unicode true
 !include "MUI2.nsh"
 !define APP "TenderBot"
-!define VER "1.21.0"
+!define VER "1.21.1"
 !define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\TenderBot"
 
 Name "${APP}"
@@ -44,8 +44,13 @@ VIAddVersionKey "LegalCopyright" "TenderBot"
 Section "TenderBot" SecMain
   SectionIn RO
   DetailPrint "Закрываю запущенную копию TenderBot…"
-  nsExec::Exec 'taskkill /F /IM tenderbot-engine.exe'
-  Sleep 800
+  nsExec::Exec 'taskkill /F /T /IM tenderbot-engine.exe'
+  nsExec::Exec 'powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-Process | Where-Object { $$_.Path -and ($$_.Path.StartsWith(\"$INSTDIR\", [StringComparison]::OrdinalIgnoreCase) -or ($$_.Name -eq \"cloudflared\" -and $$_.Path -like \"*TenderBot*\")) } | Stop-Process -Force -ErrorAction SilentlyContinue"'
+  Sleep 1500
+  RMDir /r "$INSTDIR\python"
+  nsExec::Exec 'taskkill /F /T /IM tenderbot-engine.exe'
+  nsExec::Exec 'powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-Process | Where-Object { $$_.Path -and ($$_.Path.StartsWith(\"$INSTDIR\", [StringComparison]::OrdinalIgnoreCase) -or ($$_.Name -eq \"cloudflared\" -and $$_.Path -like \"*TenderBot*\")) } | Stop-Process -Force -ErrorAction SilentlyContinue"'
+  Sleep 1500
   RMDir /r "$INSTDIR\app"
   RMDir /r "$INSTDIR\python"
   SetOutPath "$INSTDIR"
@@ -75,8 +80,9 @@ Section "TenderBot" SecMain
 SectionEnd
 
 Section "Uninstall"
-  nsExec::Exec 'taskkill /F /IM tenderbot-engine.exe'
-  Sleep 800
+  nsExec::Exec 'taskkill /F /T /IM tenderbot-engine.exe'
+  nsExec::Exec 'powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-Process | Where-Object { $$_.Path -and ($$_.Path.StartsWith(\"$INSTDIR\", [StringComparison]::OrdinalIgnoreCase) -or ($$_.Name -eq \"cloudflared\" -and $$_.Path -like \"*TenderBot*\")) } | Stop-Process -Force -ErrorAction SilentlyContinue"'
+  Sleep 1500
   Delete "$DESKTOP\TenderBot.lnk"
   Delete "$DESKTOP\Документы компании (TenderBot).lnk"
   RMDir /r "$SMPROGRAMS\TenderBot"
