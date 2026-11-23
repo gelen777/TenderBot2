@@ -137,6 +137,16 @@ td a.tn{color:var(--ink);text-decoration:none;font-weight:600}td a.tn:hover{colo
 .dl.ok{background:var(--acc2);color:var(--acc)}.dl.soon{background:var(--warn2);color:var(--warn)}.dl.late{background:var(--red2);color:var(--red)}
 .done{font-size:12px;color:var(--acc);font-weight:600;margin-top:3px}
 .empty{padding:46px 20px;text-align:center;color:var(--muted)}
+/* ГОКЗ / ГОИК */
+.gb{display:inline-block;font-size:12px;font-weight:700;border-radius:6px;padding:1px 8px;margin:4px 6px 0 0;white-space:nowrap;border:1px solid transparent}
+.gb.red{background:#fdecea;color:#c0281b;border-color:#f6c4bf}.gb.green{background:#e7f6ee;color:#137a43;border-color:#bfe6cf}
+.gb.grey{background:#f1f2ef;color:var(--muted);border-color:var(--line);cursor:pointer;font-weight:600}.gb.grey:hover{border-color:var(--acc)}
+.gret{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;padding:8px 10px;border-radius:8px;font-size:13px}
+.gret.red{background:#fdecea;color:#a3200f;border:1px solid #f6c4bf}.gret.green{background:#e7f6ee;color:#137a43;border:1px solid #bfe6cf}
+.gret.grey{background:#f6f7f5;color:var(--muted);border:1px solid var(--line)}
+.gret b{font-weight:800}.gret .btn{padding:4px 10px;font-size:12px}
+.owe{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 16px;border-radius:12px;margin-bottom:14px;font-size:15px}
+.owe.red{background:#fdecea;color:#a3200f;border:1px solid #f6c4bf}.owe.green{background:#e7f6ee;color:#137a43;border:1px solid #bfe6cf}
 /* автопоиск */
 .job{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:12px;background:var(--card);display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
 .job .jm{flex:1 1 340px;min-width:0}.job h3{margin:0 0 4px;font-size:16px}.job .ja{display:flex;gap:6px;flex-wrap:wrap;flex:0 0 auto}
@@ -308,6 +318,7 @@ body.remote .pc-only{display:none!important}
       <div class="chips" id="typeChips"><span class="chip" data-v="Товары">Товары</span><span class="chip" data-v="Работы">Работы</span><span class="chip" data-v="Услуги">Услуги</span></div>
       <span class="fsep"></span>
       <label class="tog"><input type="checkbox" id="onlyOpen" checked> Только открытые</label>
+      <div class="chips" id="guarChips" title="ГОКЗ — гарантийное обеспечение конкурсной заявки"><span class="chip" data-v="nogokz">🟢 Без ГОКЗ</span><span class="chip" data-v="gokz">🔴 С ГОКЗ</span></div>
       <a href="#" class="sub" id="moreLink" onclick="$('#moreF').hidden=!$('#moreF').hidden;this.textContent=$('#moreF').hidden?'Ещё фильтры ▾':'Скрыть фильтры ▴';return false">Ещё фильтры ▾</a>
     </div>
     <div class="filters" id="moreF" hidden>
@@ -321,7 +332,7 @@ body.remote .pc-only{display:none!important}
 
   <div class="card" style="padding:0;overflow:hidden">
     <div class="row" id="resHead" style="justify-content:space-between;align-items:center;padding:14px 20px">
-      <div><h2 id="resTitle" style="margin:0">Результаты</h2><div class="sub" id="resSub">Введите запрос и нажмите «Найти»</div></div>
+      <div><h2 id="resTitle" style="margin:0">Результаты</h2><div class="sub" id="guarNote" style="color:#8a5a00"></div><div class="sub" id="resSub">Введите запрос и нажмите «Найти»</div></div>
       <div class="row" style="align-items:center;gap:8px;flex:0 0 auto"><span class="sub sortlbl">Сортировать:</span>
         <select id="sort" style="width:auto">
           <option value="relevance">Самые подходящие</option><option value="deadline">Сначала срочные</option>
@@ -494,7 +505,7 @@ body.remote .pc-only{display:none!important}
     <label class="f">Разложить по</label>
     <div class="chips" id="fGroup">
       <span class="chip on" data-v="by_site">Сайтам</span><span class="chip" data-v="by_sum">Сумме</span><span class="chip" data-v="by_deadline">Сроку</span>
-      <span class="chip" data-v="by_job">Заданиям</span><span class="chip" data-v="by_cat">Категориям</span><span class="chip" data-v="by_type">Товары / работы / услуги</span></div>
+      <span class="chip" data-v="by_job">Заданиям</span><span class="chip" data-v="by_cat">Категориям</span><span class="chip" data-v="by_type">Товары / работы / услуги</span><span class="chip" data-v="by_guar">ГОКЗ</span></div>
     <div id="fBars" style="margin-top:12px"></div>
   </div>
   <div id="fList"></div>
@@ -735,7 +746,10 @@ body.remote .pc-only{display:none!important}
   <div class="ph"><h1>Готовые пакеты документов</h1>
     <p>Все пакеты, которые вы подготовили. Каждый лежит в своей папке и в ZIP-архиве.</p></div>
   <div class="card"><div class="row" style="justify-content:space-between;align-items:center"><div class="sub" id="outPath"></div>
-    <button class="btn ghost sm" onclick="openFolder()">Открыть общую папку</button></div><div id="histList"></div></div>
+    <button class="btn ghost sm" onclick="openFolder()">Открыть общую папку</button></div>
+    <div id="oweBar" style="margin-top:12px"></div>
+    <div class="chips" id="histF" style="margin:4px 0 8px"><span class="chip on" data-v="">Все пакеты</span><span class="chip" data-v="owe">🔴 ГОКЗ / ГОИК не вернули</span><span class="chip" data-v="ret">🟢 Вернули</span></div>
+    <div id="histList"></div></div>
 </section>
 
 <!-- =================== СПРАВКА =================== -->
@@ -917,7 +931,9 @@ document.addEventListener('click',e=>{
   const t=e.target.closest('#catTiles .ctile[data-cat]');if(t){CAT=CAT===t.dataset.cat?'':t.dataset.cat;$$('#catTiles .ctile').forEach(x=>x.classList.toggle('on',x.dataset.cat===CAT));show();return}
   const c=e.target.closest('#srcChips .chip, #typeChips .chip');if(c){c.classList.toggle('on');show()}});
 function filters(){return{query:$('#q').value.trim(),cat:CAT,sources:$$('#srcChips .chip.on').map(c=>c.dataset.v),exclude:$('#excl').value,
-  min_amount:$('#minA').value,max_amount:$('#maxA').value,types:$$('#typeChips .chip.on').map(c=>c.dataset.v),only_open:$('#onlyOpen').checked,sort:$('#sort').value}}
+  min_amount:$('#minA').value,max_amount:$('#maxA').value,types:$$('#typeChips .chip.on').map(c=>c.dataset.v),only_open:$('#onlyOpen').checked,sort:$('#sort').value,
+  guar:(($('#guarChips .chip.on')||{dataset:{}}).dataset.v||'')}}
+document.addEventListener('click',e=>{const c=e.target.closest('#guarChips .chip');if(!c)return;const was=c.classList.contains('on');$$('#guarChips .chip').forEach(x=>x.classList.remove('on'));if(!was)c.classList.add('on');show()});
 $('#q').addEventListener('keydown',e=>{if(e.key==='Enter'){clearTimeout(qTimer);find()}});
 $('#q').addEventListener('input',()=>{clearTimeout(qTimer);qTimer=setTimeout(()=>show(),350)});  // мгновенно — по базе
 ['#onlyOpen','#minA','#maxA','#excl','#sort'].forEach(id=>$(id).addEventListener('change',()=>show()));
@@ -957,6 +973,9 @@ function leftBadge(d){const cls=d==null?'':d<1?'late':d<3?'soon':'ok';
 async function show(quiet){
   const f=filters();
   const r=await api('/api/results',f);
+  clearTimeout(window._gpT);
+  if(f.guar&&r.guar_pending){window._gpT=setTimeout(()=>{if($('#p-search').classList.contains('on'))show(true)},5000)}
+  $('#guarNote').innerHTML=f.guar&&r.guar_pending?`⏳ Проверяю ГОКЗ в карточках ещё у ${r.guar_pending} объявлений — они появятся здесь сами по мере проверки.`:'';
   $$('#srcChips .cnt').forEach(c=>{const n=(r.src_counts||{})[c.dataset.c];c.textContent=n?'('+n+')':''});
   $('#resTitle').textContent=r.items.length?`Найдено: ${r.total_open||r.items.length}`:(quiet?'Ищу…':'Ничего не найдено');
   const cname=f.cat?(($(`#catTiles .ctile[data-cat="${CSS.escape(f.cat)}"]`)||{}).textContent||'').replace(/\d+$/,'').trim():'';
@@ -974,6 +993,7 @@ function rowHtml(t,closed){
       <td style="max-width:440px"><a class="tn" href="${t.url}" target="_blank" title="Открыть объявление на сайте">${HL(t.name,t.hl)}</a>
       <div class="sub"><span class="srcb">${esc(t.source_name||'Госзакупки КР')}</span> № ${t.number} · опубликовано ${esc(t.published)}${t.region?' · '+esc(t.region):''}</div>
       ${t.site_category?`<div class="sub">Категория сайта: ${esc(t.site_category)}</div>`:''}${tags.map(x=>`<span class="tag">${esc(x)}</span>`).join('')}
+      <div>${guarB(t,closed)}</div>
       ${t.prepared?`<div class="done">✓ Пакет подготовлен ${t.prepared.date}</div>`:''}</td>
       <td>${HL(t.org,t.hl)}</td><td>${esc(t.type)}<div class="sub">${esc(t.method_ru)}</div></td>
       <td class="num">${t.amount?fmt(t.amount):'<span class="sub">не указана</span>'}</td>
@@ -1005,7 +1025,7 @@ function renderFav(){
         <div class="sub">№ ${t.number} · ${esc(t.org)} · ${esc(t.type||'')} · ${esc(t.method_ru||'')}</div>
         <div style="margin-top:4px">${t.groups.category.filter(c=>c!=='Без категории').map(c=>`<span class="tag">${esc(c)}</span>`).join('')}
           ${t.site_status?`<span class="tag" style="background:#eef1ec;color:var(--ink)">На сайте: ${esc(t.site_status)}</span>`:''}
-          ${t.prepared?`<span class="done">✓ пакет готов ${t.prepared.date}</span>`:''}</div>
+          ${t.prepared?`<span class="done">✓ пакет готов ${t.prepared.date}</span>`:''}<div>${guarB(t)}</div></div>
         <input type="text" placeholder="Заметка: например «уточнить цену у поставщика»" value="${esc(t.note||'')}" style="margin-top:8px;font-size:13px;padding:6px 9px"
           onchange="api('/api/fav/${t.id}',{note:this.value}).then(()=>toast('Заметка сохранена'))">
         <div class="sub" style="margin-top:4px">Добавлен ${esc(t.added||'')}${t.updated?' · проверен на сайте '+esc(t.updated):''}${t.update_error?' · <span style="color:var(--red)">не удалось проверить '+esc(t.update_error)+'</span>':''}</div></div>
@@ -1059,6 +1079,9 @@ async function openPrep(id){
         <div><label class="f">Счёт получателя</label><input type="text" id="gAcc" value="${esc((t.gopp_prefill||{}).account||'')}"></div>
         <div style="grid-column:span 2"><label class="f">Банк получателя</label><input type="text" id="gBank" value="${esc((t.gopp_prefill||{}).bank||'')}" placeholder='например: ОАО "Айыл Банк"'></div>
       </div>
+      ${(t.gopp_prefill||{}).decl?'<div class="gret green" style="margin-top:10px">🟢 <b>ГОКЗ не требуется</b> — подаётся декларация о гарантии заявки. Поля выше можно оставить пустыми.</div>'
+        :(t.guar&&t.guar.gokz&&t.guar.gokz.kind!=='decl'?`<div class="gret red" style="margin-top:10px">🔴 <b>Нужно внести ГОКЗ</b>${t.guar.gokz.pct?' — '+t.guar.gokz.pct+'%':''}. После участия он будет в «Готовых пакетах» красным, пока не отметите возврат.</div>`:'')}
+      ${t.guar&&t.guar.goik?`<div class="sub" style="margin-top:6px">При победе: ГОИК (обеспечение исполнения контракта) ${t.guar.goik.pct?t.guar.goik.pct+'%':fmt(t.guar.goik.sum)+' сом'}.</div>`:''}
       ${reqNote(t,det)}
     </div>
     <div class="sub" style="margin-top:8px">Исходящий номер для писем: <b>${esc(t.out_number||'')}</b> (дальше по порядку), дата — сегодняшняя.</div>
@@ -1327,14 +1350,54 @@ function watchJob(jid,done,tick){const t=setInterval(async()=>{const j=await api
   if(j.state==='done'||j.state==='error'){clearInterval(t);done&&done(j)}},1500)}
 
 /* ---------- пакеты ---------- */
+let HIST=[];
 async function loadHist(){
-  const r=await api('/api/history');$('#outPath').textContent='Папка: '+(ST.output||'');
-  $('#histList').innerHTML=r.items.map(h=>`<div class="hist"><div><b>${esc(h.name)}</b><div class="sub">№ ${esc(h.number)} · ${esc(h.org)} · ваша цена ${fmt(h.total)} сом</div>
-    <div class="sub">Подготовлен ${esc(h.date)} · подать до ${esc(h.deadline)}</div></div>
+  const r=await api('/api/history');HIST=r.items;$('#outPath').textContent='Папка: '+(ST.output||'');
+  $('#oweBar').innerHTML=r.owe_count?`<div class="owe red"><span>🔴 <b>Не вернули гарантийное обеспечение: ${r.owe_count}</b> на ${fmt(Math.round(r.owe_sum))} сом</span>
+      <button class="btn sm" style="background:#c0281b;border-color:#c0281b" onclick="$$('#histF .chip').forEach(x=>x.classList.toggle('on',x.dataset.v==='owe'));renderHist()">Показать</button></div>`
+    :(HIST.some(h=>h.gokz&&h.gokz.returned)?'<div class="owe green">🟢 Всё гарантийное обеспечение вернули</div>':'');
+  renderHist()}
+document.addEventListener('click',e=>{const c=e.target.closest('#histF .chip');if(c){$$('#histF .chip').forEach(x=>x.classList.toggle('on',x===c));renderHist()}});
+function gOwe(h,k){const g=h[k];return g&&!g.decl&&g.returned===false&&(k==='gokz'||h.won)}
+function renderHist(){
+  const f=($('#histF .chip.on')||{dataset:{v:''}}).dataset.v;
+  const items=HIST.filter(h=>!f||(f==='owe'?gOwe(h,'gokz')||gOwe(h,'goik'):((h.gokz&&h.gokz.returned)||(h.goik&&h.goik.returned))));
+  $('#histList').innerHTML=items.map(h=>`<div class="hist"><div style="flex:1;min-width:0"><b>${esc(h.name)}</b><div class="sub">№ ${esc(h.number)} · ${esc(h.org)} · ваша цена ${fmt(h.total)} сом</div>
+    <div class="sub">Подготовлен ${esc(h.date)} · подать до ${esc(h.deadline)}${h.won?' · <b style="color:var(--acc)">🏆 победа</b>':''}</div>
+    ${gRet(h,'gokz')}${gRet(h,'goik')}</div>
     <div class="row" style="flex-wrap:nowrap;gap:8px">${resBtn(h.id)}<button class="btn ghost sm" onclick="openAfter('${h.id}')" title="Договор, накладная, счёт, счёт-фактура, акт">📑 Победили</button><button class="btn sm" onclick='openFolder(${JSON.stringify(h.folder)})'>📂 Папка</button>
     <a class="btn ghost sm" href="/api/download/${encodeURIComponent(h.zip)}">⬇ ZIP</a></div></div>`).join('')
-    ||'<div class="empty"><b>Пакетов пока нет</b>Найдите тендер и нажмите «Подготовить документы».</div>';
+    ||(HIST.length?'<div class="empty"><b>Таких пакетов нет</b></div>':'<div class="empty"><b>Пакетов пока нет</b>Найдите тендер и нажмите «Подготовить документы».</div>');
 }
+function gRet(h,k){
+  const g=h[k],N=k==='gokz'?'ГОКЗ':'ГОИК';if(!g)return '';
+  if(g.decl)return k==='gokz'?`<div class="gret green">🟢 <b>Декларация</b> — ГОКЗ не вносили</div>`:'';
+  const sum=g.sum?fmt(Math.round(g.sum))+' сом':'сумма не указана',pct=g.pct?` (${g.pct}%)`:'';
+  const edit=`<button class="btn link sm" onclick="gSum('${h.id}','${k}',${g.sum||0})">изменить сумму</button>`;
+  if(k==='goik'&&!h.won)return `<div class="gret grey">${N}${pct} ≈ ${sum} — внесёте, если победите (при подписании договора) ${edit}</div>`;
+  if(g.returned)return `<div class="gret green">🟢 <b>${N} вернули</b> · ${sum}${pct}${g.returned_at?' · '+esc(g.returned_at):''}
+    <button class="btn link sm" onclick="gRetSet('${h.id}','${k}',false)">отменить</button></div>`;
+  return `<div class="gret red">🔴 <b>${N} ещё не вернули</b> · ${sum}${pct}${g.guess?' <span title="посчитано по объявлению">≈</span>':''}
+    <button class="btn sm" onclick="gRetSet('${h.id}','${k}',true)">✓ Вернули</button> ${edit}</div>`}
+async function gRetSet(id,k,v){if(!v&&!confirm('Снова отметить как «не вернули»?'))return;
+  const r=await api(`/api/history/${id}/guar`,{kind:k,returned:v});if(r.error){toast(r.error);return}toast(v?'🟢 Отмечено: вернули':'Отмечено: не вернули');loadHist()}
+async function gSum(id,k,cur){const v=prompt('Сумма гарантийного обеспечения, сом:',cur?Math.round(cur):'');if(v===null)return;
+  const r=await api(`/api/history/${id}/guar`,{kind:k,sum:v});if(r.error){toast(r.error);return}loadHist()}
+/* метка ГОКЗ / ГОИК у объявления */
+function guarB(t,closed){
+  const g=t.guar;if(!g){return closed?'':`<span class="gb grey" data-amt="${t.amount||0}" onclick="guarCheck('${t.id}',this)" title="Открыть карточку объявления и узнать, нужно ли ГОКЗ">ГОКЗ ?</span>`}
+  if(g.na)return '<span class="gb grey" style="cursor:default" title="Этот сайт не показывает условия — смотрите объявление">ГОКЗ — см. объявление</span>';
+  let h='';const k=g.gokz,i=g.goik,base=t.amount||0;
+  if(k){if(k.kind==='decl')h+=k.guess?`<span class="gb green" title="В карточке объявления ГОКЗ не найден — обычно это значит, что вносить его не нужно (декларация). Если сомневаетесь — откройте объявление.">Декларация*</span>`
+      :`<span class="gb green" title="${esc(k.text||'')}">Декларация</span>`;
+    else if(k.kind==='pct')h+=`<span class="gb red" title="${esc(k.text||'')}">ГОКЗ ${k.pct}%${base?' ≈ '+fmt(Math.round(base*k.pct/100))+' сом':''}</span>`;
+    else if(k.kind==='sum')h+=`<span class="gb red" title="${esc(k.text||'')}">ГОКЗ ${fmt(k.sum)} сом</span>`}
+  if(i){if(i.kind==='pct')h+=`<span class="gb red" title="Гарантийное обеспечение исполнения контракта: ${esc(i.text||'')}">ГОИК ${i.pct}%</span>`;
+    else if(i.kind==='sum')h+=`<span class="gb red" title="Гарантийное обеспечение исполнения контракта">ГОИК ${fmt(i.sum)} сом</span>`}
+  return h}
+async function guarCheck(id,el){el.textContent='проверяю…';el.style.pointerEvents='none';
+  const r=await api('/api/guar/check',{ids:[id]});if(!r.guar){el.textContent='ГОКЗ ?';el.style.pointerEvents='';toast(r.error||'Не удалось проверить');return}
+  el.outerHTML=guarB({id,guar:r.guar,amount:+el.dataset.amt||0})}
 
 
 
@@ -1663,7 +1726,7 @@ function catName(c){if(c==='mine')return 'Мои категории';if(c.starts
   const p=CATS&&CATS.presets.find(x=>'p:'+x.id===c);return p?p.icon+' '+p.name:c.slice(2)}
 function jobCard(j){
   const flt=[j.sites&&j.sites.length?'Сайты: '+j.sites.map(id=>(AUTO.sources.find(x=>x.id===id)||{}).name||id).join(', '):'Все сайты',
-    j.types&&j.types.length?j.types.join(', '):'',j.min||j.max?`Сумма ${j.min?'от '+fmt(j.min):''} ${j.max?'до '+fmt(j.max):''}`:'',j.exclude?'Кроме: '+j.exclude:''].filter(Boolean).join(' · ');
+    j.types&&j.types.length?j.types.join(', '):'',j.guar==='nogokz'?'🟢 только без ГОКЗ':'',j.min||j.max?`Сумма ${j.min?'от '+fmt(j.min):''} ${j.max?'до '+fmt(j.max):''}`:'',j.exclude?'Кроме: '+j.exclude:''].filter(Boolean).join(' · ');
   return `<div class="job"><div class="jm"><h3>${esc(j.name)}<span class="jst ${j.state}">${esc(j.state_ru)}</span>${j.new?`<span class="nbadge">+${j.new} новых</span>`:''}</h3>
     <div class="sub">${esc(jobWhat(j))}</div><div class="sub">${esc(flt)}</div>
     <div class="sub">Ищет ${IVL[j.interval]||j.interval+' мин'} · срок: ${esc(j.duration_ru)}${j.ends?' (до '+esc(j.ends_ru)+')':''}</div>
@@ -1701,6 +1764,7 @@ async function jobForm(id){
     <div class="chips" id="jSites">${AUTO.sources.map(x=>`<span class="chip ${j.sites.includes(x.id)?'on':''}" data-v="${esc(x.id)}">${esc(x.name)}</span>`).join('')||'<span class="sub">Нет сайтов для поиска — добавьте в «Сайты и пароли»</span>'}</div>
     <label class="f">Вид закупки <span class="sub">(ничего не отмечено — любой)</span></label>
     <div class="chips" id="jTypes">${['Товары','Работы','Услуги'].map(x=>`<span class="chip ${j.types.includes(x)?'on':''}" data-v="${x}">${x}</span>`).join('')}</div>
+    <label class="tog" style="margin-top:12px"><input type="checkbox" id="jGuar" ${j.guar==='nogokz'?'checked':''}> <span>🟢 Только без ГОКЗ <span class="sub">(где достаточно декларации — не нужно вносить деньги)</span></span></label>
     <div class="g2"><div><label class="f">Как часто искать</label><select id="jIvl">${Object.entries(IVL).map(([v,l])=>`<option value="${v}" ${+v===j.interval?'selected':''}>${l[0].toUpperCase()+l.slice(1)}</option>`).join('')}</select>
       <div class="help">Чаще — быстрее узнаете о новом тендере</div></div>
       <div><label class="f">Сколько времени работать</label><div class="chips" id="jDur">${DUR.map(([v,l])=>`<span class="chip ${v===dur?'on':''}" data-v="${v}">${l}</span>`).join('')}</div>
@@ -1721,16 +1785,17 @@ async function saveJob(id){
   const cats=on('#jCats'),words=$('#jWords').value.trim();
   let name=$('#jName').value.trim();if(!name)name=words?words.split(',')[0].trim():(cats.length?catName(cats[0]).replace(/^\S+\s/,''):'Автопоиск');
   const body={id:id||undefined,name,cats,words,exclude:$('#jExcl').value.trim(),min:+$('#jMin').value||0,max:+$('#jMax').value||0,
-    sites:on('#jSites'),types:on('#jTypes'),interval:+$('#jIvl').value,duration:(on('#jDur')[0]||'week'),until:$('#jUntil').value,
+    sites:on('#jSites'),types:on('#jTypes'),guar:$('#jGuar').checked?'nogokz':'',interval:+$('#jIvl').value,duration:(on('#jDur')[0]||'week'),until:$('#jUntil').value,
     notify:{popup:$('#jnPop').checked,phone:$('#jnPh').checked,telegram:$('#jnTg').checked},active:id?(AUTO.jobs.find(x=>x.id===id)||{}).active!==false:true};
   const r=await api('/api/auto/job',body);if(r.error){toast(r.error);return}
   $('#jbg').style.display='none';toast(id?'Сохранено ✓':'Автопоиск запущен ✓ Первые находки — через пару минут');loadAuto()}
 function openFinds(job){go('finds');if(job!==undefined){$('#fJob').dataset.want=job||'';}loadFinds()}
 function findsWindow(){const w=window.open('/?view=finds','tb_finds','width=1300,height=880');if(!w)location.href='/?view=finds'}
+function guarBucket(g){const k=g&&g.gokz;return !g?'ГОКЗ ещё не проверен':g.na?'Смотреть в объявлении':!k?'Не указано':k.kind==='decl'?'Без ГОКЗ (декларация)':k.kind==='pct'?'ГОКЗ '+k.pct+'%':'ГОКЗ — фиксированная сумма'}
 function dlBucket(d){return d==null?'Срок не указан':d<0?'Приём закрыт':d<3?'Меньше 3 дней':d<7?'3–7 дней':d<14?'1–2 недели':'Больше 2 недель'}
 function sumBucket(a){if(!a)return 'Сумма не указана';return a<1e5?'до 100 тыс.':a<5e5?'100–500 тыс.':a<1e6?'0,5–1 млн':a<5e6?'1–5 млн':'больше 5 млн'}
 function gkeys(t,g){return g==='by_site'?[t.source_name||'Госзакупки КР']:g==='by_job'?(t.job_names.length?t.job_names:['Удалённое задание'])
-  :g==='by_cat'?(t.cat_list.length?t.cat_list:['Без категории']):g==='by_deadline'?[dlBucket(t.days_left)]:g==='by_sum'?[sumBucket(t.amount)]:[t.type||'Не указано']}
+  :g==='by_cat'?(t.cat_list.length?t.cat_list:['Без категории']):g==='by_guar'?[guarBucket(t.guar)]:g==='by_deadline'?[dlBucket(t.days_left)]:g==='by_sum'?[sumBucket(t.amount)]:[t.type||'Не указано']}
 async function loadFinds(){
   const want=$('#fJob').dataset.want;if(want!==undefined){delete $('#fJob').dataset.want;$('#fJob').value=want;if($('#fJob').value!==want){$('#fJob').innerHTML+=`<option value="${esc(want)}">…</option>`;$('#fJob').value=want}}
   const q=new URLSearchParams({q:$('#fQ').value.trim(),job:$('#fJob').value,sort:$('#fSort').value,only_new:$('#fNew').checked?1:0,closed:$('#fClosed').checked?1:0});
@@ -1763,7 +1828,7 @@ function findRow(t){
   return `<tr class="${t.is_new?'isnew':''} ${t.closed?'closed':''}" id="fr-${esc(t.id)}"><td><button class="star ${t.fav?'on':''}" onclick="toggleFav('${t.id}',this)" title="В избранное">${t.fav?'★':'☆'}</button></td>
     <td style="max-width:460px">${t.is_new?'<span class="newb">НОВОЕ</span>':''}<a class="tn" href="${t.url}" target="_blank" onclick="findsMark('seen',['${t.id}'],1)">${esc(t.name)}</a>
       <div class="sub"><span class="srcb">${esc(t.source_name)}</span> № ${esc(t.number||'')} · ${esc(t.type||'')}${t.region?' · '+esc(t.region):''}</div>
-      ${(t.cat_list||[]).slice(0,3).map(x=>`<span class="tag">${esc(x)}</span>`).join('')}${t.prepared?`<div class="done">✓ Пакет подготовлен ${t.prepared.date}</div>`:''}</td>
+      ${(t.cat_list||[]).slice(0,3).map(x=>`<span class="tag">${esc(x)}</span>`).join('')}<div>${guarB(t,t.closed)}</div>${t.prepared?`<div class="done">✓ Пакет подготовлен ${t.prepared.date}</div>`:''}</td>
     <td>${esc(t.org||'')}</td><td class="num">${t.amount?fmt(t.amount):'<span class="sub">не указана</span>'}</td>
     <td style="white-space:nowrap">${esc(t.deadline||'')}<br>${t.closed?'<span class="dl late">приём закрыт</span>':leftBadge(t.days_left)}</td>
     <td class="sub" style="white-space:nowrap">${esc(t.found_ru)}<br>${esc((t.job_names||[]).join(', '))}</td>

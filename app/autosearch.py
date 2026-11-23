@@ -50,6 +50,7 @@ def normalize(job: dict, old: dict | None = None) -> dict:
         "until": (job.get("until") or "").strip()[:10],
         "notify": {k: bool((job.get("notify") or {}).get(k, d)) for k, d in
                    (("popup", True), ("phone", True), ("telegram", True))},
+        "guar": "nogokz" if job.get("guar") == "nogokz" else "",
         "active": bool(job.get("active", True)),
         "created": old.get("created") or time.time(),
         "started": old.get("started") or time.time(),
@@ -178,6 +179,22 @@ def sum_bucket(a):
     return "Сумма не указана"
 
 
+def guar_bucket(t):
+    g = t.get("guar")
+    k = (g or {}).get("gokz")
+    if not g:
+        return "ГОКЗ ещё не проверен"
+    if g.get("na"):
+        return "Смотреть в объявлении"
+    if not k:
+        return "Не указано"
+    if k["kind"] == "decl":
+        return "Без ГОКЗ (декларация)"
+    if k["kind"] == "pct":
+        return f"ГОКЗ {k['pct']:g}%"
+    return "ГОКЗ — фиксированная сумма"
+
+
 def stats(items: list, job_names: dict) -> dict:
     """Сводка: сколько и на какую сумму — по сайтам, заданиям, категориям, срокам и размеру суммы."""
     def group(keyf, order=None):
@@ -207,6 +224,7 @@ def stats(items: list, job_names: dict) -> dict:
         "by_deadline": group(lambda t: deadline_bucket(t.get("days_left")), BUCKETS),
         "by_sum": group(lambda t: sum_bucket(t.get("amount")), [b[2] for b in SUM_BUCKETS] + ["Сумма не указана"]),
         "by_type": group(lambda t: t.get("type") or "Не указано"),
+        "by_guar": group(guar_bucket, ["Без ГОКЗ (декларация)", "ГОКЗ 0.5%", "ГОКЗ 1%", "ГОКЗ 2%", "ГОКЗ 3%", "ГОКЗ 5%"]),
     }
 
 
@@ -214,12 +232,12 @@ def to_csv(items: list, job_names: dict) -> bytes:
     """Таблица для Excel (точка с запятой, UTF-8 с BOM — Excel открывает по двойному щелчку)."""
     buf = io.StringIO()
     w = csv.writer(buf, delimiter=";")
-    w.writerow(["Найдено", "Сайт", "Номер", "Название", "Заказчик", "Вид", "Сумма, сом", "Срок подачи",
+    w.writerow(["Найдено", "Сайт", "Номер", "Название", "Заказчик", "Вид", "Сумма, сом", "ГОКЗ", "Срок подачи",
                 "Осталось дней", "Категории", "Задание", "Ссылка"])
     for t in items:
         w.writerow([datetime.fromtimestamp(t.get("found_ts", 0)).strftime("%d.%m.%Y %H:%M") if t.get("found_ts") else "",
                     t.get("source_name", ""), t.get("number", ""), t.get("name", ""), t.get("org", ""), t.get("type", ""),
-                    f'{t.get("amount") or 0:.2f}'.replace(".", ","), t.get("deadline", ""),
+                    f'{t.get("amount") or 0:.2f}'.replace(".", ","), guar_bucket(t), t.get("deadline", ""),
                     "" if t.get("days_left") is None else int(t["days_left"]),
                     ", ".join(t.get("cat_list") or []), ", ".join(job_names.get(j, "") for j in t.get("jobs", [])),
                     t.get("url", "")])

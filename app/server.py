@@ -27,6 +27,7 @@ import tunnel as tunnel_mod  # noqa: E402
 import scraper  # noqa: E402
 import categories as catlib  # noqa: E402
 import autosearch as autos  # noqa: E402
+import guar as guarlib  # noqa: E402
 import results as tresults  # noqa: E402
 import samples  # noqa: E402
 import search  # noqa: E402
@@ -90,6 +91,7 @@ F_FAV = os.path.join(DATA, "favorites.json")
 F_ORGBANK = os.path.join(DATA, "org_bank.json")
 F_ORGBUYER = os.path.join(DATA, "org_buyer.json")
 F_AUTO = os.path.join(DATA, "autosearch.json")      # задания автопоиска и находки
+F_GUAR = os.path.join(DATA, "guarantees.json")      # ГОКЗ / ГОИК по объявлениям (из карточек)
 TEMPLATES_AFTER = os.path.join(DATA, "templates_after")
 os.makedirs(TEMPLATES_AFTER, exist_ok=True)
 DOC_COUNTER = documents.OutNumber(os.path.join(DATA, "doc_counter.json"))
@@ -812,6 +814,20 @@ def results():
     want = b.get("sources")
     if want:
         uniq = [t for t in uniq if (t.get("source") or "gov") in want]
+    gstore = load(F_GUAR, {})
+    attach_guar(uniq, gstore)
+    gf = b.get("guar") or ""
+    guar_pending = 0
+    if gf:
+        unknown = [t for t in uniq if t["guar"] is None and _is_open(t)]
+        guar_pending = len(unknown)
+        if unknown:   # проверим их в первую очередь
+            q = [t["id"] for t in unknown if t["id"] not in _guar["queue"]]
+            _guar["queue"] = q[:200] + _guar["queue"]
+
+        def gk(t):
+            return ((t.get("guar") or {}).get("gokz") or {}).get("kind")
+        uniq = [t for t in uniq if (gk(t) == "decl") == (gf == "nogokz") and gk(t)]
     hist, fav = load(F_HISTORY, {}), load(F_FAV, {})
     for t in uniq:
         t.setdefault("source_name", "Госзакупки КР")
@@ -827,7 +843,8 @@ def results():
     if not b.get("only_open", True):
         open_, closed = open_ + closed, []
     return jsonify(items=open_[:500], total_open=len(open_), closed=closed[:150], total_cached=len(tenders), query=query, cat=cat,
-                   src_counts=src_counts, sources=[{"id": x["id"], "name": x["name"]} for x in search_sources()])
+                   src_counts=src_counts, sources=[{"id": x["id"], "name": x["name"]} for x in search_sources()],
+                   guar_pending=guar_pending)
 
 
 # ---------------------------------------------------------------- избранное
@@ -881,6 +898,7 @@ def favorites():
         t["method_ru"] = scraper.METHODS_RU.get(t.get("method", ""), t.get("method", ""))
         t["prepared"] = hist.get(tid)
         items.append(t)
+    attach_guar(items)
     items.sort(key=lambda x: (x["days_left"] is None or x["days_left"] < 0,
                               x["days_left"] if x["days_left"] is not None else 1e9))
     return jsonify(items=items, refreshing=state.get("fav_running", False), log=state.get("fav_log", ""))
@@ -908,6 +926,7 @@ def _refresh_favorites():
             state["fav_log"] = f"Проверяю {i} из {len(fav)}: {t.get('name', '')[:60]}"
             try:
                 det = scraper.fetch_detail(t, session)
+                guar_put({**t, "id": tid}, det)
                 f = det.get("fields", {})
                 if f.get("_deadline"):
                     t["deadline"] = f["_deadline"]
@@ -945,8 +964,15 @@ def detail(tid):
         det = {"fields": {}, "lots": [{"number": "1", "name": t["name"], "amount": t["amount"]}],
                "requirements": [], "attachments": [], "warning": f"Карточку не удалось загрузить: {e}"}
     t["detail"] = det
+    g = guar_put(t, det) if det.get("fields") else None
+    t["guar"] = g
     pct = re.search(r"(\d+(?:[.,]\d+)?)\s*%", (det.get("fields") or {}).get("_gopp", "") or "")
-    pre = {"percent": pct.group(1).replace(",", ".") if pct else "", **load(F_ORGBANK, {}).get(t.get("org", ""), {})}
+    gk = (g or {}).get("gokz") or {}
+    pct_v = pct.group(1).replace(",", ".") if pct else (str(gk["pct"]) if gk.get("kind") == "pct" else "")
+    pre = {"percent": pct_v, **load(F_ORGBANK, {}).get(t.get("org", ""), {})}
+    if gk.get("kind") == "sum":
+        pre["amount"] = gk["sum"]
+    pre["decl"] = gk.get("kind") == "decl"
     remembered = load(F_ORGBANK, {}).get(t.get("org", ""), {})
     bk = det.get("bank") or {}
     if bk.get("found"):  # найденное к этому тендеру надёжнее запомненного
@@ -1037,12 +1063,33 @@ def prepare(tid):
         traceback.print_exc()
         return jsonify(error=str(e)), 500
     hist = load(F_HISTORY, {})
+    old = dict(hist.get(tid) or {})          # при повторной подготовке не теряем отметку «ГОКЗ вернули»
     hist[tid] = {"date": time.strftime("%d.%m.%Y %H:%M"), "folder": folder, "zip": zpath,
                  "total": offer["total"], "name": t.get("name", ""), "number": t.get("number", ""),
                  "org": t.get("org", ""), "deadline": t.get("deadline", ""), "url": t.get("url", ""),
                  "prices": [l["price"] for l in lots], "delivery": offer["delivery"], "warranty": offer["warranty"],
                  "lots": lots, "place": next((l.get("place") for l in det.get("lots", []) if l.get("place")), ""),
                  "lib_files": [{"path": f["path"], "type": f["type"]} for f in lib["files"]]}
+    # ГОКЗ: что внесли за участие — держим в отчётах, пока не вернут
+    gl = (t.get("guar") or load(F_GUAR, {}).get(tid) or {})
+    gk = gl.get("gokz") or {}
+    try:
+        g_amt = float(str(g.get("amount") or "").replace(" ", "").replace(",", ".") or 0)
+    except ValueError:
+        g_amt = 0
+    g_pct = g.get("percent") or (gk.get("pct") if gk.get("kind") == "pct" else "")
+    if not g_amt and g_pct:
+        try:
+            g_amt = round(float(t.get("amount") or 0) * float(str(g_pct).replace(",", ".")) / 100, 2)
+        except ValueError:
+            g_amt = 0
+    if not g_amt and gk.get("kind") == "sum":
+        g_amt = gk["sum"]
+    hist[tid]["gokz"] = old.get("gokz") if (old.get("gokz") or {}).get("returned") else (
+        {"sum": g_amt, "pct": g_pct, "returned": False} if g_amt or g_pct else {"decl": True} if gk.get("kind") == "decl" else None)
+    gi = gl.get("goik") or {}
+    hist[tid]["goik"] = old.get("goik") or ({"pct": gi.get("pct"), "returned": False} if gi.get("kind") == "pct" else
+                                            {"sum": gi.get("sum"), "returned": False} if gi.get("kind") == "sum" else None)
     save(F_HISTORY, hist)
     track_add(tid, t, auto=True)
     return jsonify(folder=folder, zip=os.path.basename(zpath), files=[os.path.relpath(f, folder) for f in files],
@@ -1050,15 +1097,71 @@ def prepare(tid):
                    lib_files=[{"file": f["file"], "type_name": f["type_name"], "why": f.get("why", "")} for f in lib["files"]])
 
 
+def _hist_guar(tid, h, gstore=None):
+    """ГОКЗ/ГОИК пакета: сохранённые при подготовке, а для старых пакетов — из карточки объявления."""
+    gstore = load(F_GUAR, {}) if gstore is None else gstore
+    gk = h.get("gokz") if "gokz" in h else None
+    if "gokz" not in h:
+        c = (gstore.get(tid) or {}).get("gokz") or {}
+        if c.get("kind") in ("pct", "sum"):
+            planned = sum(float(l.get("planned") or 0) for l in h.get("lots", [])) or 0
+            gk = {"pct": c.get("pct", ""), "sum": guarlib.amount(c, planned), "returned": False, "guess": True}
+        elif c.get("kind") == "decl":
+            gk = {"decl": True}
+    gi = h.get("goik") if "goik" in h else (gstore.get(tid) or {}).get("goik")
+    if gi and "returned" not in gi:
+        gi = {"pct": gi.get("pct"), "sum": gi.get("sum"), "returned": False}
+    if gi and gi.get("pct") and not gi.get("sum") and h.get("total"):
+        gi = {**gi, "sum": round(float(h["total"]) * float(gi["pct"]) / 100, 2)}   # ГОИК — от цены договора
+    return gk, gi or None
+
+
 @app.get("/api/history")
 def history():
     hist = load(F_HISTORY, {})
     items = []
+    tr = load(F_TRACK, {})
+    gstore = load(F_GUAR, {})
     for tid, h in hist.items():
         if os.path.exists(h.get("folder", "")):
-            items.append({"id": tid, **h, "zip": os.path.basename(h.get("zip", ""))})
+            it = {"id": tid, **h, "zip": os.path.basename(h.get("zip", ""))}
+            it["won"] = bool(((tr.get(tid) or {}).get("summary") or {}).get("win"))
+            it["gokz"], it["goik"] = _hist_guar(tid, h, gstore)
+            items.append(it)
     items.sort(key=lambda x: x.get("date", "")[6:10] + x.get("date", "")[3:5] + x.get("date", "")[:2] + x.get("date", "")[11:], reverse=True)
-    return jsonify(items=items)
+    owe = [(i, k) for i in items for k in ("gokz", "goik")
+           if (i.get(k) or {}).get("returned") is False and not (i.get(k) or {}).get("decl") and (k == "gokz" or i["won"])]
+    return jsonify(items=items, owe_count=len(owe), owe_sum=sum(float((i[k] or {}).get("sum") or 0) for i, k in owe))
+
+
+@app.post("/api/history/<tid>/guar")
+def history_guar(tid):
+    """Отметить: ГОКЗ / ГОИК вернули (или не вернули), поправить сумму."""
+    b = request.json or {}
+    kind = b.get("kind")
+    if kind not in ("gokz", "goik"):
+        return jsonify(error="?"), 400
+    hist = load(F_HISTORY, {})
+    h = hist.get(tid)
+    if not h:
+        return jsonify(error="Пакет не найден"), 404
+    g = dict(_hist_guar(tid, h)[0 if kind == "gokz" else 1] or {})
+    if "returned" in b:
+        g["returned"] = bool(b["returned"])
+        g["returned_at"] = time.strftime("%d.%m.%Y") if g["returned"] else ""
+    if "sum" in b:
+        try:
+            g["sum"] = max(0.0, float(str(b["sum"]).replace(" ", "").replace(",", ".")))
+            g.pop("guess", None)
+            g.pop("decl", None)
+            g.setdefault("returned", False)
+        except ValueError:
+            return jsonify(error="Сумма — числом"), 400
+    if b.get("paid_at"):
+        g["paid_at"] = str(b["paid_at"])[:10]
+    h[kind] = g
+    save(F_HISTORY, hist)
+    return jsonify(ok=True, guar=g)
 
 
 @app.get("/api/download/<path:name>")
@@ -2083,6 +2186,130 @@ def bk_restore():
 
 
 
+# ---------------------------------------------------------------- ГОКЗ / ГОИК
+_guar = {"lock": threading.Lock(), "queue": [], "now": "", "checked": 0}
+
+
+def _guar_can_guess(t):
+    k = t.get("kind") or scraper.detect_kind(t.get("url", ""))
+    return k not in ("tenderskg", "generic") and "tenders.kg" not in t.get("url", "")
+
+
+def guar_put(t, det):
+    """Запомнить ГОКЗ/ГОИК по карточке объявления."""
+    g = guarlib.parse(det, can_guess=_guar_can_guess(t))
+    if not det.get("fields") and det.get("warning"):
+        g["na"] = True               # сайт без карточек — смотреть в объявлении
+    g["at"] = time.time()
+    with _guar["lock"]:
+        store = load(F_GUAR, {})
+        store[t["id"]] = g
+        if len(store) > 8000:   # старые проверки — убираем
+            for k in sorted(store, key=lambda x: store[x].get("at", 0))[:len(store) - 6000]:
+                store.pop(k)
+        save(F_GUAR, store)
+    return g
+
+
+def _guar_get(store, t):
+    g = store.get(t["id"])
+    if g and not g.get("err"):
+        return g
+    return None
+
+
+def attach_guar(items, store=None):
+    store = load(F_GUAR, {}) if store is None else store
+    for t in items:
+        t["guar"] = _guar_get(store, t)
+    return items
+
+
+def guar_fetch(t):
+    try:
+        det = scraper.fetch_detail(t, session)
+        return guar_put(t, det)
+    except Exception as e:
+        with _guar["lock"]:
+            store = load(F_GUAR, {})
+            store[t["id"]] = {"err": str(e)[:120], "at": time.time()}
+            save(F_GUAR, store)
+        return None
+
+
+def guar_ensure(tenders, limit=40):
+    """Для автопоиска: сразу проверить ГОКЗ у объявлений, где он ещё неизвестен."""
+    store = load(F_GUAR, {})
+    n = 0
+    for t in tenders:
+        if _guar_get(store, t) is None and n < limit:
+            guar_fetch(t)
+            n += 1
+            time.sleep(0.5)
+    return attach_guar(tenders)
+
+
+def _is_open(t, now=None):
+    now = now or datetime.now()
+    dl = scraper.parse_date(t.get("deadline", ""))
+    st = t.get("status") or ""
+    return (not dl or dl >= now) and (not st or st == "Приём заявок")
+
+
+def guar_loop():
+    """Фоном читаем карточки открытых объявлений и запоминаем ГОКЗ/ГОИК (вежливо: по одному, с паузой)."""
+    time.sleep(20)
+    while True:
+        try:
+            if state["running"] or _auto["running"]:
+                time.sleep(10)
+                continue
+            store = load(F_GUAR, {})
+            now_ts, now = time.time(), datetime.now()
+            cache = {t["id"]: t for t in load(F_CACHE, [])}
+
+            def need(tid):
+                g = store.get(tid)
+                return g is None or (g.get("err") and now_ts - g.get("at", 0) > 6 * 3600)
+            order = list(dict.fromkeys(_guar["queue"] + list(load(F_FAV, {}))
+                                       + list(load(F_AUTO, {}).get("finds", {}))))
+            rest = sorted((t for t in cache.values() if _is_open(t, now)),
+                          key=lambda x: -((scraper.parse_date(x.get("published", "")) or datetime(2000, 1, 1)) - datetime(2000, 1, 1)).total_seconds())
+            todo = [cache[i] for i in order if i in cache and need(i)] + [t for t in rest if need(t["id"]) and t["id"] not in order]
+            todo = [t for t in todo if (t.get("kind") or "") != "generic"][:15]
+            if not todo:
+                time.sleep(30)
+                continue
+            for t in todo:
+                if state["running"] or _auto["running"]:
+                    break
+                _guar["now"] = t["id"]
+                guar_fetch(t)
+                _guar["checked"] += 1
+                if t["id"] in _guar["queue"]:
+                    _guar["queue"].remove(t["id"])
+                time.sleep(1.5)
+            _guar["now"] = ""
+        except Exception:
+            traceback.print_exc()
+            time.sleep(30)
+
+
+@app.post("/api/guar/check")
+def guar_check():
+    """Проверить ГОКЗ: один — сразу (нажали «ГОКЗ ?»), много — вперёд очереди."""
+    ids = (request.json or {}).get("ids") or []
+    if len(ids) == 1:
+        t = next((x for x in load(F_CACHE, []) if x["id"] == ids[0]), None) or load(F_FAV, {}).get(ids[0])
+        if not t:
+            return jsonify(error="Объявление не найдено"), 404
+        g = guar_fetch(t)
+        return jsonify(guar=g, error="" if g else "Карточка не открылась — попробуйте позже")
+    q = [i for i in ids if i not in _guar["queue"]]
+    _guar["queue"] = q[:300] + _guar["queue"]
+    return jsonify(ok=True, queued=len(_guar["queue"]))
+
+
 # ---------------------------------------------------------------- автопоиск
 _auto = {"running": "", "log": "", "lock": threading.Lock(), "kick": set()}
 
@@ -2210,6 +2437,10 @@ def run_auto_job(jid, manual=False):
                 err = f"Ошибка поиска: {str(e).splitlines()[0][:200]}"
         tenders = _merge_cache(items) if items else load(F_CACHE, [])
         hits = _job_hits(job, tenders, user_cats)
+        if job.get("guar") == "nogokz":   # только без ГОКЗ: неизвестные проверяем сразу
+            _auto["log"] = "проверяю ГОКЗ в карточках…"
+            guar_ensure(hits, limit=40)
+            hits = [t for t in hits if ((t.get("guar") or {}).get("gokz") or {}).get("kind") == "decl"]
         store = load(F_AUTO, {})                         # перечитываем: пока искали, могли поменять
         job = next((j for j in store.get("jobs", []) if j["id"] == jid), None)
         if not job:
@@ -2368,6 +2599,7 @@ def _finds_items(args):
     settings.update(load(F_SETTINGS, {}))
     cache = {t["id"]: t for t in load(F_CACHE, [])}
     hist, fav = load(F_HISTORY, {}), load(F_FAV, {})
+    gstore = load(F_GUAR, {})
     now = datetime.now()
     job, site, q = args.get("job", ""), args.get("site", ""), (args.get("q") or "").strip().lower()
     only_new = args.get("only_new") in ("1", "true")
@@ -2404,6 +2636,7 @@ def _finds_items(args):
         t["found_ru"] = datetime.fromtimestamp(f["found"]).strftime("%d.%m %H:%M")
         t["prepared"] = hist.get(tid)
         t["fav"] = tid in fav
+        t["guar"] = _guar_get(gstore, t)
         out.append(t)
     sort = args.get("sort", "found")
     keyf = {"found": lambda x: -x["found_ts"], "amount": lambda x: -(x.get("amount") or 0),
@@ -2516,6 +2749,7 @@ def main():
         log = open(os.path.join(DATA, "tenderbot.log"), "a", encoding="utf-8", buffering=1)
         sys.stdout = sys.stderr = log
     threading.Thread(target=auto_loop, daemon=True).start()
+    threading.Thread(target=guar_loop, daemon=True).start()
     threading.Thread(target=results_loop, daemon=True).start()
     threading.Thread(target=update_loop, daemon=True).start()
     threading.Thread(target=license_loop, daemon=True).start()
