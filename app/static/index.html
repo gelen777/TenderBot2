@@ -137,6 +137,30 @@ td a.tn{color:var(--ink);text-decoration:none;font-weight:600}td a.tn:hover{colo
 .dl.ok{background:var(--acc2);color:var(--acc)}.dl.soon{background:var(--warn2);color:var(--warn)}.dl.late{background:var(--red2);color:var(--red)}
 .done{font-size:12px;color:var(--acc);font-weight:600;margin-top:3px}
 .empty{padding:46px 20px;text-align:center;color:var(--muted)}
+/* автопоиск */
+.job{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:12px;background:var(--card);display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
+.job .jm{flex:1 1 340px;min-width:0}.job h3{margin:0 0 4px;font-size:16px}.job .ja{display:flex;gap:6px;flex-wrap:wrap;flex:0 0 auto}
+.jst{display:inline-block;font-size:12px;font-weight:700;border-radius:20px;padding:1px 10px;margin-left:6px;vertical-align:2px}
+.jst.active{background:var(--acc2);color:var(--acc)}.jst.running{background:#fff4d6;color:#8a5a00;animation:pl 1.2s infinite}
+.jst.paused{background:#eef1ec;color:var(--muted)}.jst.finished{background:#f0eef7;color:#5b4a8a}
+@keyframes pl{50%{opacity:.55}}
+.jnums{display:flex;gap:18px;flex-wrap:wrap;margin-top:8px}.jnums div{font-size:12px;color:var(--muted)}.jnums b{display:block;font-size:17px;color:var(--ink)}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px}.kpi small{color:var(--muted);font-size:12px}.kpi b{display:block;font-size:22px;line-height:1.3}
+.kpi.acc b{color:var(--acc)}
+.gbar{display:grid;grid-template-columns:minmax(120px,220px) 1fr auto;gap:4px 12px;align-items:center;font-size:13px;cursor:pointer;padding:4px 6px;border-radius:6px}
+.gbar:hover{background:var(--acc2)}.gbar.on{background:var(--acc2);font-weight:600}
+.gbar .bar{height:10px;border-radius:5px;background:var(--line);overflow:hidden}.gbar .bar i{display:block;height:100%;background:var(--acc);border-radius:5px}
+.gbar .gv{white-space:nowrap;text-align:right;color:var(--muted)}.gbar .gv b{color:var(--ink)}
+.grp-h{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;padding:12px 4px 6px;border-bottom:2px solid var(--acc);margin-top:8px}
+.grp-h h3{margin:0;font-size:15px}.grp-h span{color:var(--muted);font-size:13px}
+.newb{display:inline-block;background:#e9541f;color:#fff;font-size:10px;font-weight:800;border-radius:4px;padding:0 5px;margin-right:5px;vertical-align:1px}
+tr.isnew td{background:#fffaf0}
+.nbadge{display:inline-block;background:#e9541f;color:#fff;border-radius:10px;font-size:11px;font-weight:800;padding:0 7px;margin-left:4px}
+body.solo aside,body.solo #licBar,body.solo #updBar{display:none!important}body.solo .solo-hide{display:none!important}
+body:not(.solo) .solo-only{display:none!important}
+@media(max-width:1000px){.kpis{grid-template-columns:1fr 1fr}}
+@media(max-width:700px){.gbar{grid-template-columns:1fr auto}.gbar .bar{grid-column:1/-1;order:3}.job .ja{width:100%}.job .ja .btn{flex:1}}
 .empty b{display:block;font-size:16px;color:var(--ink);margin-bottom:6px}
 /* модалки */
 .mbg{position:fixed;inset:0;background:rgba(15,25,22,.5);display:none;align-items:flex-start;justify-content:center;padding:34px 20px;overflow:auto;z-index:20}
@@ -250,6 +274,7 @@ body.remote .pc-only{display:none!important}
     <button data-p="fav" id="nv-fav"><span class="ic">⭐</span><span class="t">Избранное <small id="favCount"></small></span></button>
     <button data-p="packs" id="nv-packs"><span class="ic">📁</span><span class="t">Готовые пакеты</span></button>
     <button data-p="rq" id="nv-rq" class="dsk"><span class="ic">🏦</span><span class="t">Реквизиты заказчиков</span></button>
+    <button data-p="auto" id="nv-auto" class="dsk"><span class="ic">🤖</span><span class="t">Автопоиск <small id="autoBadge"></small></span></button>
     <button data-p="res" id="nv-res"><span class="ic">🏁</span><span class="t">Вскрытие и итоги <small id="resCount"></small></span></button>
     <button data-p="more" id="nv-more" class="mob-only"><span class="ic">☰</span><span class="t">Ещё</span></button>
     <div class="nav-h">Прочее</div>
@@ -427,6 +452,54 @@ body.remote .pc-only{display:none!important}
 </section>
 
 <!-- =================== ЕЩЁ (телефон) =================== -->
+<!-- =================== АВТОПОИСК =================== -->
+<section class="page" id="p-auto">
+  <div class="ph"><h1>🤖 Автопоиск</h1>
+    <p>Программа сама ищет тендеры по расписанию — сутки, неделю, месяц или всегда — и складывает всё найденное в «Находки»:
+      с разбивкой по сайтам, суммам, срокам и заданиям. О новых тендерах сообщает в окне, на телефон и в Telegram.</p></div>
+  <div class="row" style="gap:10px;margin-bottom:14px">
+    <button class="btn big" onclick="jobForm()">＋ Новое задание</button>
+    <button class="btn big ghost" onclick="openFinds()">📥 Находки <span id="autoBadge2"></span></button>
+    <button class="btn ghost dsk" onclick="findsWindow()" title="Отдельное окно — можно держать сбоку">⧉ Находки в отдельном окне</button>
+  </div>
+  <div id="autoRun" class="note warn" style="display:none"></div>
+  <div id="jobs"></div>
+  <div class="card" id="autoTips"><h2>Чтобы автопоиск работал постоянно</h2>
+    <ul style="margin:8px 0 0;padding-left:20px;line-height:1.8">
+      <li>Компьютер должен быть включён, программа — запущена. Окно можно закрыть: пока есть включённые задания, программа работает в фоне (значок рядом с часами).</li>
+      <li>Чтобы автопоиск сам продолжался после перезагрузки компьютера — включите «Запускать вместе с Windows»: <a href="#" onclick="go('notif');return false">Настройки → Уведомления</a>.</li>
+      <li>Чтобы сообщения приходили на телефон — <a href="#" onclick="go('phone');return false">подключите телефон</a> или Telegram.</li>
+      <li>Задания выполняются по очереди. Если вы в это время ищете вручную — автопоиск подождёт.</li></ul></div>
+</section>
+
+<!-- =================== НАХОДКИ =================== -->
+<section class="page" id="p-finds">
+  <div class="row solo-hide" style="margin-bottom:6px"><a href="#" class="back" onclick="go('auto');return false">← Автопоиск</a></div>
+  <div class="ph"><h1>📥 Находки автопоиска</h1><p id="fLive" class="sub"></p></div>
+  <div class="kpis" id="fKpi"></div>
+  <div class="card">
+    <div class="row" style="gap:10px;align-items:flex-end">
+      <div style="flex:1 1 220px"><label class="f" style="margin-top:0">Поиск по находкам</label><input type="text" id="fQ" placeholder="название, заказчик, №" oninput="clearTimeout(window._fq);window._fq=setTimeout(loadFinds,350)"></div>
+      <div style="flex:0 1 200px"><label class="f" style="margin-top:0">Задание</label><select id="fJob" onchange="loadFinds()"><option value="">Все задания</option></select></div>
+      <div style="flex:0 1 190px"><label class="f" style="margin-top:0">Сортировка</label><select id="fSort" onchange="loadFinds()">
+        <option value="found">Сначала новые находки</option><option value="amount">Сначала дорогие</option><option value="deadline">Сначала срочные</option></select></div>
+    </div>
+    <div class="row" style="gap:14px;margin-top:10px;align-items:center">
+      <label class="tog"><input type="checkbox" id="fNew" onchange="loadFinds()"> Только новые</label>
+      <label class="tog"><input type="checkbox" id="fClosed" onchange="loadFinds()"> Показывать закрытые</label>
+      <span style="flex:1"></span>
+      <button class="btn ghost sm" onclick="findsMark('seen_all')">✓ Отметить все просмотренными</button>
+      <button class="btn ghost sm" onclick="findsExport()">⬇ В Excel</button>
+    </div>
+    <label class="f">Разложить по</label>
+    <div class="chips" id="fGroup">
+      <span class="chip on" data-v="by_site">Сайтам</span><span class="chip" data-v="by_sum">Сумме</span><span class="chip" data-v="by_deadline">Сроку</span>
+      <span class="chip" data-v="by_job">Заданиям</span><span class="chip" data-v="by_cat">Категориям</span><span class="chip" data-v="by_type">Товары / работы / услуги</span></div>
+    <div id="fBars" style="margin-top:12px"></div>
+  </div>
+  <div id="fList"></div>
+</section>
+
 <section class="page" id="p-more">
   <div class="ph"><h1>Ещё</h1><p>Настройки и справка</p></div>
   <div class="menu">
@@ -434,6 +507,8 @@ body.remote .pc-only{display:none!important}
     <button onclick="go('cats')"><span>🏷️</span><b>Что я продаю</b><small>свои категории</small></button>
     <button onclick="go('files')"><span>📂</span><b>Документы компании</b><small>что распознано, чего не хватает</small></button>
     <button onclick="go('sites')"><span>🔐</span><b>Сайты и пароли</b><small>вход и автозаполнение</small></button>
+    <button onclick="go('auto')"><span>🤖</span><b>Автопоиск <span id="autoBadgeM"></span></b><small>ищет сам и собирает находки</small></button>
+    <button onclick="go('finds')"><span>📥</span><b>Находки автопоиска</b><small>по сайтам, суммам, срокам</small></button>
     <button onclick="go('rq')"><span>🏦</span><b>Реквизиты заказчиков</b><small>найти по названию</small></button>
     <button onclick="go('settings')"><span>⚙️</span><b>Настройки</b><small>тема, уведомления, подписка, резервная копия</small></button>
     <button onclick="go('help')"><span>❓</span><b>Справка</b><small>как пользоваться</small></button>
@@ -512,9 +587,8 @@ body.remote .pc-only{display:none!important}
         <option value="5">250 последних — быстро (~1 мин)</option><option value="20">1000 последних — обычно (~3 мин)</option>
         <option value="40">2000 последних — подробно (~6 мин)</option><option value="80">4000 последних — максимум (~12 мин)</option></select>
         <div class="help">Чем больше — тем дольше, но меньше пропусков</div></div>
-      <div><label class="f">Проверять сайт автоматически</label><select id="auto">
-        <option value="0">Нет, только по кнопке</option><option value="60">Каждый час</option><option value="180">Каждые 3 часа</option><option value="720">Два раза в день</option></select>
-        <div class="help">Работает, пока программа открыта</div></div>
+      <div><label class="f">Искать автоматически</label><button class="btn ghost" style="width:100%" onclick="go('auto')">🤖 Настроить автопоиск</button>
+        <div class="help">Задания: что искать, как часто и сколько времени</div></div>
       <div><label class="f">Окно браузера при поиске</label><select id="showBr"><option value="">Скрыто (быстрее)</option><option value="1">Показывать (видно, что делает программа)</option></select>
         <div class="help">Включите, если поиск не находит — увидите, что происходит на сайте</div></div>
     </div>  <div class="row" style="margin-top:10px"><button class="btn" onclick="saveSettings()">Сохранить</button></div></div>
@@ -675,6 +749,11 @@ body.remote .pc-only{display:none!important}
       <div><b><span>4</span>Подготовить</b>Укажите цену — получите готовый пакет документов.</div>
     </div></div>
   <div class="card faq"><h2>Частые вопросы</h2>
+    <details><summary>Как работает автопоиск?</summary><p>В разделе «🤖 Автопоиск» создайте задание: категории и/или слова, сумма, сайты, как часто искать
+      (от 15 минут до 2 раз в день) и сколько времени — сутки, 3 дня, неделю, месяц, всегда или до даты. Программа сама ищет на сайтах
+      и складывает подходящие тендеры в «Находки», где видно, сколько найдено и на какую сумму — по сайтам, срокам, размеру суммы, заданиям и категориям.
+      О новых тендерах сообщает в окне, на телефон и в Telegram. Находки можно открыть в отдельном окне и выгрузить в Excel.
+      Чтобы автопоиск шёл и после перезагрузки компьютера — включите «Запускать вместе с Windows» в Настройках → Уведомления.</p></details>
     <details open><summary>Какие документы готовит программа?</summary><ul>
       <li><b>00 Чек-лист</b> — требования заказчика и чем закрыть каждое;</li>
       <li><b>01 Конкурсная заявка</b>;</li>
@@ -738,6 +817,7 @@ body.remote .pc-only{display:none!important}
 <div class="mbg" id="abg"><div class="modal" id="amodal"></div></div>
 <div class="mbg" id="obg"><div class="modal" id="omodal" style="max-width:1100px"></div></div>
 <div class="mbg" id="winbg" style="z-index:200"><div class="modal" style="max-width:560px" id="winmodal"></div></div>
+<div class="mbg" id="jbg"><div class="modal" style="max-width:820px" id="jmodal"></div></div>
 <div class="mbg" id="sbg"><div class="modal" style="max-width:780px" id="smodal"></div></div>
 <div class="toast" id="toast"></div>
 
@@ -750,9 +830,9 @@ let S={categories:[]}, P={}, ST={}, current=null;
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2600)}
 
 /* ---------- навигация ---------- */
-const PARENT={notif:'settings',sec:'settings',phone:'settings',license:'settings',fb:'settings'};
+const PARENT={finds:'auto',notif:'settings',sec:'settings',phone:'settings',license:'settings',fb:'settings'};
 function go(p){$$('.nav button').forEach(b=>b.classList.toggle('on',b.dataset.p===(PARENT[p]||p)));$$('.page').forEach(x=>x.classList.toggle('on',x.id==='p-'+p));
-  $('main').scrollTop=0; if(p==='files')loadFiles(); if(p==='sites')loadSites(); if(p==='fav')loadFav(); if(p==='phone')loadPhone(); if(p==='packs')loadHist(); if(p==='res')loadRes(); if(p==='notif')loadNotif(); if(p==='license')loadLicense(); if(p==='rq')rqSaved(); if(p==='fb')fbList(); if(p==='sec')loadSec(); if(p==='search')openSearch(); if(p==='settings')loadSettingsPage()}
+  $('main').scrollTop=0; if(p==='files')loadFiles(); if(p==='sites')loadSites(); if(p==='fav')loadFav(); if(p==='phone')loadPhone(); if(p==='packs')loadHist(); if(p==='res')loadRes(); if(p==='notif')loadNotif(); if(p==='license')loadLicense(); if(p==='rq')rqSaved(); if(p==='fb')fbList(); if(p==='sec')loadSec(); if(p==='search')openSearch(); if(p==='settings')loadSettingsPage(); if(p==='auto'){if(!CATS)api('/api/categories').then(c=>{CATS=c;loadAuto()}).catch(()=>loadAuto());else loadAuto()} if(p==='finds')loadFinds()}
 $$('.nav button').forEach(b=>b.onclick=()=>go(b.dataset.p));
 
 function marks(){
@@ -798,7 +878,7 @@ async function saveProfile(next){
 
 /* ---------- категории ---------- */
 async function loadSettings(){S=await api('/api/settings');applyLook(S.theme,S.size);$('#pages').value=String(S.pages);if(!$('#pages').value)$('#pages').value='20';
-  $('#auto').value=String(S.auto_minutes||0);if(!$('#auto').value)$('#auto').value='0';$('#showBr').value=S.show_browser?'1':'';renderCats();renderChips();marks()}
+  $('#showBr').value=S.show_browser?'1':'';renderCats();renderChips();marks()}
 function renderCats(){
   $('#catList').innerHTML=S.categories.map((c,i)=>`<div class="cat"><div class="g3">
     <div><label class="f">Название категории</label><input type="text" value="${esc(c.name)}" oninput="S.categories[${i}].name=this.value"><div class="help">Для себя, например «Оргтехника»</div></div>
@@ -810,7 +890,7 @@ function renderCats(){
 }
 const split=v=>v.split(',').map(s=>s.trim()).filter(Boolean);
 function addCat(){S.categories.push({name:'Новая категория',keywords:[],exclude:[],active:true});renderCats();setTimeout(()=>$$('#catList .cat input')[(S.categories.length-1)*3].select(),50)}
-async function saveSettings(next){S.pages=+$('#pages').value;S.auto_minutes=+$('#auto').value;S.show_browser=!!$('#showBr').value;const {_filesOk,...body}=S;await api('/api/settings',body);renderChips();marks();toast('Сохранено ✓');if(next)go('files')}
+async function saveSettings(next){S.pages=+$('#pages').value;S.show_browser=!!$('#showBr').value;const {_filesOk,...body}=S;await api('/api/settings',body);renderChips();marks();toast('Сохранено ✓');if(next)go('files')}
 
 /* ---------- поиск ---------- */
 let SRC=[],CAT='',CATS=null,qTimer=null;
@@ -1523,7 +1603,7 @@ function renderOpening(r){
   refreshST();
 }
 async function trackSet(id,on){await api('/api/track/'+id,on?{}:{off:true});toast(on?'Слежу за итогами ✓':'Больше не слежу');refreshST()}
-async function refreshST(){try{const st=await api('/api/status');Object.assign(ST,{wins:st.wins,opened:st.opened,tracked:st.tracked});winMarks()}catch(e){}}
+async function refreshST(){try{const st=await api('/api/status');Object.assign(ST,{wins:st.wins,opened:st.opened,tracked:st.tracked,auto_new:st.auto_new,auto_active:st.auto_active});winMarks();autoMarks(st)}catch(e){}}
 function winMarks(){const w=(ST.wins||[]).length;$('#nv-res').classList.toggle('win-blink',w>0);$('#resCount').textContent=w?`🏆 ${w}`:((ST.tracked||[]).length?`${ST.tracked.length} шт.`:'')}
 async function loadRes(){
   const r=await api('/api/track');
@@ -1562,6 +1642,143 @@ async function tgSetup(){const tok=$('#tgTok').value.trim();const r=await api('/
   if(r.error){toast(r.error);if(tok)$('#tgTok').value='';return}$('#tgTok').value='';S.tg_connected=true;toast(r.ok?'✓ Telegram подключён — проверьте сообщение от бота':'Подключено, но тестовое сообщение не ушло');loadNotif()}
 async function tgOffF(){await api('/api/telegram',{off:true});S.tg_connected=false;loadNotif()}
 
+/* ---------- автопоиск ---------- */
+let AUTO={jobs:[],sources:[]},autoTimer=null,FINDS=null,FGROUP='by_site',FSEL=null;
+const DUR=[['day','Сутки'],['3days','3 дня'],['week','Неделя'],['month','Месяц'],['forever','Всегда'],['until','До даты']];
+const IVL={15:'каждые 15 минут',30:'каждые 30 минут',60:'каждый час',120:'каждые 2 часа',180:'каждые 3 часа',360:'каждые 6 часов',720:'2 раза в день'};
+const amt=x=>x?fmt(Math.round(x))+' сом':'—';
+async function loadAuto(){
+  AUTO=await api('/api/auto');
+  const run=AUTO.jobs.find(j=>j.id===AUTO.running);
+  $('#autoRun').style.display=run||AUTO.busy?'block':'none';
+  $('#autoRun').innerHTML=run?`<b>⏳ Сейчас ищет: «${esc(run.name)}»</b>${esc(AUTO.log||'')}`:AUTO.busy?'<b>Идёт ручной поиск</b>Автопоиск продолжит, когда он закончится.':'';
+  $('#jobs').innerHTML=AUTO.jobs.length?AUTO.jobs.map(jobCard).join(''):`<div class="card empty"><b>Заданий пока нет</b>
+    Создайте первое: выберите категории или впишите слова, как часто искать и сколько времени — дальше программа всё делает сама.
+    <div style="margin-top:14px"><button class="btn" onclick="jobForm()">＋ Создать задание</button></div></div>`;
+  clearTimeout(autoTimer);if($('#p-auto').classList.contains('on'))autoTimer=setTimeout(loadAuto,AUTO.running?3000:15000);
+}
+function jobWhat(j){const c=(j.cats||[]).map(catName).filter(Boolean);
+  return [c.length?'Категории: '+c.join(', '):'',j.words?'Слова: '+j.words:''].filter(Boolean).join(' · ')}
+function catName(c){if(c==='mine')return 'Мои категории';if(c.startsWith('u:'))return c.slice(2);
+  const p=CATS&&CATS.presets.find(x=>'p:'+x.id===c);return p?p.icon+' '+p.name:c.slice(2)}
+function jobCard(j){
+  const flt=[j.sites&&j.sites.length?'Сайты: '+j.sites.map(id=>(AUTO.sources.find(x=>x.id===id)||{}).name||id).join(', '):'Все сайты',
+    j.types&&j.types.length?j.types.join(', '):'',j.min||j.max?`Сумма ${j.min?'от '+fmt(j.min):''} ${j.max?'до '+fmt(j.max):''}`:'',j.exclude?'Кроме: '+j.exclude:''].filter(Boolean).join(' · ');
+  return `<div class="job"><div class="jm"><h3>${esc(j.name)}<span class="jst ${j.state}">${esc(j.state_ru)}</span>${j.new?`<span class="nbadge">+${j.new} новых</span>`:''}</h3>
+    <div class="sub">${esc(jobWhat(j))}</div><div class="sub">${esc(flt)}</div>
+    <div class="sub">Ищет ${IVL[j.interval]||j.interval+' мин'} · срок: ${esc(j.duration_ru)}${j.ends?' (до '+esc(j.ends_ru)+')':''}</div>
+    ${j.last_error?`<div class="note warn" style="margin:6px 0 0;padding:6px 10px">${esc(j.last_error)}</div>`:''}
+    <div class="jnums"><div><b>${j.count}</b>найдено</div><div><b>${amt(j.sum)}</b>на сумму</div>
+      <div><b>${esc(j.last_ru)}</b>последний поиск${j.runs?' (новых: '+j.last_new+')':''}</div>
+      ${j.state==='active'?`<div><b>${j.queued?'в очереди':'через '+esc(j.next_in)}</b>следующий</div><div><b>${esc(j.ends_in)}</b>осталось</div>`:''}</div></div>
+    <div class="ja"><button class="btn sm" onclick="openFinds('${j.id}')">📥 Находки</button>
+      ${j.state==='active'||j.state==='running'?`<button class="btn ghost sm" onclick="jobRun('${j.id}')" ${j.state==='running'?'disabled':''}>⟳ Искать сейчас</button><button class="btn ghost sm" onclick="jobAct('${j.id}','pause')">⏸ Пауза</button>`
+        :`<button class="btn ghost sm" onclick="jobAct('${j.id}','resume')">▶ ${j.state==='finished'?'Запустить снова':'Продолжить'}</button>`}
+      <button class="btn ghost sm" onclick="jobForm('${j.id}')">✎ Изменить</button>
+      <button class="btn ghost sm" onclick="jobDel('${j.id}')">🗑</button></div></div>`}
+async function jobAct(id,act){const r=await api(`/api/auto/job/${id}/${act}`,{});if(r.error)toast(r.error);loadAuto()}
+async function jobDel(id){const j=AUTO.jobs.find(x=>x.id===id);if(!confirm(`Удалить задание «${j.name}»?`))return;
+  const wf=j.count?confirm(`Удалить и его находки (${j.count} шт.)?\nОК — удалить, Отмена — оставить находки в списке`):false;
+  await api(`/api/auto/job/${id}/delete`,{with_finds:wf});loadAuto()}
+async function jobRun(id){const r=await api('/api/auto/run/'+id,{});if(r&&r.locked){toast(r.message);return}
+  toast(r.queued?'Поставил в очередь — начну, как только закончится текущий поиск':'Начинаю поиск…');setTimeout(loadAuto,1500)}
+async function jobForm(id){
+  if(!CATS)try{CATS=await api('/api/categories')}catch(e){CATS={presets:[],mine:[]}}
+  if(!AUTO.sources.length)AUTO=await api('/api/auto');
+  const j=id?AUTO.jobs.find(x=>x.id===id):{name:'',cats:[],words:'',exclude:'',sites:[],types:[],min:0,max:0,interval:60,duration:'week',until:'',notify:{popup:true,phone:true,telegram:true}};
+  const cat=(v,l,n)=>`<span class="chip ${j.cats.includes(v)?'on':''}" data-v="${esc(v)}">${esc(l)}${n!=null?` <span class="sub">${n}</span>`:''}</span>`;
+  const dur=j.duration;
+  $('#jmodal').innerHTML=`<div class="mh"><h2>${id?'Изменить задание':'Новое задание автопоиска'}</h2><button class="x" onclick="$('#jbg').style.display='none'">✕</button></div><div class="mb">
+    <label class="f" style="margin-top:0">Название</label><input type="text" id="jName" value="${esc(j.name)}" placeholder="например: Компьютеры для школ">
+    <label class="f">Что искать — категории <span class="sub">(любая из отмеченных)</span></label>
+    <div class="chips" id="jCats">${(CATS.mine||[]).length?cat('mine','⭐ Все мои категории'):''}${(CATS.mine||[]).map(c=>cat('u:'+c.name,c.name,c.count)).join('')}
+      ${(CATS.presets||[]).map(p=>cat('p:'+p.id,p.icon+' '+p.name,p.count)).join('')}</div>
+    <label class="f">и/или слова <span class="sub">(через запятую, любое из них)</span></label><input type="text" id="jWords" value="${esc(j.words)}" placeholder="например: ноутбук, принтер, картридж">
+    <label class="f">Не показывать, если есть слова</label><input type="text" id="jExcl" value="${esc(j.exclude)}" placeholder="например: ремонт, аренда">
+    <div class="g2"><div><label class="f">Сумма от, сом</label><input id="jMin" type="number" min="0" value="${j.min||''}" placeholder="любая"></div>
+      <div><label class="f">Сумма до, сом</label><input id="jMax" type="number" min="0" value="${j.max||''}" placeholder="любая"></div></div>
+    <label class="f">Сайты <span class="sub">(ничего не отмечено — все)</span></label>
+    <div class="chips" id="jSites">${AUTO.sources.map(x=>`<span class="chip ${j.sites.includes(x.id)?'on':''}" data-v="${esc(x.id)}">${esc(x.name)}</span>`).join('')||'<span class="sub">Нет сайтов для поиска — добавьте в «Сайты и пароли»</span>'}</div>
+    <label class="f">Вид закупки <span class="sub">(ничего не отмечено — любой)</span></label>
+    <div class="chips" id="jTypes">${['Товары','Работы','Услуги'].map(x=>`<span class="chip ${j.types.includes(x)?'on':''}" data-v="${x}">${x}</span>`).join('')}</div>
+    <div class="g2"><div><label class="f">Как часто искать</label><select id="jIvl">${Object.entries(IVL).map(([v,l])=>`<option value="${v}" ${+v===j.interval?'selected':''}>${l[0].toUpperCase()+l.slice(1)}</option>`).join('')}</select>
+      <div class="help">Чаще — быстрее узнаете о новом тендере</div></div>
+      <div><label class="f">Сколько времени работать</label><div class="chips" id="jDur">${DUR.map(([v,l])=>`<span class="chip ${v===dur?'on':''}" data-v="${v}">${l}</span>`).join('')}</div>
+      <input type="date" id="jUntil" value="${esc(j.until)}" style="margin-top:8px;display:${dur==='until'?'block':'none'}"></div></div>
+    <label class="f">Сообщать о новых тендерах</label>
+    <div class="row" style="gap:16px"><label class="tog"><input type="checkbox" id="jnPop" ${j.notify.popup?'checked':''}> В окне программы</label>
+      <label class="tog"><input type="checkbox" id="jnPh" ${j.notify.phone?'checked':''}> На телефон</label>
+      <label class="tog"><input type="checkbox" id="jnTg" ${j.notify.telegram?'checked':''}> В Telegram</label></div>
+    <div class="note" style="margin-top:14px">Найдёт открытые тендеры, подходящие под <b>любую</b> отмеченную категорию <b>или любое</b> слово, с учётом суммы, сайтов и вида.
+      Первый поиск — сразу после сохранения, дальше — по расписанию.</div>
+    <div class="row" style="margin-top:14px;gap:10px"><button class="btn big" onclick="saveJob('${id||''}')">${id?'Сохранить':'Запустить автопоиск'}</button>
+      <button class="btn big ghost" onclick="$('#jbg').style.display='none'">Отмена</button></div></div>`;
+  ['#jCats','#jSites','#jTypes'].forEach(sel=>$$(sel+' .chip').forEach(c=>c.onclick=()=>c.classList.toggle('on')));
+  $$('#jDur .chip').forEach(c=>c.onclick=()=>{$$('#jDur .chip').forEach(x=>x.classList.remove('on'));c.classList.add('on');$('#jUntil').style.display=c.dataset.v==='until'?'block':'none'});
+  $('#jbg').style.display='flex'}
+async function saveJob(id){
+  const on=sel=>$$(sel+' .chip.on').map(c=>c.dataset.v);
+  const cats=on('#jCats'),words=$('#jWords').value.trim();
+  let name=$('#jName').value.trim();if(!name)name=words?words.split(',')[0].trim():(cats.length?catName(cats[0]).replace(/^\S+\s/,''):'Автопоиск');
+  const body={id:id||undefined,name,cats,words,exclude:$('#jExcl').value.trim(),min:+$('#jMin').value||0,max:+$('#jMax').value||0,
+    sites:on('#jSites'),types:on('#jTypes'),interval:+$('#jIvl').value,duration:(on('#jDur')[0]||'week'),until:$('#jUntil').value,
+    notify:{popup:$('#jnPop').checked,phone:$('#jnPh').checked,telegram:$('#jnTg').checked},active:id?(AUTO.jobs.find(x=>x.id===id)||{}).active!==false:true};
+  const r=await api('/api/auto/job',body);if(r.error){toast(r.error);return}
+  $('#jbg').style.display='none';toast(id?'Сохранено ✓':'Автопоиск запущен ✓ Первые находки — через пару минут');loadAuto()}
+function openFinds(job){go('finds');if(job!==undefined){$('#fJob').dataset.want=job||'';}loadFinds()}
+function findsWindow(){const w=window.open('/?view=finds','tb_finds','width=1300,height=880');if(!w)location.href='/?view=finds'}
+function dlBucket(d){return d==null?'Срок не указан':d<0?'Приём закрыт':d<3?'Меньше 3 дней':d<7?'3–7 дней':d<14?'1–2 недели':'Больше 2 недель'}
+function sumBucket(a){if(!a)return 'Сумма не указана';return a<1e5?'до 100 тыс.':a<5e5?'100–500 тыс.':a<1e6?'0,5–1 млн':a<5e6?'1–5 млн':'больше 5 млн'}
+function gkeys(t,g){return g==='by_site'?[t.source_name||'Госзакупки КР']:g==='by_job'?(t.job_names.length?t.job_names:['Удалённое задание'])
+  :g==='by_cat'?(t.cat_list.length?t.cat_list:['Без категории']):g==='by_deadline'?[dlBucket(t.days_left)]:g==='by_sum'?[sumBucket(t.amount)]:[t.type||'Не указано']}
+async function loadFinds(){
+  const want=$('#fJob').dataset.want;if(want!==undefined){delete $('#fJob').dataset.want;$('#fJob').value=want;if($('#fJob').value!==want){$('#fJob').innerHTML+=`<option value="${esc(want)}">…</option>`;$('#fJob').value=want}}
+  const q=new URLSearchParams({q:$('#fQ').value.trim(),job:$('#fJob').value,sort:$('#fSort').value,only_new:$('#fNew').checked?1:0,closed:$('#fClosed').checked?1:0});
+  FINDS=await api('/api/auto/finds?'+q);const st=FINDS.stats;
+  const cur=$('#fJob').value;$('#fJob').innerHTML='<option value="">Все задания</option>'+Object.entries(FINDS.jobs).map(([k,v])=>`<option value="${k}">${esc(v)}</option>`).join('');$('#fJob').value=cur;
+  $('#fKpi').innerHTML=`<div class="kpi acc"><small>Найдено тендеров</small><b>${st.total}</b></div><div class="kpi"><small>Новых</small><b style="color:${st.new?'#e9541f':'inherit'}">${st.new}</b></div>
+    <div class="kpi"><small>Общая сумма</small><b>${amt(st.sum)}</b></div><div class="kpi"><small>Сайтов</small><b>${st.by_site.length}</b></div>`;
+  $('#fLive').innerHTML=FINDS.running?`⏳ Сейчас идёт автопоиск: ${esc(FINDS.log||'')}`:'Обновляется само. Сумма — по объявлениям, где она указана.';
+  renderFinds()}
+function renderFinds(){
+  if(!FINDS)return;const st=FINDS.stats,rows=st[FGROUP]||[];if(FSEL&&!rows.find(r=>r.name===FSEL))FSEL=null;
+  const mx=Math.max(1,...rows.map(r=>FGROUP==='by_deadline'||FGROUP==='by_sum'?r.count:(r.sum||r.count)));
+  $('#fBars').innerHTML=rows.map(r=>{const v=FGROUP==='by_deadline'||FGROUP==='by_sum'?r.count:(r.sum||r.count);
+    return `<div class="gbar ${FSEL===r.name?'on':''}" onclick="FSEL=FSEL===this.dataset.n?null:this.dataset.n;renderFinds()" data-n="${esc(r.name)}"><span>${esc(r.name)}${r.new?` <span class="nbadge">+${r.new}</span>`:''}</span>
+      <span class="bar"><i style="width:${Math.max(2,v/mx*100)}%"></i></span><span class="gv"><b>${r.count}</b> шт. · ${amt(r.sum)}</span></div>`}).join('')
+    +(FSEL?`<div class="sub" style="margin-top:6px">Показано только: <b>${esc(FSEL)}</b> · <a href="#" onclick="FSEL=null;renderFinds();return false">показать всё</a></div>`:'<div class="sub" style="margin-top:6px">Нажмите на строку, чтобы показать только её</div>');
+  const items=FINDS.items;
+  if(!items.length){$('#fList').innerHTML=`<div class="card empty"><b>Пока ничего не найдено</b>${Object.keys(FINDS.jobs).length?'Автопоиск работает — находки появятся здесь сами.':'Создайте задание в разделе «Автопоиск».'}
+    <div style="margin-top:12px"><button class="btn" onclick="${Object.keys(FINDS.jobs).length?'loadFinds()':"go('auto')"}">${Object.keys(FINDS.jobs).length?'⟳ Обновить':'＋ Создать задание'}</button></div></div>`;return}
+  const groups=new Map(rows.map(r=>[r.name,[]]));
+  items.forEach(t=>gkeys(t,FGROUP).forEach(k=>{if(!groups.has(k))groups.set(k,[]);groups.get(k).push(t)}));
+  let h='';
+  for(const [name,list] of groups){if(!list.length||(FSEL&&name!==FSEL))continue;const r=rows.find(x=>x.name===name)||{sum:0};
+    h+=`<div class="grp-h"><h3>${esc(name)}</h3><span>${list.length} шт. · ${amt(r.sum)}${r.nosum?` · без суммы: ${r.nosum}`:''}</span></div>
+      <div class="card" style="padding:0;overflow:auto;margin-top:8px"><table><thead><tr><th></th><th>Тендер</th><th>Заказчик</th><th class="num">Сумма</th><th>Срок</th><th>Найдено</th><th></th></tr></thead>
+      <tbody>${list.slice(0,300).map(findRow).join('')}</tbody></table>${list.length>300?`<div class="sub" style="padding:10px 14px">Показаны первые 300 — уточните фильтр</div>`:''}</div>`}
+  if(FINDS.total>FINDS.items.length)h+=`<div class="sub">Показано ${FINDS.items.length} из ${FINDS.total}</div>`;
+  $('#fList').innerHTML=h}
+function findRow(t){
+  return `<tr class="${t.is_new?'isnew':''} ${t.closed?'closed':''}" id="fr-${esc(t.id)}"><td><button class="star ${t.fav?'on':''}" onclick="toggleFav('${t.id}',this)" title="В избранное">${t.fav?'★':'☆'}</button></td>
+    <td style="max-width:460px">${t.is_new?'<span class="newb">НОВОЕ</span>':''}<a class="tn" href="${t.url}" target="_blank" onclick="findsMark('seen',['${t.id}'],1)">${esc(t.name)}</a>
+      <div class="sub"><span class="srcb">${esc(t.source_name)}</span> № ${esc(t.number||'')} · ${esc(t.type||'')}${t.region?' · '+esc(t.region):''}</div>
+      ${(t.cat_list||[]).slice(0,3).map(x=>`<span class="tag">${esc(x)}</span>`).join('')}${t.prepared?`<div class="done">✓ Пакет подготовлен ${t.prepared.date}</div>`:''}</td>
+    <td>${esc(t.org||'')}</td><td class="num">${t.amount?fmt(t.amount):'<span class="sub">не указана</span>'}</td>
+    <td style="white-space:nowrap">${esc(t.deadline||'')}<br>${t.closed?'<span class="dl late">приём закрыт</span>':leftBadge(t.days_left)}</td>
+    <td class="sub" style="white-space:nowrap">${esc(t.found_ru)}<br>${esc((t.job_names||[]).join(', '))}</td>
+    <td style="white-space:nowrap">${t.closed?'':`<button class="btn sm" onclick="findsMark('seen',['${t.id}'],1);openPrep('${t.id}')">Подготовить →</button>`}
+      <div style="margin-top:6px">${t.is_new?`<button class="btn link sm" onclick="findsMark('seen',['${t.id}'])">✓ Просмотрено</button>`:''}<button class="btn link sm" onclick="findsMark('hide',['${t.id}'])" title="Убрать из находок">Скрыть</button></div></td></tr>`}
+async function findsMark(act,ids,quiet){
+  if(act==='seen_all'){await api('/api/auto/mark',{act,job:$('#fJob').value});loadFinds();refreshST();return}
+  await api('/api/auto/mark',{act,ids});
+  if(!quiet)loadFinds();else ids.forEach(id=>{const tr=$('#fr-'+CSS.escape(id));if(tr){tr.classList.remove('isnew');const b=tr.querySelector('.newb');if(b)b.remove()}});refreshST()}
+function findsExport(){const q=new URLSearchParams({q:$('#fQ').value.trim(),job:$('#fJob').value,sort:$('#fSort').value,only_new:$('#fNew').checked?1:0,closed:$('#fClosed').checked?1:0});
+  location.href='/api/auto/export?'+q}
+function autoMarks(st){const n=st.auto_new||0,b=n?`<span class="nbadge">${n}</span>`:(st.auto_active?'вкл.':'');
+  $('#autoBadge').innerHTML=b;if($('#autoBadgeM'))$('#autoBadgeM').innerHTML=n?`<span class="nbadge">${n}</span>`:'';if($('#autoBadge2'))$('#autoBadge2').innerHTML=n?`<span class="nbadge">${n}</span>`:''}
+document.addEventListener('click',e=>{const c=e.target.closest('#fGroup .chip');if(!c)return;$$('#fGroup .chip').forEach(x=>x.classList.toggle('on',x===c));FGROUP=c.dataset.v;FSEL=null;renderFinds()});
+
 /* ---------- телефон ---------- */
 let phTimer=null;
 async function loadPhone(){const r=await api('/api/phone');renderPhone(r)}
@@ -1597,7 +1814,7 @@ function renderPhone(r){
   if(r.inet_on)h+=`<details style="text-align:left;margin-top:12px"><summary class="sub" style="cursor:pointer">Свой постоянный адрес (для опытных)</summary>
     <div class="sub" style="margin:6px 0">Если у вас есть домен в Cloudflare и туннель (как для сервера оплаты): добавьте в туннеле адрес, например
       tender.вашдомен.kg → http://localhost:8766, и впишите его сюда. Тогда адрес не будет меняться.</div>
-    <div class="row"><input id="phFixed" placeholder="https://tender.вашдомен.kg" value="${esc(r.fixed_url||'')}" style="flex:1 1 220px">
+    <div class="row"><input type="text" id="phFixed" placeholder="https://tender.вашдомен.kg" value="${esc(r.fixed_url||'')}" style="flex:1 1 220px">
     <button class="btn sm" onclick="phFixed()">Сохранить</button></div></details>`;
   $('#phInetBody').innerHTML=h;
   $('#phApkInet').innerHTML=r.inet_url?'<br>Телефон не в этой сети? Откройте на телефоне ссылку через интернет и скачайте приложение по адресу …/TenderBot.apk.':'';
@@ -1618,13 +1835,16 @@ async function quitApp(){if(!confirm('Закрыть программу TenderBo
 let NSINCE=Date.now()/1000;
 setInterval(async()=>{fetch('/api/ping').catch(()=>{});try{const st=await api('/api/status?since='+NSINCE);NSINCE=st.now;
   (st.notices||[]).forEach(n=>{if(!/^(🏆 Вы выиграли|Тендер вскрыт|Итоги тендера)/.test(n.msg))toast(n.msg)});if($('#p-sites').classList.contains('on'))loadSites();
-  const nw=JSON.stringify(st.wins)!==JSON.stringify(ST.wins);Object.assign(ST,{wins:st.wins,opened:st.opened,tracked:st.tracked,lic:st.lic,update:st.update});renderLicBar(st.lic);renderUpd(st.update);winMarks();handleAlerts(st.alerts);
+  const nw=JSON.stringify(st.wins)!==JSON.stringify(ST.wins);Object.assign(ST,{wins:st.wins,opened:st.opened,tracked:st.tracked,lic:st.lic,update:st.update});renderLicBar(st.lic);renderUpd(st.update);winMarks();handleAlerts(st.alerts);autoMarks(st);
+  if($('#p-finds').classList.contains('on')&&(st.auto_new!==ST.auto_new||st.auto_running!==ST.auto_running))loadFinds();ST.auto_new=st.auto_new;ST.auto_running=st.auto_running;
   if(nw&&$('#p-res').classList.contains('on'))loadRes();}catch(e){}},8000);fetch('/api/ping');
 
 (async()=>{await Promise.allSettled([loadSettings(),loadProfile(),sideInfo(),loadSites(),favCount(),loadSrc()]);loadFiles();
   if(ST.remote)document.body.classList.add('remote');
   winMarks();handleAlerts(ST.alerts);renderLicBar(ST.lic);renderUpd(ST.update);$('#licNav').textContent=licBadge(ST.lic);
-  if(ST.first_run&&!ST.remote){$('#wbg').style.display='flex'}else go('search');
+  autoMarks(ST);
+  if(new URLSearchParams(location.search).get('view')==='finds'){document.body.classList.add('solo');document.title='Находки — TenderBot';go('finds')}
+  else if(ST.first_run&&!ST.remote){$('#wbg').style.display='flex'}else go('search');
   if(!$$('.page.on').length)go('profile');})();
 </script>
 </body>

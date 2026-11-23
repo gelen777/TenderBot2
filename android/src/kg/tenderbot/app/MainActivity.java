@@ -131,6 +131,10 @@ public class MainActivity extends Activity {
 
     /** Нажали на уведомление — открываем итоги этого тендера. */
     private void showTender(String tid) {
+        if ("#finds".equals(tid)) { // новые находки автопоиска
+            web.evaluateJavascript("(function(){if(window.go)go('finds')})()", null);
+            return;
+        }
         String safe = tid.replace("\\", "").replace("'", "");
         web.evaluateJavascript("(function(){if(window.openOpening){go('res');openOpening('" + safe + "',true)}})()", null);
     }

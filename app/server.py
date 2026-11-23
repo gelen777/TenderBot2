@@ -26,6 +26,7 @@ import phone  # noqa: E402
 import tunnel as tunnel_mod  # noqa: E402
 import scraper  # noqa: E402
 import categories as catlib  # noqa: E402
+import autosearch as autos  # noqa: E402
 import results as tresults  # noqa: E402
 import samples  # noqa: E402
 import search  # noqa: E402
@@ -88,6 +89,7 @@ F_SITES = os.path.join(DATA, "sites.json")
 F_FAV = os.path.join(DATA, "favorites.json")
 F_ORGBANK = os.path.join(DATA, "org_bank.json")
 F_ORGBUYER = os.path.join(DATA, "org_buyer.json")
+F_AUTO = os.path.join(DATA, "autosearch.json")      # задания автопоиска и находки
 TEMPLATES_AFTER = os.path.join(DATA, "templates_after")
 os.makedirs(TEMPLATES_AFTER, exist_ok=True)
 DOC_COUNTER = documents.OutNumber(os.path.join(DATA, "doc_counter.json"))
@@ -184,7 +186,7 @@ _UNLOCKED: set = set()   # токены сессий, прошедших пар�
 # что недоступно без действующей лицензии (пробного периода/ключа)
 # Без лицензии блокируем только главные действия (поиск и подготовку документов).
 # Просмотр избранного, результатов и настройки остаются доступны, чтобы можно было открыть «Лицензию».
-_LOCKED_PREFIXES = ("/api/search", "/api/prepare", "/api/autofill", "/api/afterwin")
+_LOCKED_PREFIXES = ("/api/search", "/api/prepare", "/api/autofill", "/api/afterwin", "/api/auto/run")
 
 
 def lic_state():
@@ -716,6 +718,10 @@ def status():
     st["opened"] = [k for k, v in tr.items() if v.get("stage") in ("opened", "evaluated")]
     st["tracked"] = list(tr.keys())
     st["alerts"] = [n for n in load(F_NOTIFY, []) if not n.get("read")][-5:]
+    au = load(F_AUTO, {})
+    st["auto_new"] = sum(1 for f in au.get("finds", {}).values() if f.get("new") and not f.get("hidden"))
+    st["auto_active"] = sum(1 for j in au.get("jobs", []) if j.get("active"))
+    st["auto_running"] = _auto["running"]
     st["cache_age_min"] = round((time.time() - os.path.getmtime(F_CACHE)) / 60) if os.path.exists(F_CACHE) else None
     if st["cache_age_min"] is not None and not st.get("last_run"):
         st["last_run"] = time.strftime("%d.%m.%Y %H:%M", time.localtime(os.path.getmtime(F_CACHE)))
@@ -2077,18 +2083,386 @@ def bk_restore():
 
 
 
-def auto_loop():
-    while True:
-        time.sleep(60)
-        s = dict(DEFAULT_SETTINGS)
-        s.update(load(F_SETTINGS, {}))
-        mins = int(s.get("auto_minutes") or 0)
-        if mins <= 0 or state["running"]:
+# ---------------------------------------------------------------- автопоиск
+_auto = {"running": "", "log": "", "lock": threading.Lock(), "kick": set()}
+
+
+def _merge_cache(items):
+    cache = {t["id"]: t for t in load(F_CACHE, [])}
+    for t in items:
+        old = cache.get(t["id"], {})
+        fb = list(dict.fromkeys(old.get("found_by", []) + t.get("found_by", [])))
+        cache[t["id"]] = {**old, **t, "found_by": fb}
+    save(F_CACHE, list(cache.values()))
+    _refresh_fav_from(items)
+    return list(cache.values())
+
+
+def _job_terms(job, user_cats):
+    """Что спрашивать у поиска сайтов: слова задания + главные слова его категорий."""
+    terms = []
+    for phrase in (job.get("words") or "").split(","):
+        terms += search.site_terms(phrase)
+    for c in job.get("cats", []):
+        if c.startswith("p:") and c[2:] in catlib.BY_ID:
+            terms += [w.rstrip("=") for w in catlib.BY_ID[c[2:]]["kw"] if len(w.rstrip("=")) >= 4][:4]
+        elif c == "mine":
+            for uc in user_cats:
+                if uc.get("active", True) is not False:
+                    terms += uc.get("keywords", [])[:3]
+        else:
+            uc = next((x for x in user_cats if "u:" + x["name"] == c), None)
+            if uc:
+                terms += uc.get("keywords", [])[:5]
+    return list(dict.fromkeys(t.strip() for t in terms if t and t.strip()))[:20]
+
+
+def _job_hits(job, tenders, user_cats):
+    """Объявления из базы, подходящие заданию: любая из категорий ИЛИ любое из слов + фильтры."""
+    excl = [x for x in (job.get("exclude") or "").split(",") if x.strip()]
+    base = scraper.filter_and_sort(tenders, [], excl, job.get("min") or 0, job.get("max") or 0, job.get("types") or [],
+                                   True, "published", match_all=True)
+    sites = set(job.get("sites") or [])
+    phrases = [p.strip() for p in (job.get("words") or "").split(",") if p.strip()]
+    by_word = set()
+    for ph in phrases:
+        by_word |= {t["id"] for t in scraper.filter_and_sort(base, [], [], 0, 0, [], False, "published", query=ph, match_all=True)}
+    out = []
+    for t in base:
+        if sites and (t.get("source") or "gov") not in sites:
             continue
-        last = state.get("_last_auto", 0)
-        if time.time() - last >= mins * 60:
-            state["_last_auto"] = time.time()
-            run_search(s, "", "refresh")
+        st = t.get("status") or ""
+        if st and st != "Приём заявок":
+            continue
+        if t["id"] in by_word or any(_in_cat(t, c, user_cats) for c in job.get("cats", [])):
+            out.append(t)
+    return out
+
+
+def _auto_notify(job, fresh, initial):
+    n = job.get("notify") or {}
+    if not fresh:
+        return
+    tot = sum(t.get("amount") or 0 for t in fresh)
+    if initial:
+        title = f"🔎 Автопоиск «{job['name']}» запущен"
+        text = f"Сразу нашлось подходящих тендеров: {len(fresh)}" + (f" на {_money(tot)} сом" if tot else "")
+    elif len(fresh) == 1:
+        t = fresh[0]
+        title = f"🔎 Новый тендер: {job['name']}"
+        text = f"{t.get('name', '')[:150]} — {_money(t.get('amount') or 0)} сом, до {t.get('deadline', '')} ({t.get('source_name') or 'Госзакупки КР'})"
+    else:
+        title = f"🔎 Автопоиск «{job['name']}»: новых тендеров {len(fresh)}"
+        text = "; ".join(f"{t.get('name', '')[:60]} — {_money(t.get('amount') or 0)}" for t in fresh[:3])
+        if len(fresh) > 3:
+            text += f" и ещё {len(fresh) - 3}"
+        if tot:
+            text += f". Всего на {_money(tot)} сом"
+    if n.get("phone", True):
+        items = load(F_NOTIFY, [])
+        nid = (items[-1]["id"] + 1) if items else 1
+        items.append({"id": nid, "t": time.time(), "time": time.strftime("%d.%m.%Y %H:%M"), "kind": "auto",
+                      "tid": fresh[0]["id"] if len(fresh) == 1 else "", "title": title, "text": text, "read": True})
+        save(F_NOTIFY, items[-200:])
+    if n.get("popup", True):
+        notify(f"{title}. {text}")
+    if n.get("telegram", True):
+        threading.Thread(target=telegram_send, args=(f"{title}\n{text}",), daemon=True).start()
+
+
+def run_auto_job(jid, manual=False):
+    """Один проход задания: свежие объявления + поиск сайтов по словам → отбор → находки."""
+    with _auto["lock"]:
+        if state["running"] or _auto["running"]:
+            return False
+        _auto["running"] = jid
+    st_set = False
+    try:
+        store = load(F_AUTO, {})
+        job = next((j for j in store.get("jobs", []) if j["id"] == jid), None)
+        if not job:
+            return False
+        settings = dict(DEFAULT_SETTINGS)
+        settings.update(load(F_SETTINGS, {}))
+        user_cats = settings.get("categories", [])
+        srcs = search_sources()
+        if job.get("sites"):
+            srcs = [x for x in srcs if x["id"] in job["sites"]] or srcs
+        err = ""
+        items = []
+        if not LIC.active():
+            err = "Пробный период закончился — автопоиск остановлен. Оплатите подписку."
+        elif not srcs:
+            err = "Не выбрано ни одного сайта для поиска («Сайты и пароли» → «Искать тендеры»)."
+        else:
+            state.update(running=True, error="", warn="", log=f"Автопоиск «{job['name']}»…", report={})
+            st_set = True
+            try:
+                items, report = scraper.fetch_all(
+                    srcs, pages=3 if job.get("initial_done") else 6, keywords=_job_terms(job, user_cats),
+                    progress=lambda m: (state.update(log=f"Автопоиск «{job['name']}»: {m}"), _auto.update(log=m)),
+                    kw_pages=1, debug_dir=DEBUG, latest=True, headless=not settings.get("show_browser"))
+                errs = [f'{r["name"]}: {r["error"]}' for r in report.values() if r.get("error")]
+                if errs and not items:
+                    err = "Сайты не ответили: " + "; ".join(errs)[:300]
+            except Exception as e:
+                traceback.print_exc()
+                err = f"Ошибка поиска: {str(e).splitlines()[0][:200]}"
+        tenders = _merge_cache(items) if items else load(F_CACHE, [])
+        hits = _job_hits(job, tenders, user_cats)
+        store = load(F_AUTO, {})                         # перечитываем: пока искали, могли поменять
+        job = next((j for j in store.get("jobs", []) if j["id"] == jid), None)
+        if not job:
+            return False
+        initial = not job.get("initial_done")
+        fresh = autos.add_finds(store, jid, hits)
+        job.update(last_run=time.time(), runs=job.get("runs", 0) + 1, last_new=len(fresh), last_error=err,
+                   found=sum(1 for f in store["finds"].values() if jid in f["jobs"]), initial_done=True)
+        save(F_AUTO, store)
+        _auto_notify(job, fresh, initial)
+        if st_set:
+            state.update(found=len(items), last_run=time.strftime("%d.%m.%Y %H:%M"),
+                         log=f"Автопоиск «{job['name']}»: новых {len(fresh)}" + (f" — {err}" if err else ""))
+        return True
+    finally:
+        if st_set:
+            state["running"] = False
+        _auto["running"] = ""
+
+
+def _auto_migrate():
+    """Старая настройка «Проверять сайт автоматически» → задание автопоиска."""
+    s = load(F_SETTINGS, {})
+    mins = int(s.get("auto_minutes") or 0)
+    if mins <= 0:
+        return
+    store = load(F_AUTO, {})
+    if not store.get("jobs") and s.get("categories"):
+        try:
+            j = autos.normalize({"name": "Мои категории", "cats": ["mine"], "interval": mins, "duration": "forever"})
+            store["jobs"] = [j]
+            save(F_AUTO, store)
+        except ValueError:
+            pass
+    s["auto_minutes"] = 0
+    save(F_SETTINGS, s)
+
+
+def auto_loop():
+    time.sleep(30)
+    try:
+        _auto_migrate()
+    except Exception:
+        traceback.print_exc()
+    while True:
+        try:
+            store = load(F_AUTO, {})
+            changed = False
+            now = time.time()
+            for j in store.get("jobs", []):
+                if j.get("active") and autos.expired(j, now):
+                    j["active"] = False
+                    changed = True
+                    found = sum(1 for f in store.get("finds", {}).values() if j["id"] in f["jobs"])
+                    push_notice("auto_end", "", f"Автопоиск «{j['name']}» завершён",
+                                f"Срок ({autos.DUR_RU.get(j['duration'], '')}) закончился. Всего найдено: {found}.")
+            if changed:
+                save(F_AUTO, store)
+            kick = [k for k in list(_auto["kick"])]
+            due = kick + [j["id"] for j in sorted(store.get("jobs", []), key=lambda x: x.get("last_run", 0))
+                          if autos.due(j, now) and j["id"] not in kick]
+            for jid in due:
+                if state["running"] or _auto["running"]:
+                    break
+                _auto["kick"].discard(jid)
+                run_auto_job(jid, manual=jid in kick)
+        except Exception:
+            traceback.print_exc()
+        time.sleep(15)
+
+
+def _job_names():
+    return {j["id"]: j["name"] for j in load(F_AUTO, {}).get("jobs", [])}
+
+
+@app.get("/api/auto")
+def auto_list():
+    store = load(F_AUTO, {})
+    finds = store.get("finds", {})
+    jobs = []
+    for j in store.get("jobs", []):
+        d = autos.describe(j, _auto["running"])
+        mine = [f for f in finds.values() if j["id"] in f["jobs"] and not f.get("hidden")]
+        d["count"] = len(mine)
+        d["new"] = sum(1 for f in mine if f.get("new"))
+        d["sum"] = sum((f.get("t") or {}).get("amount") or 0 for f in mine)
+        d["queued"] = j["id"] in _auto["kick"]
+        jobs.append(d)
+    return jsonify(jobs=jobs, running=_auto["running"], log=_auto["log"] if _auto["running"] else "",
+                   sources=[{"id": x["id"], "name": x["name"]} for x in search_sources()],
+                   intervals=list(autos.INTERVALS), busy=state["running"] and not _auto["running"])
+
+
+@app.post("/api/auto/job")
+def auto_save():
+    b = request.json or {}
+    store = load(F_AUTO, {})
+    jobs = store.setdefault("jobs", [])
+    old = next((j for j in jobs if j["id"] == b.get("id")), None) if b.get("id") else None
+    try:
+        j = autos.normalize(b, old)
+    except (ValueError, TypeError) as e:
+        return jsonify(error=str(e)), 400
+    if old:
+        jobs[jobs.index(old)] = j
+    else:
+        if len(jobs) >= 30:
+            return jsonify(error="Слишком много заданий (до 30). Удалите ненужные."), 400
+        jobs.append(j)
+        _auto["kick"].add(j["id"])                   # новое задание — сразу первый поиск
+    save(F_AUTO, store)
+    return jsonify(ok=True, job=autos.describe(j, _auto["running"]))
+
+
+@app.post("/api/auto/job/<jid>/<act>")
+def auto_act(jid, act):
+    store = load(F_AUTO, {})
+    j = next((x for x in store.get("jobs", []) if x["id"] == jid), None)
+    if not j:
+        return jsonify(error="Задание не найдено"), 404
+    if act == "pause":
+        j["active"] = False
+    elif act == "resume":
+        try:
+            j.update(autos.normalize({**j, "active": True}, {**j, "active": False}))
+        except ValueError as e:
+            return jsonify(error=str(e)), 400
+    elif act == "delete":
+        store["jobs"] = [x for x in store["jobs"] if x["id"] != jid]
+        if (request.json or {}).get("with_finds"):
+            for tid in [k for k, f in store.get("finds", {}).items() if f["jobs"] == [jid]]:
+                store["finds"].pop(tid)
+        else:
+            for f in store.get("finds", {}).values():
+                if jid in f["jobs"] and len(f["jobs"]) > 1:
+                    f["jobs"].remove(jid)
+    else:
+        return jsonify(error="?"), 400
+    save(F_AUTO, store)
+    return jsonify(ok=True)
+
+
+@app.post("/api/auto/run/<jid>")
+def auto_run_now(jid):
+    if not any(j["id"] == jid for j in load(F_AUTO, {}).get("jobs", [])):
+        return jsonify(error="Задание не найдено"), 404
+    _auto["kick"].add(jid)
+    wait = bool(state["running"] or _auto["running"])
+    return jsonify(ok=True, queued=wait)
+
+
+def _finds_items(args):
+    store = load(F_AUTO, {})
+    names = {j["id"]: j["name"] for j in store.get("jobs", [])}
+    settings = dict(DEFAULT_SETTINGS)
+    settings.update(load(F_SETTINGS, {}))
+    cache = {t["id"]: t for t in load(F_CACHE, [])}
+    hist, fav = load(F_HISTORY, {}), load(F_FAV, {})
+    now = datetime.now()
+    job, site, q = args.get("job", ""), args.get("site", ""), (args.get("q") or "").strip().lower()
+    only_new = args.get("only_new") in ("1", "true")
+    show_closed = args.get("closed") in ("1", "true")
+    out = []
+    for tid, f in store.get("finds", {}).items():
+        if f.get("hidden") and args.get("hidden") not in ("1", "true"):
+            continue
+        if job and job not in f["jobs"]:
+            continue
+        t = {**(f.get("t") or {}), **{k: v for k, v in cache.get(tid, {}).items() if k in autos.SNAP}, "id": tid}
+        t.setdefault("source_name", "Госзакупки КР")
+        if site and (t.get("source") or "gov") != site:
+            continue
+        if q and q not in (t.get("name", "") + " " + t.get("org", "") + " " + str(t.get("number", ""))).lower():
+            continue
+        if only_new and not f.get("new"):
+            continue
+        dl = scraper.parse_date(t.get("deadline", ""))
+        t["days_left"] = round((dl - now).total_seconds() / 86400, 1) if dl else None
+        st = t.get("status") or ""
+        t["closed"] = (t["days_left"] is not None and t["days_left"] < 0) or bool(st and st != "Приём заявок")
+        if t["closed"] and not show_closed:
+            continue
+        t["method_ru"] = scraper.METHODS_RU.get(t.get("method", ""), t.get("method", ""))
+        t["site_category"] = t.get("category", "")
+        t["cat_list"] = _cat_names(t, settings["categories"])
+        t["category"] = ", ".join(t["cat_list"])
+        t["jobs"] = f["jobs"]
+        t["job_names"] = [names.get(j, "") for j in f["jobs"] if names.get(j)]
+        t["is_new"] = bool(f.get("new"))
+        t["hidden"] = bool(f.get("hidden"))
+        t["found_ts"] = f["found"]
+        t["found_ru"] = datetime.fromtimestamp(f["found"]).strftime("%d.%m %H:%M")
+        t["prepared"] = hist.get(tid)
+        t["fav"] = tid in fav
+        out.append(t)
+    sort = args.get("sort", "found")
+    keyf = {"found": lambda x: -x["found_ts"], "amount": lambda x: -(x.get("amount") or 0),
+            "deadline": lambda x: x["days_left"] if x["days_left"] is not None else 1e9}.get(sort, lambda x: -x["found_ts"])
+    out.sort(key=keyf)
+    return out, names
+
+
+@app.get("/api/auto/finds")
+def auto_finds():
+    items, names = _finds_items(request.args)
+    return jsonify(items=items[:1000], total=len(items), stats=autos.stats(items, names), jobs=names,
+                   running=_auto["running"], log=_auto["log"] if _auto["running"] else "")
+
+
+@app.get("/api/auto/export")
+def auto_export():
+    items, names = _finds_items(request.args)
+    data = autos.to_csv(items, names)
+    r = make_response(data)
+    r.headers["Content-Type"] = "text/csv; charset=utf-8"
+    r.headers["Content-Disposition"] = f"attachment; filename=TenderBot_nahodki_{time.strftime('%Y-%m-%d')}.csv"
+    return r
+
+
+@app.post("/api/auto/mark")
+def auto_mark():
+    """seen — просмотрено (убрать «новое»), hide/unhide — скрыть из списка, clear — очистить список."""
+    b = request.json or {}
+    store = load(F_AUTO, {})
+    finds = store.get("finds", {})
+    ids = b.get("ids") or []
+    act = b.get("act")
+    if act == "seen_all":
+        for f in finds.values():
+            if not b.get("job") or b["job"] in f["jobs"]:
+                f["new"] = False
+    elif act == "clear":
+        for tid in [k for k, f in finds.items() if not b.get("job") or f["jobs"] == [b["job"]]]:
+            finds.pop(tid)
+    else:
+        for tid in ids:
+            f = finds.get(tid)
+            if not f:
+                continue
+            if act == "seen":
+                f["new"] = False
+            elif act == "hide":
+                f["hidden"], f["new"] = True, False
+            elif act == "unhide":
+                f["hidden"] = False
+    save(F_AUTO, store)
+    return jsonify(ok=True)
+
+
+@app.get("/finds")
+def finds_window():
+    """Находки автопоиска в отдельном окне (та же программа, без бокового меню)."""
+    return redirect("/?view=finds")
 
 
 def open_window(url):
@@ -2120,7 +2494,8 @@ def watchdog():
         s = load(F_SETTINGS, {})
         watching = s.get("watch_results", True) and s.get("bg_run", True) and any(
             not (r.get("sent") or {}).get("result") for r in load(F_TRACK, {}).values())
-        if watching or BACKGROUND or int(s.get("auto_minutes") or 0) > 0 or state["running"] or (_worker[0] and _worker[0].has_open()) or (PH[0] and PH[0].enabled):
+        auto_on = any(j.get("active") for j in load(F_AUTO, {}).get("jobs", []))
+        if watching or BACKGROUND or auto_on or int(s.get("auto_minutes") or 0) > 0 or state["running"] or (_worker[0] and _worker[0].has_open()) or (PH[0] and PH[0].enabled):
             continue
         if time.time() - _last_ping[0] > 120:
             if TUN[0]:

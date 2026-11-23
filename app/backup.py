@@ -31,6 +31,7 @@ DATA_FILES = {
     "profile": ("profile.json", "Моя компания (реквизиты)"),
     "sites": ("sites.json", "Сайты и логины"),
     "favorites": ("favorites.json", "Избранное"),
+    "autosearch": ("autosearch.json", "Автопоиск: задания и находки"),
     "history": ("history.json", "История подготовленных пакетов"),
     "org_bank": ("org_bank.json", "Банковские реквизиты заказчиков"),
     "org_buyer": ("org_buyer.json", "Данные заказчиков для договоров"),
@@ -207,6 +208,9 @@ def restore(zip_bytes: bytes, ctx: dict, parts: list[str], mode: str = "merge") 
                         if key == "settings":
                             merged["categories"] = _merge_list(cur.get("categories", []), new.get("categories", []), "name")
                         new = merged
+                    elif key == "autosearch":
+                        new = {"jobs": _merge_list(cur.get("jobs", []), new.get("jobs", []), "id"),
+                               "finds": {**cur.get("finds", {}), **new.get("finds", {})}}
                     else:
                         new = {**cur, **new}
                 elif isinstance(cur, list) and isinstance(new, list):

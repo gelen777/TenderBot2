@@ -80,7 +80,7 @@ public class Poller extends BroadcastReceiver {
 
     static void show(Context c, JSONObject n) {
         boolean win = "win".equals(n.optString("kind"));
-        Intent open = new Intent(c, MainActivity.class).putExtra("tid", n.optString("tid"))
+        Intent open = new Intent(c, MainActivity.class).putExtra("tid", n.optString("kind").startsWith("auto") ? "#finds" : n.optString("tid"))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent pi = PendingIntent.getActivity(c, (int) n.optLong("id"), open, PendingIntent.FLAG_UPDATE_CURRENT);
         Notification.Builder b = new Notification.Builder(c)
