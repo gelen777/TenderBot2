@@ -557,9 +557,9 @@ def fill_xlsx_template(src, dst, m):
 
 # ---------------------------------------------------------------- пакет целиком
 def build_package(t, det, company, offer, out_root, templates_dir, attachments_func=None, lib=None,
-                  std_docs="auto", counter=None, extra_func=None):
+                  std_docs="auto", counter=None, extra_func=None, folder=None):
     import officefill
-    folder = os.path.join(out_root, f'{t.get("number")}_{safe_name(t.get("name", ""), 50)}')
+    folder = folder or os.path.join(out_root, f'{t.get("number")}_{safe_name(t.get("name", ""), 50)}')
     os.makedirs(folder, exist_ok=True)
     generated = []
     tpl_files = [fn for fn in sorted(os.listdir(templates_dir))

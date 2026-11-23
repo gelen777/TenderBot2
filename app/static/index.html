@@ -628,6 +628,10 @@ body.remote .pc-only{display:none!important}
     <button onclick="go('fb')"><span>💬</span><b>Обратная связь</b><small>ошибка, идея, вопрос</small></button>
     <button onclick="go('help')"><span>❓</span><b>Справка</b><small>как пользоваться</small></button>
   </div>
+  <div class="card" id="ddCard"><h2>📁 Куда сохранять документы</h2>
+    <p class="desc">Все пакеты документов, договоры и закрывающие сохраняются в одну выбранную вами папку и раскладываются по месяцам:
+      сначала папка месяца, внутри — папка тендера с названием организации и номером.</p>
+    <div id="ddBody" class="sub">Загружаю…</div></div>
   <div class="card"><h2>📂 Где хранятся файлы</h2>
     <p class="desc">Все документы программы лежат на этом компьютере. У каждого тендера своя папка в «Готовых пакетах» —
       найти её проще всего кнопкой «🗂 Где документы» у тендера.</p><div id="foldersList" class="sub">Загружаю…</div></div>
@@ -872,7 +876,7 @@ function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clea
 /* ---------- навигация ---------- */
 const PARENT={finds:'auto',notif:'settings',sec:'settings',phone:'settings',license:'settings',fb:'settings'};
 function go(p){$$('.nav button').forEach(b=>b.classList.toggle('on',b.dataset.p===(PARENT[p]||p)));$$('.page').forEach(x=>x.classList.toggle('on',x.id==='p-'+p));
-  $('main').scrollTop=0; if(p==='files')loadFiles(); if(p==='sites')loadSites(); if(p==='fav')loadFav(); if(p==='phone')loadPhone(); if(p==='packs')loadHist(); if(p==='res')loadRes(); if(p==='notif')loadNotif(); if(p==='license')loadLicense(); if(p==='rq')rqSaved(); if(p==='fb')fbList(); if(p==='sec')loadSec(); if(p==='search')openSearch(); if(p==='settings'){loadSettingsPage();loadFolders()} if(p==='auto'){if(!CATS)api('/api/categories').then(c=>{CATS=c;loadAuto()}).catch(()=>loadAuto());else loadAuto()} if(p==='finds')loadFinds()}
+  $('main').scrollTop=0; if(p==='files')loadFiles(); if(p==='sites')loadSites(); if(p==='fav')loadFav(); if(p==='phone')loadPhone(); if(p==='packs')loadHist(); if(p==='res')loadRes(); if(p==='notif')loadNotif(); if(p==='license')loadLicense(); if(p==='rq')rqSaved(); if(p==='fb')fbList(); if(p==='sec')loadSec(); if(p==='search')openSearch(); if(p==='settings'){loadSettingsPage();loadFolders();loadDD()} if(p==='auto'){if(!CATS)api('/api/categories').then(c=>{CATS=c;loadAuto()}).catch(()=>loadAuto());else loadAuto()} if(p==='finds')loadFinds()}
 $$('.nav button').forEach(b=>b.onclick=()=>go(b.dataset.p));
 
 function marks(){
@@ -1447,6 +1451,35 @@ async function loadFolders(){const r=await api('/api/folders');
   $('#foldersList').innerHTML=`<div class="sub" style="margin-bottom:6px">Главная папка программы: <code>${esc(r.root)}</code></div>`+r.folders.map(f=>`<div class="dfile" style="padding:9px 0">
     <span style="flex:1;min-width:0"><b style="color:var(--ink)">${f.title}</b> <span class="sub">· ${f.files} файлов, ${kb(f.size)}</span><div class="sub">${esc(f.note)}</div><div class="dp" style="font-family:Consolas,monospace;font-size:12px">${esc(f.path)}</div></span>
     ${r.local&&f.exists?`<button class="btn ghost sm" onclick='openPath(${esc(JSON.stringify(f.path))})'>📂 Открыть</button>`:''}</div>`).join('')}
+
+/* ---------- куда сохранять документы ---------- */
+async function loadDD(r){r=r||await api('/api/docs_dir');
+  const ex=r.example.slice(r.path.length).replace(/^[\\/]/,'').split(/[\\/]/);
+  $('#ddBody').innerHTML=`<div class="dpath" style="margin-top:0"><span>📁 <b>Сейчас</b></span><code>${esc(r.path)}</code>
+      ${r.local?`<button class="btn ghost sm" onclick='openPath(${esc(JSON.stringify(r.path))})'>Открыть</button>`:''}</div>
+    ${r.local?`<div class="row" style="gap:8px;margin-top:10px;align-items:center">
+      ${r.win?'<button class="btn" onclick="ddPick()">📂 Выбрать папку…</button><span class="sub">или впишите путь:</span>':''}
+      <input type="text" id="ddPath" placeholder="например D:\\Тендеры" style="flex:1 1 260px">
+      <button class="btn ghost" onclick="ddSave($('#ddPath').value)">Сохранить</button>
+      ${r.custom?`<button class="btn link sm" onclick="ddSave('')">вернуть папку программы</button>`:''}</div>`:'<div class="sub" style="margin-top:8px">Папку меняют на компьютере.</div>'}
+    <label class="f">Как раскладывать</label>
+    <div class="chips" id="ddLayout"><span class="chip ${r.layout!=='flat'?'on':''}" data-v="month">📅 По месяцам → организация № тендера</span>
+      <span class="chip ${r.layout==='flat'?'on':''}" data-v="flat">Всё в одной папке (как раньше)</span></div>
+    <div class="note" style="margin-top:10px"><b>Пример: так будет лежать новый пакет</b>
+      <div style="font-family:Consolas,monospace;font-size:12.5px;line-height:1.8;margin-top:4px">📁 ${esc(r.path)}<br>${ex.map((x,i)=>'&nbsp;'.repeat((i+1)*4)+'└ 📁 '+esc(x)).join('<br>')}<br>${'&nbsp;'.repeat((ex.length+1)*4)}└ 📄 01_Заявка_на_участие.docx, 02_Ценовое_предложение…, 📁 После_победы</div></div>
+    ${r.to_move?`<div class="gret grey" style="margin-top:10px;color:var(--ink)">📦 Готовых пакетов, которые лежат по-старому или в другой папке: <b>${r.to_move}</b>
+      ${r.local?`<button class="btn sm" onclick="ddMove(${r.to_move})">Перенести и разложить по месяцам</button>`:''}</div>`
+      :(r.packages?'<div class="sub" style="margin-top:8px">✓ Все готовые пакеты лежат по этой схеме.</div>':'')}`;
+  $$('#ddLayout .chip').forEach(c=>c.onclick=async()=>{const x=await api('/api/docs_dir',{layout:c.dataset.v});if(x.error){toast(x.error);return}loadDD(x);toast('Сохранено ✓')})}
+async function ddPick(){toast('Откроется окно выбора папки (может оказаться позади браузера)');
+  const r=await api('/api/docs_dir/pick',{});if(r.error){toast(r.error);return}if(r.path)ddSave(r.path)}
+async function ddSave(path){const r=await api('/api/docs_dir',{path});if(r.error){toast(r.error);return}
+  loadDD(r);loadFolders();toast(path?'Документы будут сохраняться сюда ✓':'Вернул папку программы ✓');
+  if(r.to_move)setTimeout(()=>toast(`Уже готовые пакеты (${r.to_move}) остались на старом месте — их можно перенести кнопкой ниже`),2500)}
+async function ddMove(n){if(!confirm(`Перенести ${n} готовых пакетов в «${$('#ddBody code').textContent}» и разложить по месяцам и организациям?\n\nЕсли какой-то файл сейчас открыт в Word — закройте его.`))return;
+  toast('Переношу…');const r=await api('/api/docs_dir/reorganize',{});
+  if(r.error){toast(r.error);return}toast(`Перенесено пакетов: ${r.moved}`+(r.errors.length?` · не удалось: ${r.errors.length}`:''));
+  if(r.errors.length)alert('Не удалось перенести:\n'+r.errors.join('\n')+'\n\nЗакройте эти файлы и нажмите кнопку ещё раз.');loadDD();loadFolders()}
 
 /* ---------- удаление тендеров ---------- */
 const WHERE={base:'База поиска',fav:'Избранное',finds:'Находки автопоиска',packs:'Готовые пакеты',track:'Вскрытие и итоги'};

@@ -124,7 +124,62 @@ DEFAULT_SETTINGS = {
     "pages": 20, "only_open": True, "min_amount": 0, "max_amount": 0,
     "auto_minutes": 0,
     "activation_url": "",  # адрес вашего сервера активации и поддержки — впишите до раздачи программы
+    "docs_dir": "",          # куда сохранять документы (пусто — папка программы «Готовые_пакеты»)
+    "docs_layout": "month",  # month: «2026 ноябрь / Организация № номер»; flat: всё в одной папке
+    "docs_roots": [],        # прежние папки документов (чтобы находить старые пакеты)
 }
+
+MONTHS_RU = ["январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август", "сентябрь", "октябрь",
+             "ноябрь", "декабрь"]
+
+
+def _settings():
+    st = dict(DEFAULT_SETTINGS)
+    st.update(load(F_SETTINGS, {}))
+    return st
+
+
+def out_root(st=None):
+    """Папка, куда сейчас сохраняются документы."""
+    d = ((st or _settings()).get("docs_dir") or "").strip()
+    if d and os.path.isabs(d):
+        try:
+            os.makedirs(d, exist_ok=True)
+            return d
+        except OSError:
+            pass
+    return OUTPUT
+
+
+def doc_roots():
+    """Все папки, где могут лежать пакеты: текущая, по умолчанию и прежние."""
+    st = _settings()
+    roots = [out_root(st), OUTPUT] + [r for r in st.get("docs_roots", []) if r]
+    return list(dict.fromkeys(os.path.abspath(r) for r in roots))
+
+
+def _month_dir(when=None):
+    when = when or datetime.now()
+    return f"{when.year} {MONTHS_RU[when.month - 1]}"
+
+
+def pkg_folder(t, when=None, root=None, layout=None):
+    """Папка пакета тендера: <папка документов>/2026 ноябрь/<Организация> № <номер>."""
+    st = _settings()
+    root = root or out_root(st)
+    layout = layout or st.get("docs_layout", "month")
+    if layout == "flat":
+        return os.path.join(root, f'{t.get("number")}_{documents.safe_name(t.get("name", ""), 50)}')
+    org = _dir_name(t.get("org") or "", 70) or "Без заказчика"
+    num = _dir_name(str(t.get("number") or t.get("id") or ""), 30)
+    return os.path.join(root, _month_dir(when), f"{org} № {num}" if num else org)
+
+
+def _dir_name(s, n):
+    """Читаемое имя папки для Windows: без запрещённых знаков, с пробелами."""
+    s = re.sub(r'[\\/:*?"<>|\n\r\t]+', " ", s or "")
+    s = re.sub(r"\s+", " ", s).strip()[:n]
+    return s.rstrip(" .")
 
 app = Flask(__name__, static_folder=os.path.join(os.path.dirname(__file__), "static"))
 state = {"running": False, "log": "", "found": 0, "last_run": None, "error": "", "root": ROOT}
@@ -709,7 +764,7 @@ def quit_app():
 @app.get("/api/status")
 def status():
     st = {k: v for k, v in state.items() if not k.startswith("_")}
-    st["output"] = OUTPUT
+    st["output"] = out_root()
     st["version"] = VERSION
     st["detail_log"] = state.get("detail_log", "")
     st["remote"] = bool(PH[0] and PH[0].is_remote(request))
@@ -1062,9 +1117,11 @@ def prepare(tid):
                 lib.setdefault("notes", {})[row["req"]] = "; ".join(msgs)
         extra = (lambda folder: samples.generate(keys, t, det, company, offer,
                                                   os.path.join(folder, "Образцы_недостающих_документов"))) if keys else None
-        folder, zpath, files = documents.build_package(t, det, company, offer, OUTPUT, TEMPLATES, att, lib,
+        prev = (load(F_HISTORY, {}).get(tid) or {}).get("folder")
+        target = prev if prev and os.path.isdir(prev) and _in_output(prev) else pkg_folder(t)
+        folder, zpath, files = documents.build_package(t, det, company, offer, out_root(), TEMPLATES, att, lib,
                                                        std_docs=st_.get("std_docs", "auto"), counter=COUNTER,
-                                                       extra_func=extra)
+                                                       extra_func=extra, folder=target)
     except Exception as e:
         traceback.print_exc()
         return jsonify(error=str(e)), 500
@@ -1098,7 +1155,7 @@ def prepare(tid):
                                             {"sum": gi.get("sum"), "returned": False} if gi.get("kind") == "sum" else None)
     save(F_HISTORY, hist)
     track_add(tid, t, auto=True)
-    return jsonify(folder=folder, zip=os.path.basename(zpath), files=[os.path.relpath(f, folder) for f in files],
+    return jsonify(folder=folder, zip=_rel_zip(zpath), files=[os.path.relpath(f, folder) for f in files],
                    lib_missing=lib["missing"],
                    lib_files=[{"file": f["file"], "type_name": f["type_name"], "why": f.get("why", "")} for f in lib["files"]])
 
@@ -1130,7 +1187,7 @@ def history():
     gstore = load(F_GUAR, {})
     for tid, h in hist.items():
         if os.path.exists(h.get("folder", "")):
-            it = {"id": tid, **h, "zip": os.path.basename(h.get("zip", ""))}
+            it = {"id": tid, **h, "zip": _rel_zip(h.get("zip", "")) if h.get("zip") else ""}
             it["won"] = bool(((tr.get(tid) or {}).get("summary") or {}).get("win"))
             it["gokz"], it["goik"] = _hist_guar(tid, h, gstore)
             items.append(it)
@@ -1185,8 +1242,16 @@ def _closed_days(t, now=None):
 
 def _in_output(path):
     try:
-        return bool(path) and os.path.commonpath([os.path.abspath(path), os.path.abspath(OUTPUT)]) == os.path.abspath(OUTPUT) \
-            and os.path.abspath(path) != os.path.abspath(OUTPUT)
+        if not path:
+            return False
+        ap = os.path.abspath(path)
+        for r in doc_roots():
+            try:
+                if os.path.commonpath([ap, r]) == r and ap != r:
+                    return True
+            except ValueError:
+                continue
+        return False
     except ValueError:
         return False
 
@@ -1410,10 +1475,10 @@ def tender_docs(tid):
     if os.path.isdir(TRASH) and h.get("folder"):
         base = os.path.basename(h["folder"].rstrip("/\\"))
         trash = [n for n in os.listdir(TRASH) if base and base in n]
-    planned = os.path.join(OUTPUT, f'{t.get("number", "")}_{documents.safe_name(t.get("name", ""), 50)}') if not h else ""
+    planned = pkg_folder(t) if not h else ""
     return jsonify(tid=tid, name=t.get("name", ""), number=t.get("number", ""), org=t.get("org", ""),
                    prepared=bool(h), date=h.get("date", ""), folder=folder, folder_missing=bool(h.get("folder")) and not folder,
-                   zip=zp, zip_name=os.path.basename(zp), zip_size=os.path.getsize(zp) if zp else 0,
+                   zip=zp, zip_name=_rel_zip(zp) if zp else "", zip_size=os.path.getsize(zp) if zp else 0,
                    sections=sections, lib=lib, company_dir=COMPANY_FILES, letters=letters, letters_dir=ldir,
                    trash=trash, trash_dir=TRASH, planned=planned, total=sum(len(x["files"]) for x in sections),
                    local=not phone_access().is_remote(request))
@@ -1434,7 +1499,7 @@ def tender_doc_file(tid):
 @app.get("/api/folders")
 def app_folders():
     """Папки программы на этом компьютере."""
-    rows = [("📦 Готовые пакеты документов", OUTPUT, "по папке на каждый тендер: ваши документы, документация заказчика, «После победы»"),
+    rows = [("📦 Готовые пакеты документов", out_root(), "по папке на каждый тендер: ваши документы, документация заказчика, «После победы»"),
             ("🏢 Документы компании", COMPANY_FILES, "ваши свидетельство, устав, лицензии — программа берёт их в пакеты"),
             ("📝 Шаблоны документов", TEMPLATES, "ваши шаблоны заявки и писем"),
             ("📑 Шаблоны после победы", TEMPLATES_AFTER, "договор, накладная, счёт, акт"),
@@ -1456,6 +1521,126 @@ def app_folders():
     return jsonify(root=ROOT, folders=out, local=not phone_access().is_remote(request))
 
 
+@app.get("/api/docs_dir")
+def docs_dir_info():
+    st = _settings()
+    hist = load(F_HISTORY, {})
+    now = datetime.now()
+    sample = pkg_folder({"org": "Айыл окмоту Ак-Жол", "number": "26111055"}, now)
+    return jsonify(path=out_root(st), custom=bool(st.get("docs_dir")), default=OUTPUT, layout=st.get("docs_layout", "month"),
+                   example=sample, month=_month_dir(now), local=not phone_access().is_remote(request),
+                   to_move=len(_reorg_plan()), packages=len(hist), win=sys.platform.startswith("win"))
+
+
+def _check_dir(d):
+    d = os.path.abspath(os.path.expandvars(os.path.expanduser(d.strip().strip('"'))))
+    if os.path.abspath(d).startswith(os.path.abspath(DATA)):
+        raise ValueError("Эта папка — служебная папка программы, выберите другую")
+    os.makedirs(d, exist_ok=True)
+    test = os.path.join(d, ".tenderbot_test")
+    with open(test, "w") as f:
+        f.write("ok")
+    os.remove(test)
+    return d
+
+
+@app.post("/api/docs_dir")
+def docs_dir_set():
+    """Куда сохранять документы и как раскладывать."""
+    if phone_access().is_remote(request):
+        return jsonify(error="Папку для документов меняют на компьютере"), 400
+    b = request.json or {}
+    s_ = load(F_SETTINGS, {})
+    if "layout" in b:
+        s_["docs_layout"] = "flat" if b["layout"] == "flat" else "month"
+    if "path" in b:
+        old = out_root()
+        new = (b.get("path") or "").strip()
+        if new:
+            try:
+                new = _check_dir(new)
+            except Exception as e:
+                return jsonify(error=f"Не получается сохранять в эту папку: {e}"), 400
+        if os.path.abspath(new or OUTPUT) == os.path.abspath(OUTPUT):
+            new = ""
+        roots = [r for r in s_.get("docs_roots", []) if r]
+        if os.path.abspath(old) not in [os.path.abspath(r) for r in roots]:
+            roots.append(old)                     # старые пакеты остаются видны программе
+        s_["docs_roots"] = roots[-20:]
+        s_["docs_dir"] = new
+    save(F_SETTINGS, s_)
+    return docs_dir_info()
+
+
+@app.post("/api/docs_dir/pick")
+def docs_dir_pick():
+    """Окно Windows «Выбор папки»."""
+    if phone_access().is_remote(request) or not sys.platform.startswith("win"):
+        return jsonify(error="Выбор папки окном работает на компьютере с Windows — впишите путь вручную"), 400
+    start = out_root().replace("'", "''")
+    ps = ("Add-Type -AssemblyName System.Windows.Forms;"
+          "[Console]::OutputEncoding=[Text.Encoding]::UTF8;"
+          "$d=New-Object System.Windows.Forms.FolderBrowserDialog;"
+          "$d.Description='Куда сохранять документы TenderBot';$d.ShowNewFolderButton=$true;"
+          f"$d.SelectedPath='{start}';"
+          "$w=New-Object System.Windows.Forms.Form -Property @{TopMost=$true};"
+          "if($d.ShowDialog($w) -eq 'OK'){$d.SelectedPath}")
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-Command", ps],
+                           capture_output=True, timeout=600, creationflags=0x08000000)
+        path = r.stdout.decode("utf-8", "replace").strip().splitlines()
+        return jsonify(path=path[-1].strip() if path else "")
+    except Exception as e:
+        return jsonify(error=f"Окно выбора папки не открылось: {e}"), 500
+
+
+def _reorg_plan():
+    """Какие готовые пакеты лежат не там, где должны по текущей схеме."""
+    plan = []
+    for tid, h in load(F_HISTORY, {}).items():
+        f = h.get("folder") or ""
+        if not (f and os.path.isdir(f) and _in_output(f)):
+            continue
+        try:
+            when = datetime.strptime(h.get("date", "")[:10], "%d.%m.%Y")
+        except ValueError:
+            when = datetime.fromtimestamp(os.path.getmtime(f))
+        target = pkg_folder(h, when)
+        if os.path.abspath(target) != os.path.abspath(f):
+            plan.append((tid, f, target))
+    return plan
+
+
+@app.post("/api/docs_dir/reorganize")
+def docs_dir_reorganize():
+    """Перенести готовые пакеты в текущую папку и разложить: год-месяц / организация № номер."""
+    if phone_access().is_remote(request):
+        return jsonify(error="Переносить папки можно только на компьютере"), 400
+    hist = load(F_HISTORY, {})
+    moved, errors = 0, []
+    for tid, src, dst in _reorg_plan():
+        h = hist.get(tid)
+        try:
+            final = dst
+            n = 2
+            while os.path.exists(final):
+                final = f"{dst} ({n})"
+                n += 1
+            os.makedirs(os.path.dirname(final), exist_ok=True)
+            shutil.move(src, final)
+            h["folder"] = final
+            for z_old, suffix in ((src + ".zip", ".zip"), (src + "_после_победы.zip", "_после_победы.zip")):
+                if os.path.isfile(z_old):
+                    shutil.move(z_old, final + suffix)
+                    if suffix == ".zip":
+                        h["zip"] = final + suffix
+            moved += 1
+        except Exception as e:
+            errors.append(f'{h.get("name", tid)[:60]}: {e}')
+        save(F_HISTORY, hist)
+    return jsonify(ok=True, moved=moved, errors=errors[:10])
+
+
 @app.post("/api/open_path")
 def open_any_path():
     """Открыть папку или файл программы в Проводнике (только внутри папки TenderBot)."""
@@ -1465,7 +1650,7 @@ def open_any_path():
     if not os.path.exists(pth):
         return jsonify(ok=False, error="Такой папки или файла уже нет"), 404
     if (request.json or {}).get("select") and sys.platform.startswith("win") and os.path.isfile(pth):
-        if not os.path.abspath(pth).startswith(os.path.abspath(ROOT)):
+        if not (os.path.abspath(pth).startswith(os.path.abspath(ROOT)) or _in_output(pth)):
             return jsonify(ok=False), 400
         subprocess.Popen(["explorer", "/select,", os.path.abspath(pth)])
         return jsonify(ok=True)
@@ -1474,16 +1659,32 @@ def open_any_path():
 
 @app.get("/api/download/<path:name>")
 def download(name):
-    return send_from_directory(OUTPUT, name, as_attachment=True)
+    for r in doc_roots():
+        pth = os.path.abspath(os.path.join(r, name))
+        if pth.startswith(r + os.sep) and os.path.isfile(pth):
+            return send_file(pth, as_attachment=True, download_name=os.path.basename(pth))
+    base = os.path.basename(name)
+    for h in load(F_HISTORY, {}).values():
+        z = h.get("zip") or ""
+        if os.path.basename(z) == base and _in_output(z) and os.path.isfile(z):
+            return send_file(z, as_attachment=True, download_name=base)
+    return jsonify(error="Файл не найден — возможно, его удалили или перенесли"), 404
+
+
+def _rel_zip(z):
+    for r in doc_roots():
+        if os.path.abspath(z).startswith(r + os.sep):
+            return os.path.relpath(z, r).replace(os.sep, "/")
+    return os.path.basename(z)
 
 
 @app.post("/api/open_folder")
 def open_folder():
-    return _open_path((request.json or {}).get("path") or OUTPUT)
+    return _open_path((request.json or {}).get("path") or out_root())
 
 
 def _open_path(path):
-    if not os.path.abspath(path).startswith(os.path.abspath(ROOT)):
+    if not (os.path.abspath(path).startswith(os.path.abspath(ROOT)) or _in_output(path) or os.path.abspath(path) in doc_roots()):
         return jsonify(ok=False), 400
     try:
         if sys.platform.startswith("win"):
@@ -1804,8 +2005,7 @@ def afterwin_build(tid):
         ob[t["org"]] = {k: deal.get(k, "") for k in keys if deal.get(k)} | {"buyer": deal.get("buyer", "")}
         save(F_ORGBUYER, ob)
     h = load(F_HISTORY, {}).get(tid, {})
-    base = h.get("folder") if h.get("folder") and os.path.isdir(h["folder"]) else \
-        os.path.join(OUTPUT, f'{t.get("number")}_{documents.safe_name(t.get("name", ""), 50)}')
+    base = h.get("folder") if h.get("folder") and os.path.isdir(h["folder"]) else pkg_folder(t)
     folder = os.path.join(base, "После_победы")
     try:
         files, vals = documents.build_after_win(t, load(F_PROFILE, {}), deal, items, folder, TEMPLATES_AFTER, COUNTER)
@@ -1816,7 +2016,7 @@ def afterwin_build(tid):
     with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
         for f in files:
             z.write(f, os.path.basename(f))
-    return jsonify(folder=folder, zip=os.path.relpath(zpath, OUTPUT), files=[os.path.basename(f) for f in files],
+    return jsonify(folder=folder, zip=_rel_zip(zpath), files=[os.path.basename(f) for f in files],
                    total=vals["ИтогоТекст"], doc_no=deal.get("doc_no"))
 
 
