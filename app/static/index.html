@@ -185,6 +185,32 @@ tr.isnew td{background:#fffaf0}
 body.solo aside,body.solo #licBar,body.solo #updBar{display:none!important}body.solo .solo-hide{display:none!important}
 body:not(.solo) .solo-only{display:none!important}
 @media(max-width:1000px){.kpis{grid-template-columns:1fr 1fr}}
+/* результаты поиска подстраиваются под ширину окна, кнопка не уходит за край */
+.fwrap{container-type:inline-size;overflow-x:auto}
+@container (max-width:900px){.fwrap th:nth-child(6),.fwrap td:nth-child(6){display:none}.fwrap td:nth-child(7) .btn{white-space:normal;line-height:1.25}.fwrap td:nth-child(3){max-width:150px}}
+@container (max-width:640px){.fwrap thead{display:none}.fwrap tr{display:grid;grid-template-columns:36px 1fr auto;gap:4px 8px;padding:10px;border-bottom:1px solid var(--line)}
+  .fwrap td{display:block;border:0;padding:0;background:none!important}.fwrap td:nth-child(1){grid-row:1/span 4}.fwrap td:nth-child(2),.fwrap td:nth-child(3),.fwrap td:nth-child(7){grid-column:2/4;max-width:none}
+  .fwrap td:nth-child(7) .btn{white-space:normal}}
+.reswrap{container-type:inline-size;overflow-x:auto}
+#res td:nth-child(7){width:1%}#res td:nth-child(7) .btn{white-space:nowrap}
+@container (max-width:980px){
+  #p-search th:nth-child(4),#res td:nth-child(4){display:none}
+  #res td:nth-child(3){max-width:170px}
+  #res td:nth-child(7) .btn{white-space:normal;line-height:1.25;padding:8px 12px;min-width:120px;text-align:center}
+}
+@container (max-width:760px){
+  #p-search table thead{display:none}
+  #res tr{display:grid;grid-template-columns:40px 1fr auto;gap:4px 10px;padding:12px 12px 14px;border-bottom:1px solid var(--line)}
+  #res tr.sep{display:block;padding:6px 10px}
+  #res td{display:block;border:0;padding:0;background:none!important;width:auto!important}
+  #res td:nth-child(1){grid-row:1/span 5}
+  #res td:nth-child(2){grid-column:2/4;max-width:none!important}
+  #res td:nth-child(3){grid-column:2/4;font-size:13px;color:var(--muted);max-width:none}
+  #res td:nth-child(3)::before{content:"Заказчик: "}
+  #res td:nth-child(5){grid-column:2;text-align:left;font-size:16px}
+  #res td:nth-child(6){grid-column:3;text-align:right;white-space:normal!important;font-size:12.5px}
+  #res td:nth-child(7){grid-column:2/4;margin-top:6px}#res td:nth-child(7) .btn{white-space:normal}
+}
 @media(max-width:700px){.gbar{grid-template-columns:1fr auto}.gbar .bar{grid-column:1/-1;order:3}.job .ja{width:100%}.job .ja .btn{flex:1}}
 .empty b{display:block;font-size:16px;color:var(--ink);margin-bottom:6px}
 /* модалки */
@@ -355,7 +381,7 @@ body.remote .pc-only{display:none!important}
           <option value="amount_asc">Сначала мелкие</option></select>
         <button class="btn ghost sm" id="btnRefresh" title="Загрузить свежие объявления и обновить результаты">⟳ Обновить</button></div>
     </div>
-    <div style="overflow:auto">
+    <div class="reswrap">
     <table>
       <thead><tr><th style="width:44px"></th><th>Название закупки</th><th>Заказчик</th><th>Вид</th>
         <th class="s" data-s="amount_desc" style="text-align:right" title="Сортировать по сумме">Сумма, сом ↕</th>
@@ -2024,7 +2050,7 @@ function renderFinds(){
   let h='';
   for(const [name,list] of groups){if(!list.length||(FSEL&&name!==FSEL))continue;const r=rows.find(x=>x.name===name)||{sum:0};
     h+=`<div class="grp-h"><h3>${esc(name)}</h3><span>${list.length} шт. · ${amt(r.sum)}${r.nosum?` · без суммы: ${r.nosum}`:''}</span></div>
-      <div class="card" style="padding:0;overflow:auto;margin-top:8px"><table><thead><tr><th></th><th>Тендер</th><th>Заказчик</th><th class="num">Сумма</th><th>Срок</th><th>Найдено</th><th></th></tr></thead>
+      <div class="card fwrap" style="padding:0;margin-top:8px"><table><thead><tr><th></th><th>Тендер</th><th>Заказчик</th><th class="num">Сумма</th><th>Срок</th><th>Найдено</th><th></th></tr></thead>
       <tbody>${list.slice(0,300).map(findRow).join('')}</tbody></table>${list.length>300?`<div class="sub" style="padding:10px 14px">Показаны первые 300 — уточните фильтр</div>`:''}</div>`}
   if(FINDS.total>FINDS.items.length)h+=`<div class="sub">Показано ${FINDS.items.length} из ${FINDS.total}</div>`;
   $('#fList').innerHTML=h}
