@@ -2162,6 +2162,8 @@ def search_sources():
             if kind == "generic":
                 d.update(learn=x.get("learn") or {}, list_url=x.get("list_url", ""), cookies=_site_cookies(x["id"]),
                          site_id=x["id"])
+            elif kind == "tenderskg":
+                d["cookies"] = _site_cookies(x["id"])
             out.append(d)
     return out
 

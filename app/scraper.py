@@ -314,11 +314,19 @@ def parse_tenderskg_html(html: str, base="https://www.tenders.kg/") -> list[dict
 class TendersKg:
     """tenders.kg: список открыт гостям. Вход как гость = переход на menu.php."""
 
-    def __init__(self, base="https://www.tenders.kg/"):
+    def __init__(self, base="https://www.tenders.kg/", cookies=None):
         self.base = base if base.endswith("/") else base + "/"
         self.s = requests.Session()
         self.s.headers.update(HEADERS)
         self.ready = False
+        self.account = False
+        for c in cookies or []:          # ваш вход на сайт (сохранён окном «Войти / открыть»)
+            try:
+                self.s.cookies.set(c["name"], c["value"], domain=c.get("domain", "").lstrip(".") or "www.tenders.kg",
+                                   path=c.get("path", "/"))
+                self.account = True
+            except Exception:
+                pass
 
     def _guest(self):
         self.s.get(self.base, timeout=30)
@@ -326,26 +334,35 @@ class TendersKg:
         self.ready = True
 
     def _get(self, url):
-        if not self.ready:
+        if not self.ready and not self.account:
             self._guest()
         r = self.s.get(url, timeout=45)
         if 'name="password"' in r.text and "gridRow" not in r.text:
+            self.account = False          # вход устарел — дальше как гость
             self._guest()
             r = self.s.get(url, timeout=45)
         r.raise_for_status()
         return r.text
 
     def search(self, term="", pages=1, pagesize=100):
-        out = []
-        for pg in range(1, pages + 1):
-            url = f"{self.base}Announcements_list.php?pagesize={pagesize}&goto={pg}"
-            if term:
-                url += "&qs=" + _q(term)
-            html = self._get(url)
-            rows = parse_tenderskg_html(html, self.base)
-            out += rows
-            if len(rows) < pagesize:
-                break
+        """Сначала новые (иначе сайт отдаёт поиск от старых к новым и свежие не попадают на 1-ю страницу).
+        По слову ищем и в тексте объявления, и в категории сайта («Издательство, полиграфия…»)."""
+        out, seen = [], set()
+        queries = [""] if not term else ["&qs=" + _q(term), "&f=(Category~contains~" + _q(term) + ")"]
+        html = ""
+        for qpart in queries:
+            for pg in range(1, pages + 1):
+                url = f"{self.base}Announcements_list.php?pagesize={pagesize}&orderby=dPublishDate&goto={pg}{qpart}"
+                html = self._get(url)
+                rows = parse_tenderskg_html(html, self.base)
+                new = [r for r in rows if r["id"] not in seen]
+                seen |= {r["id"] for r in rows}
+                out += new
+                if len(rows) < pagesize or not new:
+                    break
+                # дальше пошли закрытые — глубже не листаем
+                if all((r.get("status") or "") != "Приём заявок" for r in rows[-20:]):
+                    break
         if not out and 'name="password"' in html:
             raise RuntimeError("tenders.kg не пустил гостя")
         return out
@@ -426,7 +443,9 @@ def fetch_all(sources, pages=10, keywords=None, progress=None, headless=True, kw
                 if kind == "popp":
                     _popp_collect(page, src, pages, keywords or [], kw_pages, latest, say, add, debug_dir)
                 elif kind == "tenderskg":
-                    tk = TendersKg(src.get("url") or "https://www.tenders.kg/")
+                    tk = TendersKg(src.get("url") or "https://www.tenders.kg/", src.get("cookies"))
+                    if tk.account:
+                        say(f"{name}: вхожу под вашим аккаунтом…")
                     try:
                         if latest:
                             say(f"{name}: свежие объявления…")
@@ -434,7 +453,7 @@ def fetch_all(sources, pages=10, keywords=None, progress=None, headless=True, kw
                                 add(r, src)
                         for kw in keywords or []:
                             say(f"{name}: поиск «{kw}»…")
-                            for r in tk.search(kw, pages=max(1, kw_pages - 1)):
+                            for r in tk.search(kw, pages=max(2, kw_pages - 1)):
                                 add(r, src, kw)
                     except Exception as e:
                         if page is None:
@@ -465,8 +484,9 @@ def _tenderskg_browser(page, src, keywords, latest, say, add):
     if g.count():
         g.first.click()
         page.wait_for_load_state("domcontentloaded")
-    urls = ([("", base + "Announcements_list.php?pagesize=100")] if latest else []) + \
-           [(kw, base + "Announcements_list.php?pagesize=100&qs=" + _q(kw)) for kw in keywords]
+    urls = ([("", base + "Announcements_list.php?pagesize=100&orderby=dPublishDate")] if latest else []) + \
+           [(kw, base + "Announcements_list.php?pagesize=100&orderby=dPublishDate&qs=" + _q(kw)) for kw in keywords] + \
+           [(kw, base + "Announcements_list.php?pagesize=100&orderby=dPublishDate&f=(Category~contains~" + _q(kw) + ")") for kw in keywords]
     for kw, u in urls:
         say(f"{src.get('name')}: {'поиск «' + kw + '»' if kw else 'свежие объявления'}…")
         page.goto(u, wait_until="domcontentloaded")
