@@ -2123,6 +2123,9 @@ DEFAULT_SITES = [
      "keepalive": "10", "login": "", "rules": "", "search": True, "kind": "popp", "src": "okmot"},
     {"id": "tenderskg", "name": "Tenders.kg", "url": "https://www.tenders.kg/", "mode": "auto",
      "keepalive": "10", "login": "", "rules": "", "search": True, "kind": "tenderskg", "src": "tenderskg"},
+    {"id": "egz", "name": "Портал ЭГЗ (goszakupki.okmot.kg)", "url": "https://goszakupki.okmot.kg/public/home",
+     "login_url": "https://goszakupki.okmot.kg/auth/login", "mode": "manual",
+     "keepalive": "10", "login": "", "rules": "", "search": True, "kind": "egz", "src": "egz"},
 ]
 
 
@@ -2137,7 +2140,11 @@ def _migrate_sites():
             x["kind"] = scraper.detect_kind(x.get("url", ""))
             changed = True
         if "search" not in x:
-            x["search"] = x["kind"] in ("popp", "tenderskg")
+            x["search"] = x["kind"] in ("popp", "tenderskg", "egz")
+            changed = True
+        if scraper.detect_kind(x.get("url", "")) == "egz" and x.get("kind") != "egz":
+            x["kind"], x["learn"] = "egz", None     # раньше шёл как «любой сайт» и упирался во вход /supplier
+            x["search"] = True
             changed = True
         if x.get("id") == "zakupki" and not x.get("src"):
             x["src"] = "gov"
@@ -2307,7 +2314,8 @@ def sites_save():
     site["kind"] = scraper.detect_kind(site.get("url", ""))
     if not site.get("src"):
         h = scraper._up(site.get("url", "")).hostname or ""
-        site["src"] = {"zakupki.gov.kg": "gov", "zakupki.okmot.kg": "okmot", "tenders.kg": "tenderskg"}.get(
+        site["src"] = {"zakupki.gov.kg": "gov", "zakupki.okmot.kg": "okmot", "tenders.kg": "tenderskg",
+             "goszakupki.okmot.kg": "egz"}.get(
             h.replace("www.", ""), site["id"])
     if b.get("password"):
         site["password_enc"] = vault.encrypt(b["password"])

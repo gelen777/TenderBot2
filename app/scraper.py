@@ -247,12 +247,15 @@ KNOWN_SOURCES = [
     {"id": "gov", "name": "Госзакупки КР", "url": "https://zakupki.gov.kg/popp/", "kind": "popp"},
     {"id": "okmot", "name": "Муниципальные закупки", "url": "https://zakupki.okmot.kg/popp/", "kind": "popp"},
     {"id": "tenderskg", "name": "Tenders.kg", "url": "https://www.tenders.kg/", "kind": "tenderskg"},
+    {"id": "egz", "name": "Портал ЭГЗ (goszakupki.okmot.kg)", "url": "https://goszakupki.okmot.kg/public/home", "kind": "egz"},
 ]
 
 
 def detect_kind(url: str) -> str:
     u = (url or "").lower()
     host = _up(u).hostname or ""
+    if host.replace("www.", "") == "goszakupki.okmot.kg":   # новый портал ЭГЗ: свой «канал данных»
+        return "egz"
     if "/popp" in u or host.endswith("zakupki.gov.kg") or host.endswith("zakupki.okmot.kg"):
         return "popp"
     if host.endswith("tenders.kg"):
@@ -427,7 +430,7 @@ def fetch_all(sources, pages=10, keywords=None, progress=None, headless=True, kw
             if tag not in fb:
                 fb.append(tag)
 
-    need_browser = any((s.get("kind") or detect_kind(s.get("url", ""))) in ("popp", "generic") for s in sources)
+    need_browser = any((s.get("kind") or detect_kind(s.get("url", ""))) in ("popp", "generic", "egz") for s in sources)
     with sync_playwright() as p:
         browser = launch_browser(p, headless) if need_browser else None
         page = None
@@ -442,6 +445,8 @@ def fetch_all(sources, pages=10, keywords=None, progress=None, headless=True, kw
             try:
                 if kind == "popp":
                     _popp_collect(page, src, pages, keywords or [], kw_pages, latest, say, add, debug_dir)
+                elif kind == "egz":
+                    _egz_collect(page, src, keywords or [], latest, pages, kw_pages, say, add)
                 elif kind == "tenderskg":
                     tk = TendersKg(src.get("url") or "https://www.tenders.kg/", src.get("cookies"))
                     if tk.account:
@@ -597,6 +602,21 @@ def _browser_search(page):
     return run
 
 
+def _egz_collect(page, src, keywords, latest, pages, kw_pages, say, add):
+    """goszakupki.okmot.kg: /supplier требует входа, поэтому берём открытые данные портала напрямую."""
+    import egz
+    name = src.get("name") or "goszakupki.okmot.kg"
+    e = egz.Egz(page)
+    if latest:
+        say(f"{name}: свежие объявления…")
+        for r in e.latest(pages=max(1, min(5, pages // 3 or 1))):
+            add(r, src)
+    for kw in keywords:
+        say(f"{name}: поиск «{kw}»…")
+        for r in e.search(kw, pages=max(2, kw_pages)):
+            add(r, src, kw)
+
+
 def _universal_collect(page, src, keywords, latest, pages, say, add, report):
     """Любой сайт: программа сама изучает его (раздел с тендерами, лента, поиск) и разбирает список."""
     import universal
@@ -724,6 +744,9 @@ def _snapshot(page, folder, name):
 def fetch_detail(tender: dict, session: requests.Session | None = None) -> dict:
     """Скачивает карточку тендера: поля, лоты, требования, вложения."""
     url = tender.get("url", "")
+    if tender.get("kind") == "egz" or "goszakupki.okmot.kg" in url:
+        import egz
+        return egz.Egz().detail(tender)
     if tender.get("kind") == "tenderskg" or "tenders.kg" in url:
         return TendersKg(_origin(url) + "/").detail(tender)
     if tender.get("kind") == "generic":
@@ -1123,8 +1146,42 @@ def find_requisites_live(det, tender, page, ctx, save_dir, say):
                 return
 
 
+def _egz_detail_full(tender, say, save_dir):
+    """Карточка портала ЭГЗ + реквизиты заказчика: письмо с карточки организации, иначе счёт из карточки."""
+    import egz, bankdoc
+    e = egz.Egz()
+    say("Читаю объявление на goszakupki.okmot.kg…")
+    det = e.detail(tender)
+    tried = det["bank_tried"] = []
+    L = det.get("bank_letter")
+    if L and save_dir:
+        try:
+            r = e.s.get(L["url"], timeout=60)
+            if r.ok and "text/html" not in r.headers.get("content-type", "").lower():
+                path = _save_letter(r.content, r.headers, L["name"], save_dir)
+                text, how = bankdoc.text_from_file(path)
+                req = bankdoc.parse_requisites(text, tender.get("org", ""))
+                tried.append({"source": f"Письмо «{L['name']}»", "ok": req["found"], "note": how})
+                if req["found"]:
+                    det["bank"] = {**req, "file": path, "how": how, "letter": L["name"], "source": f"письмо «{L['name']}»"}
+                    return det
+            else:
+                tried.append({"source": f"Письмо «{L['name']}»", "ok": False, "note": "не скачалось"})
+        except Exception as ex:  # noqa: BLE001
+            tried.append({"source": f"Письмо «{L['name']}»", "ok": False, "note": str(ex)[:120]})
+    c = det.get("org_card") or {}
+    if c.get("account") and len(re.sub(r"\D", "", c["account"])) == 16:
+        det["bank"] = {"bik": c.get("bik", ""), "account": c["account"], "bank": c.get("bank", ""), "inn": c.get("inn", ""),
+                       "recipient": tender.get("org", ""), "found": True,
+                       "source": "карточка организации на портале (сверьте с письмом о реквизитах — счёт для ГОКЗ может быть другим)"}
+        tried.append({"source": "Карточка организации", "ok": True, "note": "счёт из карточки"})
+    return det
+
+
 def fetch_detail_full(tender: dict, progress=None, headless=True, save_dir=None) -> dict:
     url = tender.get("url", "")
+    if tender.get("kind") == "egz" or "goszakupki.okmot.kg" in url:
+        return _egz_detail_full(tender, progress or (lambda m: None), save_dir)
     if tender.get("kind") in ("tenderskg", "generic") or "tenders.kg" in url:
         return fetch_detail(tender)
 

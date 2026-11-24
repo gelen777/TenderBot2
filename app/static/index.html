@@ -1574,7 +1574,7 @@ async function loadSites(){
         <div style="margin-top:6px;font-size:13px">${x.mode==='manual'?'Вход: <b>вручную</b> (ЭЦП / SMS / код)':`Вход: <b>автоматически</b> · логин <code>${esc(x.login||'—')}</code> · пароль ${x.has_password?'<b>сохранён 🔒</b>':'<span style="color:var(--red)">не указан</span>'}`}
         · проверка сессии ${+x.keepalive?'каждые '+x.keepalive+' мин':'выключена'}</div>
         <label style="display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin-top:8px;font-weight:600"><input type="checkbox" ${x.search?'checked':''} onchange="api('/api/sites',{id:'${x.id}',search:this.checked}).then(()=>{toast(this.checked?'Тендеры будут искаться и на этом сайте':'Поиск на этом сайте выключен');loadSrc()})">
-          🔍 Искать тендеры на этом сайте <span class="sub" style="font-weight:400">— ${x.kind==='popp'?'портал ЭГЗ (поиск по полю сайта)':x.kind==='tenderskg'?'Tenders.kg (поиск без регистрации)':'программа сама изучает сайт'}</span></label>
+          🔍 Искать тендеры на этом сайте <span class="sub" style="font-weight:400">— ${x.kind==='popp'?'портал ЭГЗ (поиск по полю сайта)':x.kind==='egz'?'новый портал goszakupki.okmot.kg (открытые данные, вход не нужен)':x.kind==='tenderskg'?'Tenders.kg (поиск без регистрации)':'программа сама изучает сайт'}</span></label>
         ${x.kind==='generic'&&x.search?learnBox(x):''}
         <div style="margin-top:6px">${st.msg?`<span class="dl ${c[0]}">${c[1]} ${esc(st.msg)}</span>`:''}</div></div>
       <div class="row" style="flex:0 0 auto;gap:8px"><button class="btn sm" onclick="siteLogin('${x.id}')">Войти / открыть</button>
