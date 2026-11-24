@@ -1890,10 +1890,10 @@ function rqEdit(x){RQ={card:{...x,name:x.org,found:true},tried:[]};$('#rqRes').i
 async function rqDel(org){if(!confirm('Удалить сохранённые реквизиты «'+org+'»?'))return;await api('/api/orgreq/delete',{org});rqSaved()}
 
 /* ---------- подписка ---------- */
-function licBadge(l){if(!l)return '';if(l.state==='licensed')return l.forever?'активна':(l.days_left!=null?'ещё '+l.days_left+' дн.':'активна');
+function licBadge(l){if(!l)return '';if(l.state==='free')return 'бесплатно';if(l.state==='licensed')return l.forever?'активна':(l.days_left!=null?'ещё '+l.days_left+' дн.':'активна');
   if(l.state==='trial')return 'пробная: '+l.trial_days_left+' дн.';return 'не оплачена';}
 function renderLicBar(l){
-  const bar=$('#licBar');if(!l){bar.style.display='none';return;}
+  const bar=$('#licBar');if(!l||l.state==='free'){bar.style.display='none';return;}
   if(l.state==='licensed'&&(l.forever||l.days_left>5)){bar.style.display='none';return;}
   let cls,html;
   if(l.state==='licensed'){cls='warn';html=`Подписка заканчивается через <b>${l.days_left} дн.</b> (${esc(l.expires)}). Продлите заранее — новый срок прибавится к текущему.`}
@@ -1905,6 +1905,7 @@ let PAYT=null;
 async function loadLicense(){
   const l=await api('/api/license');$('#licUrl').value=l.server_url||'';$('#midBox').textContent=l.mid||'';
   let body;
+  if(l.state==='free'){$('#licCard').innerHTML=`<h2 style="color:var(--acc)">✓ Программа работает бесплатно</h2><div class="sub">Все функции открыты, без пробного периода и без оплаты.</div>`;renderLicBar(l);$('#licNav').textContent=licBadge(l);$('#planList').innerHTML='';return}
   if(l.state==='licensed')body=`<h2 style="color:var(--acc)">✓ Подписка активна</h2><div class="sub">${l.forever?'Бессрочно':'Оплачено до <b>'+esc(l.expires)+'</b>'+(l.days_left!=null?' (ещё '+l.days_left+' дн.)':'')}. Можно продлить заранее — срок прибавится.</div>`;
   else if(l.state==='trial')body=`<h2>Пробный период</h2><div class="sub">Осталось <b>${l.trial_days_left}</b> из ${l.trial_total} дней (до ${esc(l.trial_until)}). Все функции работают. Чтобы продолжить после пробного периода — оплатите подписку.</div>`;
   else body=`<h2 style="color:var(--red)">Подписка не оплачена</h2><div class="sub">Пробный период закончился: поиск и подготовка документов отключены. Оплатите картой — программа откроется сразу.</div>`;

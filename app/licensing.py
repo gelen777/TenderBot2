@@ -23,6 +23,9 @@ import time
 import uuid
 
 TRIAL_DAYS = 7
+# Пока продажи не начались — программа бесплатна и без ограничений у всех.
+# Чтобы включить пробный период и подписку снова — поставьте False и выпустите новую версию.
+FREE_MODE = True
 
 # Открытый ключ лицензии (пара к license_private.pem, который хранится только у вас на сервере).
 _PUB_N = int("0xc3cdc05da406fd4398ada01e69a6048c179fb2f94b10e72ab430f8401dcc9a873ae05ffabb5c726dd9b3476879e467c30d1538355775336f003f630815afe00a4542eadbe774108369112bdc1afc3085c126365d0e61486ad79441a57a2e6acd101ab93ecc41bbf913be7fc5e4cdbf767248d58b17592fef2fac99c23d72b28e7f59f274179dc9c416de33f261c770f2f93cdc98d4e3401d3395659cf52e28a2c686ea2fbe6d9842210a891d178eb19ba44b0c43edfbb00b6347fed1a97ebc28ac77f3e4acd219845d0133221bdc7fe59e615a335d778e94fdaeaa2af06204956556a9c11dc9a2cd8b577fe24da7d3e077b32378f30cfb38184a3bc3db7abd0d", 16)
@@ -168,6 +171,8 @@ class License:
 
     def status(self) -> dict:
         """Главная проверка: активна ли программа (пробный период или лицензия)."""
+        if FREE_MODE:
+            return {"state": "free", "mid": self.mid}
         if os.path.exists(self.f_lic):
             info = verify_license(open(self.f_lic, encoding="utf-8").read(), self.mid)
             if info.get("ok"):
@@ -185,7 +190,7 @@ class License:
                 "lic_reason": lic_reason, "lic_expired": lic_expired}
 
     def active(self) -> bool:
-        return self.status()["state"] in ("trial", "licensed")
+        return self.status()["state"] in ("free", "trial", "licensed")
 
     def install(self, text: str) -> dict:
         info = verify_license(text, self.mid)
