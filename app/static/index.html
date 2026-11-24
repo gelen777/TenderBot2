@@ -1128,7 +1128,8 @@ async function fetchSite(mode,words){
   const r=await api('/api/search',{query:mode==='refresh'?'':(words||$('#q').value.trim()),mode});
   if(r&&r.locked){setStatus(`<b>${esc(r.message||'Пробный период закончился')}</b><button class="btn sm" style="margin-top:8px" onclick="go('license')">💳 Оплатить подписку</button>`,'warn');return}
   if(!r.ok){setStatus(r.msg);return}
-  $('#btnFind').disabled=$('#btnRefresh').disabled=true;$('#prog').style.display='block';
+  if(r.queued){setStatus(esc(r.msg),'tip');return}
+  $('#btnRefresh').disabled=true;$('#prog').style.display='block';
   setStatus(mode==='refresh'?'Загружаю свежие объявления со всех сайтов…':'Ищу на сайтах…');poll();
 }
 function setStatus(t,kind){$('#status').innerHTML=kind?`<div class="note ${kind}" style="margin:0">${t}</div>`:esc(t)}
@@ -1137,7 +1138,7 @@ async function poll(){
   if(st.error)setStatus(`<b>Не удалось загрузить объявления</b>${esc(st.error)}`,'err');
   else if(!st.running&&st.warn)setStatus(`<b>${esc(st.log)}</b>${esc(st.warn)}`,'warn');
   else setStatus(st.log);
-  if(st.running){setTimeout(poll,1200);show(true)}else{$('#btnFind').disabled=$('#btnRefresh').disabled=false;$('#prog').style.display='none';sideInfo();show()}
+  if(st.running){clearTimeout(window._pollT);window._pollT=setTimeout(poll,1200);show(true)}else{$('#btnFind').disabled=$('#btnRefresh').disabled=false;$('#prog').style.display='none';sideInfo();show()}
 }
 const HL=(text,terms)=>{let h=esc(text);if(!terms||!terms.length)return h;
   const re=new RegExp('('+terms.filter(t=>t.length>=3).map(t=>t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+')[а-яёa-zөүң]*','gi');

@@ -738,13 +738,29 @@ def run_search(settings, query="", mode="refresh"):
         state.update(error=msg, log="Ошибка поиска")
     finally:
         state["running"] = False
+        _run_queued()
+
+
+def _run_queued():
+    """Пока шла загрузка, нажали «Найти» — выполняем этот запрос сразу после."""
+    qd = state.pop("_queued", None)
+    if qd and not state["running"]:
+        state.update(running=True, log=f"Ищу на сайтах «{qd[0]}»…")   # сразу «идёт», чтобы окно не решило, что всё закончилось
+        settings = dict(DEFAULT_SETTINGS)
+        settings.update(load(F_SETTINGS, {}))
+        threading.Thread(target=run_search, args=(settings, qd[0], qd[1]), daemon=True).start()
 
 
 @app.post("/api/search")
 def search_site():
-    if state["running"]:
-        return jsonify(ok=False, msg="Поиск уже идёт — подождите")
     body = request.json or {}
+    if state["running"]:
+        q0 = (body.get("query") or "").strip()
+        if q0 and body.get("mode") != "refresh":
+            state["_queued"] = (q0, "query")
+            return jsonify(ok=True, queued=True, msg=f"Идёт загрузка с сайтов — поиск «{q0}» на сайтах начнётся сразу после неё. "
+                                                     "Что уже есть в базе — показано ниже.")
+        return jsonify(ok=False, msg="Загрузка с сайтов уже идёт — подождите")
     settings = dict(DEFAULT_SETTINGS)
     settings.update(load(F_SETTINGS, {}))
     q = (body.get("query") or "").strip()
@@ -910,7 +926,7 @@ def results():
     if not b.get("only_open", True):
         open_, closed = open_ + closed, []
     return jsonify(items=open_[:500], total_open=len(open_), closed=closed[:150], total_cached=len(tenders), query=query, cat=cat,
-                   src_counts=src_counts, sources=[{"id": x["id"], "name": x["name"]} for x in search_sources()],
+                   src_counts=src_counts, sources=[{"id": x["id"], "name": x["name"]} for x in search_sources(False)],
                    guar_pending=guar_pending)
 
 
@@ -2136,8 +2152,12 @@ def _migrate_sites():
         return
     changed = False
     for x in sites:
-        if "kind" not in x:
-            x["kind"] = scraper.detect_kind(x.get("url", ""))
+        k = scraper.detect_kind(x.get("url", ""))
+        if x.get("kind") != k:          # тип сайта пересчитываем (была ошибка: goszakupki.okmot.kg считался старым порталом)
+            x["kind"] = k
+            if k in ("generic", "egz") and x.get("url"):
+                x["search"] = True
+                x.pop("learn", None)
             changed = True
         if "search" not in x:
             x["search"] = x["kind"] in ("popp", "tenderskg", "egz")
@@ -2159,15 +2179,24 @@ def _migrate_sites():
         save(F_SITES, sites)
 
 
-def search_sources():
+def search_sources(for_search=True):
     _migrate_sites()
     out = []
     for x in load(F_SITES, []):
         if x.get("search") and x.get("url"):
-            kind = x.get("kind") or scraper.detect_kind(x["url"])
+            kind = scraper.detect_kind(x["url"])
             d = {"id": x.get("src") or x["id"], "name": x.get("name") or x["url"], "url": x["url"], "kind": kind}
+            if kind == "generic" and not for_search:
+                out.append(d)
+                continue
             if kind == "generic":
-                d.update(learn=x.get("learn") or {}, list_url=x.get("list_url", ""), cookies=_site_cookies(x["id"]),
+                lp = x.get("learn") or {}
+                if lp.get("v") != universal.VERSION:
+                    learn_site(x["id"])      # ещё не изучен — изучаем в фоне, в этот поиск не берём (иначе поиск ждёт минутами)
+                    continue
+                if not lp.get("found") and not x.get("list_url"):
+                    continue                 # изучен, но объявлений не нашлось — не тратим время на каждом поиске
+                d.update(learn=lp, list_url=x.get("list_url", ""), cookies=_site_cookies(x["id"]),
                          site_id=x["id"])
             elif kind == "tenderskg":
                 d["cookies"] = _site_cookies(x["id"])
@@ -3460,6 +3489,7 @@ def run_auto_job(jid, manual=False):
     finally:
         if st_set:
             state["running"] = False
+            _run_queued()
         _auto["running"] = ""
 
 
@@ -3532,7 +3562,7 @@ def auto_list():
         d["queued"] = j["id"] in _auto["kick"]
         jobs.append(d)
     return jsonify(jobs=jobs, running=_auto["running"], log=_auto["log"] if _auto["running"] else "",
-                   sources=[{"id": x["id"], "name": x["name"]} for x in search_sources()],
+                   sources=[{"id": x["id"], "name": x["name"]} for x in search_sources(False)],
                    intervals=list(autos.INTERVALS), busy=state["running"] and not _auto["running"])
 
 

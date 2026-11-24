@@ -254,11 +254,13 @@ KNOWN_SOURCES = [
 def detect_kind(url: str) -> str:
     u = (url or "").lower()
     host = _up(u).hostname or ""
-    if host.replace("www.", "") == "goszakupki.okmot.kg":   # новый портал ЭГЗ: свой «канал данных»
+    def on(domain):          # сам домен или его поддомен (www.), но не «goszakupki.okmot.kg» для «zakupki.okmot.kg»
+        return host == domain or host.endswith("." + domain)
+    if on("goszakupki.okmot.kg"):   # новый портал ЭГЗ: свой «канал данных»
         return "egz"
-    if "/popp" in u or host.endswith("zakupki.gov.kg") or host.endswith("zakupki.okmot.kg"):
+    if "/popp" in u or on("zakupki.gov.kg") or on("zakupki.okmot.kg"):
         return "popp"
-    if host.endswith("tenders.kg"):
+    if on("tenders.kg"):
         return "tenderskg"
     return "generic"
 
@@ -538,7 +540,7 @@ def make_fetch(page=None, cookies=None):
                 pass
             time.sleep(0.8)
             return page.content(), page.url
-        r = sess.get(url, headers=HEADERS, timeout=45)
+        r = sess.get(url, headers=HEADERS, timeout=25)
         r.raise_for_status()
         if not r.encoding or r.encoding.lower() == "iso-8859-1":
             r.encoding = r.apparent_encoding

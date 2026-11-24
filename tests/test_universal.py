@@ -30,6 +30,8 @@ def main():
     assert universal.find_amount("2 554 400 сом") == 2554400
     assert universal.fmt_date(universal.find_dates("до 24 ноября 2026 г. в 09:00")[0][1]) == "24.11.2026 09:00"
     assert universal.NUM_RX.search("Published: November 1") is None
+    assert scraper.detect_kind("https://goszakupki.okmot.kg/supplier/tenders") == "egz"
+    assert scraper.detect_kind("https://zakupki.okmot.kg/popp/") == "popp"
     print("ГОТОВО" if not bad else f"ОШИБКИ: {bad}")
     sys.exit(1 if bad else 0)
 
