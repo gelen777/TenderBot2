@@ -21,6 +21,9 @@ import threading
 import time
 
 URL_RX = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
+REG_RX = re.compile(r"Registered tunnel connection|Connection [0-9a-f-]+ registered", re.I)
+PROTOCOLS = ("http2", "quic")   # http2 идёт по обычному HTTPS (TCP 443) — работает почти в любой сети;
+                                # quic (UDP) часто закрыт у провайдеров — только как запасной
 DL_URL = "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe"
 NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 
@@ -39,6 +42,10 @@ class Tunnel:
         self._lock = threading.Lock()
         self._thread = None
         self._gen = 0                 # номер запуска: старый поток после «стоп» ничего не трогает
+        self.proto_i = 0
+        self.reg_timeout = 45
+        self.checked = ""             # "" — не проверяли, "ok" — адрес открывается из интернета, "fail" — нет
+        self.check_note = ""
 
     # ---------- где взять cloudflared ----------
     def exe(self) -> str:
@@ -135,6 +142,30 @@ class Tunnel:
         except Exception:
             pass
 
+    def _selfcheck(self, url, gen):
+        """Проверяем с этого компьютера, что адрес действительно открывается из интернета
+        (новому адресу trycloudflare нужно до минуты, чтобы стать доступным)."""
+        import requests
+        self.checked, self.check_note = "", "Проверяю, открывается ли адрес из интернета…"
+        last = ""
+        for _ in range(18):
+            if not self._alive(gen) or self.url != url:
+                return
+            try:
+                r = requests.get(url + "/m/ping", timeout=10)
+                if r.ok and "tenderbot" in r.text:
+                    self.checked, self.check_note = "ok", ""
+                    return
+                last = f"ответ {r.status_code}"
+            except Exception as e:
+                last = e.__class__.__name__
+            time.sleep(5)
+        if self._alive(gen) and self.url == url:
+            self.checked = "fail"
+            self.check_note = ("Адрес выдан, но из интернета пока не открывается (" + last + "). "
+                               "Обычно это проходит само за 1–2 минуты. Если нет — нажмите «Выключить» и «Включить» "
+                               "доступ через интернет, проверьте антивирус/брандмауэр (разрешите cloudflared).")
+
     def _alive(self, gen):
         return self._want and gen == self._gen
 
@@ -152,9 +183,12 @@ class Tunnel:
                 if not self._alive(gen):
                     break
                 self.state = "starting"
+                self.checked, self.check_note = "", ""
                 started = time.time()
+                proto = PROTOCOLS[self.proto_i % len(PROTOCOLS)]
                 p = subprocess.Popen(
-                    [exe, "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{self.port}"],
+                    [exe, "tunnel", "--no-autoupdate", "--protocol", proto, "--edge-ip-version", "auto",
+                     "--url", f"http://127.0.0.1:{self.port}"],
                     stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
                     creationflags=NO_WINDOW)
                 self.proc = p
@@ -166,12 +200,43 @@ class Tunnel:
                         f.write(str(p.pid))
                 except Exception:
                     pass
+                pending = {"url": ""}
+                registered = {"ok": False}
+
+                def watchdog(proc=p, g=gen):
+                    # нет подключения к Cloudflare за 45 с — пробуем другой способ связи
+                    time.sleep(self.reg_timeout)
+                    if self._alive(g) and not registered["ok"] and proc.poll() is None and pending["url"]:
+                        try:                       # вдруг подтверждение пишется иначе — проверим адрес напрямую
+                            import requests
+                            if "tenderbot" in requests.get(pending["url"] + "/m/ping", timeout=10).text:
+                                registered["ok"] = True
+                                self.url, self.state, self.error, self.checked = pending["url"], "on", "", "ok"
+                                if self.on_url:
+                                    threading.Thread(target=self.on_url, args=(self.url,), daemon=True).start()
+                                return
+                        except Exception:
+                            pass
+                    if self._alive(g) and not registered["ok"] and proc.poll() is None:
+                        self.proto_i += 1
+                        self.error = "Cloudflare не отвечает этим способом — пробую другой…"
+                        try:
+                            proc.terminate()
+                        except Exception:
+                            pass
+                threading.Thread(target=watchdog, daemon=True).start()
                 for raw in iter(p.stderr.readline, b""):
                     line = raw.decode("utf-8", "replace")
                     m = URL_RX.search(line)
-                    if m and m.group(0) != self.url and self._alive(gen):
-                        self.url, self.state, self.error = m.group(0), "on", ""
+                    if m:
+                        pending["url"] = m.group(0)
+                    if REG_RX.search(line):
+                        registered["ok"] = True
+                    # «включено» — только когда Cloudflare подтвердил подключение, а не когда просто выдал адрес
+                    if registered["ok"] and pending["url"] and pending["url"] != self.url and self._alive(gen):
+                        self.url, self.state, self.error = pending["url"], "on", ""
                         delay = 5
+                        threading.Thread(target=self._selfcheck, args=(self.url, gen), daemon=True).start()
                         if self.on_url:
                             threading.Thread(target=self.on_url, args=(self.url,), daemon=True).start()
                     if not self._alive(gen):
@@ -180,7 +245,11 @@ class Tunnel:
                 if self._alive(gen):
                     self.url = ""
                     self.state = "error"
-                    self.error = "Связь с Cloudflare прервалась — переподключаюсь…"
+                    if not registered["ok"]:
+                        delay = 3
+                        self.error = self.error or "Не удалось связаться с Cloudflare — пробую ещё раз…"
+                    else:
+                        self.error = "Связь с Cloudflare прервалась — переподключаюсь…"
                     if time.time() - started > 600:
                         delay = 5
             except Exception as e:
@@ -199,4 +268,6 @@ class Tunnel:
             self.state = "off"
 
     def info(self):
-        return {"state": self.state, "url": self.url, "error": self.error, "progress": self.progress}
+        return {"state": self.state, "url": self.url, "error": self.error, "progress": self.progress,
+                "checked": self.checked, "check_note": self.check_note,
+                "protocol": PROTOCOLS[self.proto_i % len(PROTOCOLS)]}
