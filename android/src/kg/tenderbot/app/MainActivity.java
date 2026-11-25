@@ -93,7 +93,7 @@ public class MainActivity extends Activity {
             runOnUiThread(new Runnable() { @Override public void run() {
                 if (err != null) showSetup(err);
                 else if (b == null) showOffline();
-                else { Toast.makeText(MainActivity.this, "Телефон подключён ✓", Toast.LENGTH_SHORT).show(); openWeb(b, null); }
+                else { Toast.makeText(MainActivity.this, "Телефон подключён ✓", Toast.LENGTH_SHORT).show(); goOnline(b); }
             } });
         } }).start();
     }
@@ -104,7 +104,7 @@ public class MainActivity extends Activity {
         new Thread(new Runnable() { @Override public void run() {
             final String b = Link.pick(getApplicationContext());
             runOnUiThread(new Runnable() { @Override public void run() {
-                if (b == null) showOffline(); else openWeb(b, null);
+                if (b == null) showOffline(); else goOnline(b);
             } });
         } }).start();
     }
@@ -432,7 +432,15 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String snapshot() { return Store.snapshot(getApplicationContext()); }
         @JavascriptInterface public String queue() { return Store.queue(getApplicationContext()); }
         @JavascriptInterface public String done() { return Store.read(getApplicationContext(), "done.json", "[]"); }
-        @JavascriptInterface public void add(String json) { Store.add(getApplicationContext(), json); }
+        @JavascriptInterface public void add(String json) {
+            Store.add(getApplicationContext(), json);
+            if (onlineBase != null) runOnUiThread(new Runnable() { @Override public void run() { syncNow(); } });
+        }
+        @JavascriptInterface public boolean online() { return onlineBase != null; }
+        /** «🖥 Полная программа» — экран программы с компьютера (как раньше); «Назад» возвращает телефонный вид. */
+        @JavascriptInterface public void full() {
+            runOnUiThread(new Runnable() { @Override public void run() { if (onlineBase != null) { fromLocal = true; openWeb(onlineBase, null); } } });
+        }
         @JavascriptInterface public void remove(String id) { Store.remove(getApplicationContext(), id); }
         @JavascriptInterface public void open(String url) {
             try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception ignored) { }
@@ -728,17 +736,47 @@ public class MainActivity extends Activity {
         watchForPc();
     }
 
+    /** Телефонный вид и при связи с компьютером: тот же экран, данные и указания синхронизируются сразу. */
+    private String onlineBase = null;
+    private boolean fromLocal = false;
+
+    private void goOnline(final String b) {
+        if ("pc".equals(prefs.getString("view", "phone"))) { openWeb(b, null); return; }
+        onlineBase = b;
+        showWait("Получаю данные с компьютера…");
+        new Thread(new Runnable() { @Override public void run() {
+            Store.sync(getApplicationContext(), b);
+            runOnUiThread(new Runnable() { @Override public void run() { showLocal(); offerUpdate(); } });
+        } }).start();
+    }
+
+    /** Указание с телефона при связи — отправляем сразу и обновляем экран. */
+    private void syncNow() {
+        final String b = onlineBase;
+        if (b == null) return;
+        new Thread(new Runnable() { @Override public void run() {
+            int r = Store.sync(getApplicationContext(), b);
+            if (r < 0) onlineBase = null;
+            runOnUiThread(new Runnable() { @Override public void run() { if (web != null && local) web.evaluateJavascript("window.refreshData&&refreshData()", null); } });
+        } }).start();
+    }
+
     /** Пока открыт экран «без компьютера» — раз в минуту проверяем, не включился ли компьютер. */
     private void watchForPc() {
         root.postDelayed(new Runnable() { @Override public void run() {
             if (!local || isFinishing()) return;
+            if (onlineBase != null) {   // на связи: раз в минуту свежие данные и отправка указаний
+                syncNow();
+                watchForPc();
+                return;
+            }
             new Thread(new Runnable() { @Override public void run() {
                 final String b = Link.pick(getApplicationContext());
                 runOnUiThread(new Runnable() { @Override public void run() {
                     if (!local) return;
                     if (b != null) {
                         Toast.makeText(MainActivity.this, "💻 Компьютер снова на связи", Toast.LENGTH_SHORT).show();
-                        openWeb(b, null);
+                        goOnline(b);
                     } else watchForPc();
                 } });
             } }).start();
@@ -828,7 +866,7 @@ public class MainActivity extends Activity {
                     new ValueCallback<String>() {
                         @Override public void onReceiveValue(String value) {
                             if (value != null && value.contains("none")) {
-                                if (web.canGoBack()) web.goBack(); else confirmExit();
+                                if (web.canGoBack()) web.goBack(); else if (fromLocal) { fromLocal = false; showLocal(); } else confirmExit();
                             }
                         }
                     });

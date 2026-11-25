@@ -35,7 +35,7 @@ textarea{width:100%;font:inherit;padding:10px 12px;border:1px solid var(--line);
 .toast.on{opacity:1}
 .more{display:block;margin:12px auto 0}
 </style></head><body>
-<header><div class="hb"><b>Tender<span>Bot</span></b><span style="display:flex;gap:6px"><button class="btn w sm" onclick="TB.retry()">↻ Подключиться</button> <button class="btn sm" style="background:#24332e" title="Подключить заново: QR, код, адрес" onclick="TB.setup()">⚙</button></span></div>
+<header><div class="hb"><b>Tender<span>Bot</span></b><span style="display:flex;gap:6px"><span id="hbBtn"><button class="btn w sm" onclick="TB.retry()">↻ Подключиться</button></span> <button class="btn sm" style="background:#24332e" title="Подключить заново: QR, код, адрес" onclick="TB.setup()">⚙</button></span></div>
 <div class="st" id="st"></div></header>
 <main id="main"></main>
 <nav id="nav"><button data-t="list"><i>🔍</i>Объявления</button><button data-t="fav"><i>⭐</i>Избранное</button><button data-t="finds"><i>🤖</i>Находки</button><button data-t="packs"><i>📁</i>Пакеты</button><button data-t="cmd"><i>📝</i>Указания</button></nav>
@@ -52,9 +52,12 @@ const fmt=x=>x?Number(x).toLocaleString('ru-RU',{maximumFractionDigits:2}):'';
 let D={tenders:[],fav:[],finds:[],packs:[]},Q=[],DONE=[],TAB='list',F={q:'',nogokz:false,sort:'new'},LIM=60;
 function load(){try{D=JSON.parse(TB.snapshot()||'{}')}catch(e){D={}}for(const k of['tenders','fav','finds','packs'])D[k]=D[k]||[];
   try{Q=JSON.parse(TB.queue()||'[]')}catch(e){Q=[]}try{DONE=JSON.parse(TB.done()||'[]')}catch(e){DONE=[]}
-  $('#st').innerHTML='<i>Без компьютера.</i> '+(D.time?`Данные с компьютера от ${esc(D.time)}`:'Копии данных с компьютера пока нет — появится после первого подключения')+` · компьютер не на связи`+(Q.length?`<br>📤 Ждут отправки на компьютер: <b>${Q.length}</b> — отправятся сами, когда компьютер включится`:'')}
+  const ON=(()=>{try{return TB.online&&TB.online()}catch(e){return false}})();
+  $('#hbBtn').innerHTML=ON?'<button class="btn w sm" onclick="TB.full()">🖥 Полная программа</button>':'<button class="btn w sm" onclick="TB.retry()">↻ Подключиться</button>';
+  $('#st').innerHTML=(ON?'<i style="color:#7ee2b8">На связи с компьютером.</i> '+(D.time?`Данные от ${esc(D.time)} · обновляются сами`:'Получаю данные…'):'<i>Без компьютера.</i> '+(D.time?`Данные с компьютера от ${esc(D.time)}`:'Копии данных с компьютера пока нет — появится после первого подключения')+` · компьютер не на связи`)+(Q.length?`<br>📤 Ждут отправки на компьютер: <b>${Q.length}</b> — отправятся сами, когда компьютер включится`:'')}
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2400)}
-function add(a){TB.add(JSON.stringify(a));load();toast('Запомнил — выполнится на компьютере, когда он включится');render()}
+function add(a){TB.add(JSON.stringify(a));load();let on=false;try{on=TB.online&&TB.online()}catch(e){}toast(on?'Отправлено на компьютер':'Запомнил — выполнится на компьютере, когда он включится');render()}
+window.refreshData=()=>{const y=window.scrollY;load();if(!document.querySelector('#sh.on')&&!document.querySelector('#ask.on')){if(TAB==='list'&&$('#lst'))render2();else render();window.scrollTo(0,y)}}
 function favIds(){const s=new Set(D.fav.map(x=>x.id));for(const a of Q){if(a.type==='fav_add')s.add(a.tid);if(a.type==='fav_del')s.delete(a.tid)}return s}
 function egzId(t){const m=/goszakupki\.okmot\.kg\/public\/order\/view\/([0-9a-zA-Z-]+)/.exec(t.url||'');return m?m[1]:''}
 function gb(t){let h='';const k=t.gokz,i=t.goik,base=+t.amount||0;
@@ -129,7 +132,7 @@ function desc(a){return ({fav_add:'⭐ В избранное: ',fav_del:'Убр�
 function render2(){const L=CUR.filter(t=>match(t,F.q)&&(!F.nogokz||noGokz(t)));
   // сверху всегда: сайты для поиска и поиск на портале; ниже — найденное на портале и в копии данных
   $('#lst').innerHTML=updCard()+sitesCard()+
-   `<div class="card" style="border-color:var(--acc)"><div class="n">🌐 Прямо с сайта — без компьютера</div><div class="sub" style="margin:3px 0 8px">Портал ЭГЗ, Tenders.kg, Госзакупки КР и Муниципальные закупки — телефон ищет сам, через свой интернет (отмеченные в «Сайтах для поиска»)</div>
+   `<div class="card" style="border-color:var(--acc)"><div class="n">🌐 Прямо с сайтов</div><div class="sub" style="margin:3px 0 8px">Портал ЭГЗ, Tenders.kg, Госзакупки КР и Муниципальные закупки — телефон ищет сам, через свой интернет (отмеченные в «Сайтах для поиска»)</div>
      <button class="btn" style="width:100%" onclick="live(0)">${F.q?`🔍 Искать «${esc(F.q)}» на сайтах`:'🆕 Свежие объявления'}</button>
      ${F.q?`<button class="btn g sm" style="width:100%;margin-top:8px" onclick="add({type:'search',q:F.q})">🖥 А на всех сайтах — поискать компьютеру, когда включится</button>`:''}</div><div id="live"></div>`+
    (F.q?`<div class="sub" style="margin-top:12px">Найдено в копии данных: ${L.length}</div>`:`<div class="sub" style="margin-top:12px">Открытых объявлений в копии: ${L.length}</div>`)+L.slice(0,LIM).map((t,i)=>card(t,i,'flt')).join('')+
