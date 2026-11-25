@@ -117,6 +117,31 @@ public class Net {
         return false;
     }
 
+    /** Для невидимого браузера: сертификат сайта выдан Sectigo R36, а корня R46 нет в телефоне.
+     *  Проверяем цепочку обычной проверкой с вшитым корнем + что сертификат выдан именно на этот адрес. */
+    static boolean verifyLeaf(X509Certificate leaf, String host) {
+        if (leaf == null || host == null) return false;
+        try { leaf.checkValidity(); } catch (Exception e) { return false; }
+        if (!hostMatches(leaf, host)) return false;
+        String auth = "EC".equalsIgnoreCase(leaf.getPublicKey().getAlgorithm()) ? "ECDHE_ECDSA" : "ECDHE_RSA";
+        return checkBundled(new X509Certificate[]{leaf}, auth);
+    }
+
+    private static boolean hostMatches(X509Certificate c, String host) {
+        host = host.toLowerCase(java.util.Locale.ROOT);
+        try {
+            java.util.Collection<java.util.List<?>> sans = c.getSubjectAlternativeNames();
+            if (sans == null) return false;
+            for (java.util.List<?> e : sans) {
+                if (e.size() < 2 || !Integer.valueOf(2).equals(e.get(0))) continue;   // 2 = DNS-имя
+                String n = String.valueOf(e.get(1)).toLowerCase(java.util.Locale.ROOT);
+                if (n.equals(host)) return true;
+                if (n.startsWith("*.") && host.endsWith(n.substring(1)) && host.indexOf('.') == host.length() - n.length() + 1) return true;
+            }
+        } catch (Exception ignored) { }
+        return false;
+    }
+
     private static synchronized SSLContext context() throws Exception {
         if (ctx != null) return ctx;
         final X509TrustManager sys = systemTm();

@@ -200,7 +200,10 @@ function hostOf(u){try{return new URL(u).host.replace(/^www\./,'')}catch(e){retu
 function poppCall(host,script,collect){return new Promise(res=>{const id='p'+(++cbn);CB[id]=res;TB.popp(host,script,collect,id)})}
 async function poppLive(host,name,q){const my=LIVE;my.busy++;drawLive();
   const script=`const Q=${JSON.stringify(q)};const sig=()=>[...document.querySelectorAll('a[href*="view.xhtml?id="]')].map(a=>a.getAttribute('href')).join('|');
-    const sleep=ms=>new Promise(r=>setTimeout(r,ms));const box=document.getElementById('tv1:search-field');if(!box)throw new Error('поле поиска на сайте не найдено');
+    const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+    const find=()=>document.getElementById('tv1:search-field')||document.querySelector('input[id$="search-field"],input[id*="search" i][type=text],input[placeholder*="оиск"],input[placeholder*="Search" i]')||[...document.querySelectorAll('form input[type=text],form input:not([type])')].find(i=>i.offsetParent);
+    let box=find();for(let i=0;i<30&&!box;i++){await sleep(500);box=find()}
+    if(!box)throw new Error('поле поиска на сайте не найдено (страница «'+document.title+'», полей ввода: '+document.querySelectorAll('input').length+', адрес '+location.pathname+')');
     box.focus();box.value=Q;box.dispatchEvent(new Event('input',{bubbles:true}));box.dispatchEvent(new Event('change',{bubbles:true}));
     const before=sig();const form=box.closest('form');const btn=form&&form.querySelector('button[type=submit],input[type=submit],a[onclick*="submit"],button');
     if(btn)btn.click();else box.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',keyCode:13,which:13,bubbles:true}));

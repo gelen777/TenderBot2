@@ -73,6 +73,18 @@ public class Portal {
                 wait.clear();
             }
             @Override public void onReceivedSslError(WebView v, SslErrorHandler hd, SslError e) {
+                // единственное исключение: «издатель неизвестен» (код 3) у сайтов с сертификатом Sectigo R36 — проверяем сами
+                // вшитым корнем R46 (обычная проверка цепочки + адрес сайта). Любая другая ошибка — отказ.
+                try {
+                    java.security.cert.X509Certificate x = null;
+                    if (android.os.Build.VERSION.SDK_INT >= 29) x = e.getCertificate().getX509Certificate();
+                    else {
+                        byte[] b = android.net.http.SslCertificate.saveState(e.getCertificate()).getByteArray("x509-certificate");
+                        if (b != null) x = (java.security.cert.X509Certificate) java.security.cert.CertificateFactory.getInstance("X.509").generateCertificate(new java.io.ByteArrayInputStream(b));
+                    }
+                    String host = android.net.Uri.parse(e.getUrl()).getHost();
+                    if (e.getPrimaryError() == SslError.SSL_UNTRUSTED && Net.verifyLeaf(x, host)) { hd.proceed(); return; }
+                } catch (Throwable ignored) { }
                 hd.cancel();   // не доверяем сайту с неверным сертификатом
                 String by = "";
                 try { by = e.getCertificate().getIssuedBy().getDName(); } catch (Exception ignored) { }
@@ -89,7 +101,14 @@ public class Portal {
         s.setUserAgentString("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36");
         step = 0;
         w.loadUrl(steps[0]);
-        h.postDelayed(new Runnable() { @Override public void run() { if (loading && !ready) stop("портал не ответил за 30 секунд"); } }, 30000);
+        // сайт грузится долго (реклама, счётчики) — через 40 с работаем с тем, что уже открылось
+        h.postDelayed(new Runnable() { @Override public void run() {
+            if (loading && !ready && w != null && fail == null) {
+                loading = false; ready = true;
+                for (Object[] o : new ArrayList<>(wait)) { if (o.length > 2) runScript((String) o[0], (String) o[2], (Done) o[1]); else run((String) o[0], (Done) o[1]); }
+                wait.clear();
+            }
+        } }, 40000);
     }
 
     private void stop(String why) {
@@ -114,7 +133,7 @@ public class Portal {
                 + ".then(function(r){return r.text()}).then(function(t){TBF.ok(" + JSONObject.quote(id) + ",t)})"
                 + ".catch(function(e){TBF.bad(" + JSONObject.quote(id) + ",String(e))})";
         w.evaluateJavascript(js, null);
-        h.postDelayed(new Runnable() { @Override public void run() { Done x = cbs.remove(id); if (x != null) x.done(err("портал не ответил за 30 секунд")); } }, 30000);
+        h.postDelayed(new Runnable() { @Override public void run() { Done x = cbs.remove(id); if (x != null) x.done(err("сайт не ответил за 60 секунд")); } }, 60000);
     }
 
     /** Выполнить в странице сайта асинхронный скрипт (тело async-функции, возвращает строку).
