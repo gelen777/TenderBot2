@@ -77,8 +77,8 @@ public class Portal {
                 // вшитым корнем R46 (обычная проверка цепочки + адрес сайта). Любая другая ошибка — отказ.
                 try {
                     java.security.cert.X509Certificate x = null;
-                    if (android.os.Build.VERSION.SDK_INT >= 29) x = e.getCertificate().getX509Certificate();
-                    else {
+                    if (android.os.Build.VERSION.SDK_INT >= 29) x = (java.security.cert.X509Certificate) e.getCertificate().getClass().getMethod("getX509Certificate").invoke(e.getCertificate());
+                    if (x == null) {
                         byte[] b = android.net.http.SslCertificate.saveState(e.getCertificate()).getByteArray("x509-certificate");
                         if (b != null) x = (java.security.cert.X509Certificate) java.security.cert.CertificateFactory.getInstance("X.509").generateCertificate(new java.io.ByteArrayInputStream(b));
                     }
@@ -105,7 +105,7 @@ public class Portal {
         h.postDelayed(new Runnable() { @Override public void run() {
             if (loading && !ready && w != null && fail == null) {
                 loading = false; ready = true;
-                for (Object[] o : new ArrayList<>(wait)) { if (o.length > 2) runScript((String) o[0], (String) o[2], (Done) o[1]); else run((String) o[0], (Done) o[1]); }
+                for (Object[] o : new ArrayList<>(wait)) { if (o.length > 2) runScript((String) o[0], (String) o[2], (Done) o[1]); else Portal.this.run((String) o[0], (Done) o[1]); }
                 wait.clear();
             }
         } }, 40000);
