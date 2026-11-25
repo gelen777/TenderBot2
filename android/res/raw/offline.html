@@ -148,7 +148,6 @@ function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
 function loginState(x){const t=lsGet('tb_login_'+x.id);return x.pc_login?'вход с компьютера ✓':t?'входили с телефона '+t:''}
 function siteLogin(i){const x=sites()[i];try{localStorage.setItem('tb_login_'+x.id,new Date().toLocaleDateString('ru-RU'))}catch(e){}TB.login(x.login_url||x.url)}
 function siteGo(i){const x=sites()[i],q=F.q.trim();
-  if(x.kind==='egz'){live(0);setTimeout(()=>{const l=$('#live');if(l)l.scrollIntoView({behavior:'smooth'})},50);return}
   TB.open(q&&x.q?x.q.replace('{q}',encodeURIComponent(q)):x.url)}
 function sitesCard(){const S=sites(),q=F.q.trim(),n=S.filter(siteOn).length;
   const head=`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div class="n">🗂 Сайты для поиска (${n} из ${S.length})</div><button class="btn g sm" onclick="SITESET=!SITESET;render()">${SITESET?'Готово':'⚙ Выбрать'}</button></div>`;
@@ -157,8 +156,8 @@ function sitesCard(){const S=sites(),q=F.q.trim(),n=S.filter(siteOn).length;
       <button class="chip" onclick="siteLogin(${i})">🔑 ${lg?'Войти заново':'Войти'}</button></div>`}).join('')+
     '<div class="sub" style="margin-top:8px">🔑 Войти — сайт откроется в приложении, вы входите своим логином и паролем сами; вход запомнится, и поиск с телефона пойдёт под вашим аккаунтом. Входы, сделанные на компьютере («Войти / открыть»), телефон получает сам при связи с компьютером (пароли не передаются).</div></div>';
   const on=S.map((x,i)=>[x,i]).filter(([x])=>siteOn(x));
-  return `<div class="card">${head}<div class="sub" style="margin:3px 0 8px">${q?`🔍 — откроется поиск «${esc(q)}» на сайте, 🌐 — сам сайт`:'Нажмите сайт, чтобы открыть его'} (в браузере телефона). Портал ЭГЗ ищется прямо здесь.</div>`+
-   (on.length?'<div style="display:flex;flex-wrap:wrap;gap:6px">'+on.map(([x,i])=>`<button class="chip" onclick="siteGo(${i})">${x.kind==='egz'||q&&x.q?'🔍':'🌐'} ${esc(x.name)}</button>`).join('')+'</div>':'<div class="sub">Не отмечено ни одного сайта — нажмите «⚙ Выбрать».</div>')+'</div>'}
+  return `<div class="card">${head}<div class="sub" style="margin:3px 0 8px">Нажмите сайт — он откроется в браузере телефона${q?` (где можно — сразу с поиском «${esc(q)}»)`:''}. Искать на всех отмеченных сайтах — зелёной кнопкой ниже.</div>`+
+   (on.length?'<div style="display:flex;flex-wrap:wrap;gap:6px">'+on.map(([x,i])=>`<button class="chip" onclick="siteGo(${i})">🌐 ${esc(x.name)}</button>`).join('')+'</div>':'<div class="sub">Не отмечено ни одного сайта — нажмите «⚙ Выбрать».</div>')+'</div>'}
 let LIVE={q:null,items:[],page:0,more:false},CB={},cbn=0;
 window.__cb=(id,txt)=>{const f=CB[id];delete CB[id];if(f)f(txt)};
 function get(url){return new Promise(res=>{const id='c'+(++cbn);CB[id]=res;TB.fetch(url,id)})}
