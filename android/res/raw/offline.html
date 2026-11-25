@@ -86,8 +86,16 @@ function render2(){const L=CUR.filter(t=>match(t,F.q)&&(!F.nogokz||!(t.gokz&&['p
    (L.length>LIM?`<button class="btn g sm more" onclick="LIM+=60;render2()">Показать ещё</button>`:'')+
    `<div class="card" style="border-color:var(--acc)"><div class="n">🌐 Прямо с сайта — без компьютера</div><div class="sub" style="margin:3px 0 8px">Портал госзакупок goszakupki.okmot.kg (ЭГЗ) — телефон ищет сам, через свой интернет</div>
      <button class="btn" style="width:100%" onclick="live(0)">${F.q?`🔍 Искать «${esc(F.q)}» на портале`:'🆕 Свежие объявления портала'}</button>
-     ${F.q?`<button class="btn g sm" style="width:100%;margin-top:8px" onclick="add({type:'search',q:F.q})">🖥 А на всех сайтах — поискать компьютеру, когда включится</button>`:''}</div><div id="live"></div>`;
+     ${F.q?`<button class="btn g sm" style="width:100%;margin-top:8px" onclick="add({type:'search',q:F.q})">🖥 А на всех сайтах — поискать компьютеру, когда включится</button>`:''}</div><div id="live"></div>`+sitesCard();
   window.FLT=L;if(LIVE.q===F.q&&LIVE.items.length)drawLive()}
+const DEF_SITES=[{name:'Госзакупки КР',url:'https://zakupki.gov.kg/popp/',kind:'popp'},{name:'Муниципальные закупки',url:'https://zakupki.okmot.kg/popp/',kind:'popp'},
+  {name:'Tenders.kg',url:'https://www.tenders.kg/',kind:'tenderskg',q:'https://www.tenders.kg/Announcements_list.php?pagesize=100&orderby=dPublishDate&qs={q}'},{name:'Портал ЭГЗ (goszakupki.okmot.kg)',url:'https://goszakupki.okmot.kg/public/home',kind:'egz'}];
+function siteGo(i){const x=(D.sites&&D.sites.length?D.sites:DEF_SITES)[i],q=F.q.trim();
+  if(x.kind==='egz'){live(0);setTimeout(()=>{const l=$('#live');if(l)l.scrollIntoView({behavior:'smooth'})},50);return}
+  TB.open(q&&x.q?x.q.replace('{q}',encodeURIComponent(q)):x.url)}
+function sitesCard(){const S=D.sites&&D.sites.length?D.sites:DEF_SITES,q=F.q.trim();
+  return `<div class="card"><div class="n">🗂 Все сайты с компьютера (${S.length})</div><div class="sub" style="margin:3px 0 8px">${q?`Нажмите сайт — откроется поиск «${esc(q)}» на нём`:'Нажмите сайт, чтобы открыть его'} в браузере телефона. Портал ЭГЗ ищется прямо здесь.</div>`+
+   S.map((x,i)=>`<button class="btn g sm" style="width:100%;margin-top:6px;text-align:left;justify-content:flex-start" onclick="siteGo(${i})">${x.kind==='egz'?'🔍':q&&x.q?'🔍':'🌐'} ${esc(x.name)}${x.on===false?' <span class="sub">(выключен)</span>':''}${q&&!x.q&&x.kind!=='egz'?' <span class="sub">— откроется сайт</span>':''}</button>`).join('')+'</div>'}
 let LIVE={q:null,items:[],page:0,more:false},CB={},cbn=0;
 window.__cb=(id,txt)=>{const f=CB[id];delete CB[id];if(f)f(txt)};
 function get(url){return new Promise(res=>{const id='c'+(++cbn);CB[id]=res;TB.fetch(url,id)})}

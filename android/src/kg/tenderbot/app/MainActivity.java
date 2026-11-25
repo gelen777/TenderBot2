@@ -58,6 +58,8 @@ public class MainActivity extends Activity {
     private String base = "";
     private boolean retried = false;
     private boolean local = false;          // экран «без компьютера»
+    private boolean inSetup = false;        // экран подключения
+    private boolean canGoLocal() { return Link.configured(this) || !Store.snapshot(this).isEmpty() || prefs.getString("lan", "").length() > 0; }
 
     @Override
     protected void onCreate(Bundle state) {
@@ -213,6 +215,20 @@ public class MainActivity extends Activity {
         box.setPadding(dp(24), dp(40), dp(24), dp(40));
         sv.addView(box, new ScrollView.LayoutParams(-1, -1));
 
+        inSetup = true;
+        if (canGoLocal()) {   // есть куда вернуться — экран «без компьютера»
+            Button back = new Button(this);
+            back.setText("←  Назад");
+            back.setAllCaps(false);
+            back.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+            back.setTextColor(Color.WHITE);
+            back.setBackground(rounded(0xFF24332E, 12));
+            back.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { inSetup = false; showLocal(); } });
+            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, dp(46));
+            bp.bottomMargin = dp(18);
+            box.addView(back, bp);
+        }
+
         TextView title = text("TenderBot", 32, Color.WHITE, true);
         box.addView(title);
         box.addView(text("Поиск тендеров zakupki.gov.kg и подготовка документов", 15, 0xFFB9C6C1, false), lp(4));
@@ -284,6 +300,7 @@ public class MainActivity extends Activity {
     /** Основной экран — интерфейс программы с компьютера. */
     private void openWeb(final String addr, String code) {
         showingError = false;
+        inSetup = false;
         root.removeAllViews();
         if (web != null) { web.destroy(); web = null; }
         web = new WebView(this);
@@ -450,6 +467,7 @@ public class MainActivity extends Activity {
     /** Компьютер выключен — показываем копию данных; указания копятся и уйдут на компьютер, когда он включится. */
     private void showLocal() {
         showingError = true;
+        inSetup = false;
         local = true;
         root.removeAllViews();
         if (web != null) { web.destroy(); web = null; }
@@ -559,6 +577,10 @@ public class MainActivity extends Activity {
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_BACK && inSetup && web == null) {
+            if (canGoLocal()) { inSetup = false; showLocal(); } else confirmExit();
+            return true;
+        }
         if (keyCode == KeyEvent.KEYCODE_BACK && local && web != null) {
             web.evaluateJavascript("(function(){var s=document.getElementById('sh');if(s&&s.classList.contains('on')){s.classList.remove('on');return 'closed'}return 'none'})()",
                     new ValueCallback<String>() { @Override public void onReceiveValue(String v) { if (v == null || !v.contains("closed")) confirmExit(); } });

@@ -2930,6 +2930,26 @@ def _slim(t, gstore=None):
     return d
 
 
+def _phone_sites():
+    """Все сайты с компьютера — для телефона: открыть сайт и искать на нём без компьютера."""
+    out = []
+    for x in load(F_SITES, []):
+        url = (x.get("url") or "").strip()
+        if not url:
+            continue
+        kind = x.get("kind") or ""
+        q = ""
+        if kind == "tenderskg":
+            q = "https://www.tenders.kg/Announcements_list.php?pagesize=100&orderby=dPublishDate&qs={q}"
+        else:
+            srch = ((x.get("learn") or {}).get("search") or {})
+            if srch.get("type") == "get" and "{q}" in (srch.get("url") or ""):
+                q = srch["url"]
+        out.append({"id": x.get("id"), "name": x.get("name") or url, "url": url, "kind": kind,
+                    "on": x.get("search", True) is not False, "q": q})
+    return out
+
+
 @app.get("/api/phone/snapshot")
 def phone_snapshot():
     """Всё, что телефон показывает, когда компьютер выключен: объявления, избранное, находки, пакеты."""
@@ -2963,7 +2983,7 @@ def phone_snapshot():
                    tenders=tenders[:4000], fav=[_slim(v, gstore) | {"id": k, "note": v.get("note", "")} for k, v in fav.items()],
                    finds=finds[::-1], packs=packs[::-1],
                    cats=[c.get("name") for c in (st.get("categories") or []) if c.get("name")],
-                   searching=bool(state.get("running")))
+                   sites=_phone_sites(), searching=bool(state.get("running")))
 
 
 @app.post("/api/phone/sync")
