@@ -65,6 +65,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        Net.init(this);
         prefs = Link.prefs(this);
         Window w = getWindow();
         if (Build.VERSION.SDK_INT >= 21) {

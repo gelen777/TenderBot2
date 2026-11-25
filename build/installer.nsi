@@ -1,7 +1,7 @@
 Unicode true
 !include "MUI2.nsh"
 !define APP "TenderBot"
-!define VER "1.24.6"
+!define VER "1.24.7"
 !define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\TenderBot"
 
 Name "${APP}"

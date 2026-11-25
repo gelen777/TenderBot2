@@ -76,6 +76,43 @@ public class Net {
         return out;
     }
 
+    private static android.content.Context app;
+    static void init(android.content.Context c) { app = c.getApplicationContext(); }
+
+    /** Вшитые сертификаты издателя портала (res/raw/portal_ca.pem): промежуточный R36 + корень R46 (из списка Mozilla). */
+    private static List<X509Certificate> bundled() {
+        List<X509Certificate> out = new ArrayList<>();
+        if (app == null) return out;
+        try {
+            InputStream in = app.getResources().openRawResource(R.raw.portal_ca);
+            CertificateFactory cf = CertificateFactory.getInstance("X.509");
+            for (java.security.cert.Certificate c : cf.generateCertificates(in)) out.add((X509Certificate) c);
+            in.close();
+        } catch (Exception ignored) { }
+        return out;
+    }
+
+    /** Проверка цепочки с вшитым корнем R46 (обычная проверка PKIX, только доверенный корень добавлен). */
+    private static boolean checkBundled(X509Certificate[] chain, String auth) {
+        try {
+            List<X509Certificate> b = bundled();
+            if (b.isEmpty()) return false;
+            KeyStore ks = KeyStore.getInstance(KeyStore.getDefaultType());
+            ks.load(null, null);
+            List<X509Certificate> full = new ArrayList<>();
+            for (X509Certificate c : chain) full.add(c);
+            for (X509Certificate c : b) {
+                if (c.getSubjectX500Principal().equals(c.getIssuerX500Principal())) ks.setCertificateEntry("root" + ks.size(), c);   // корень
+                else full.add(c);                                                                                        // промежуточный
+            }
+            TrustManagerFactory f = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+            f.init(ks);
+            for (TrustManager t : f.getTrustManagers())
+                if (t instanceof X509TrustManager) { ((X509TrustManager) t).checkServerTrusted(full.toArray(new X509Certificate[0]), auth); return true; }
+        } catch (Exception e) { note = "вшитые сертификаты не подошли: " + e.getMessage(); }
+        return false;
+    }
+
     private static synchronized SSLContext context() throws Exception {
         if (ctx != null) return ctx;
         final X509TrustManager sys = systemTm();
@@ -84,6 +121,7 @@ public class Net {
             @Override public X509Certificate[] getAcceptedIssuers() { return sys.getAcceptedIssuers(); }
             @Override public void checkServerTrusted(X509Certificate[] chain, String auth) throws CertificateException {
                 try { sys.checkServerTrusted(chain, auth); return; } catch (CertificateException first) {
+                    if (checkBundled(chain, auth)) { note = ""; return; }
                     // докачиваем недостающих издателей (до 3 уровней) и проверяем цепочку снова
                     List<X509Certificate> full = new ArrayList<>();
                     for (X509Certificate c : chain) full.add(c);
