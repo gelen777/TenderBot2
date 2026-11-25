@@ -127,6 +127,7 @@ public class Store {
             JSONObject js = new JSONObject(snap);           // проверяем, что пришёл целый ответ
             snap = takeLogins(js).toString();               // входы на сайты — в браузер приложения, из файла убираем
             write(c, "snapshot.json", snap);
+            p.edit().putString("last_base", base).apply();   // откуда брать обновление приложения
             p.edit().putLong("snap_at", System.currentTimeMillis()).apply();
             return sent;
         } catch (Exception e) {

@@ -609,13 +609,39 @@ def phone_set():
     return jsonify(_phone_info())
 
 
-@app.get("/TenderBot.apk")
-def apk():
+def _ver_tuple(v):
+    try:
+        return tuple(int(x) for x in re.findall(r"\d+", v or "")[:3])
+    except Exception:
+        return ()
+
+
+def _apk_pick():
+    """Самый новый файл приложения для телефона: из папки программы (версия программы) или из «Загрузок»
+    (TenderBot_1.26.9.apk — туда кладутся новые версии). Android сам не поставит файл с чужой подписью."""
+    best = None
     for d in (APP_DIR, os.path.join(APP_DIR, "android")):
         f = os.path.join(d, "TenderBot.apk")
         if os.path.exists(f):
-            return send_file(f, as_attachment=True, download_name="TenderBot.apk",
-                             mimetype="application/vnd.android.package-archive")
+            best = (_ver_tuple(VERSION), VERSION, f)
+            break
+    dl = os.path.join(os.path.expanduser("~"), "Downloads")
+    try:
+        for n in os.listdir(dl):
+            m = re.fullmatch(r"TenderBot_(\d+\.\d+(?:\.\d+)?)\.apk", n)
+            if m and (best is None or _ver_tuple(m.group(1)) > best[0]):
+                best = (_ver_tuple(m.group(1)), m.group(1), os.path.join(dl, n))
+    except OSError:
+        pass
+    return best
+
+
+@app.get("/TenderBot.apk")
+def apk():
+    b = _apk_pick()
+    if b:
+        return send_file(b[2], as_attachment=True, download_name=f"TenderBot_{b[1]}.apk",
+                         mimetype="application/vnd.android.package-archive")
     return "Файл приложения не найден", 404
 
 
@@ -3012,7 +3038,8 @@ def phone_snapshot():
                    tenders=tenders[:4000], fav=[_slim(v, gstore) | {"id": k, "note": v.get("note", "")} for k, v in fav.items()],
                    finds=finds[::-1], packs=packs[::-1],
                    cats=[c.get("name") for c in (st.get("categories") or []) if c.get("name")],
-                   sites=_phone_sites(), openings=_phone_openings(), searching=bool(state.get("running")))
+                   sites=_phone_sites(), openings=_phone_openings(), searching=bool(state.get("running")),
+                   apk=(lambda b: {"version": b[1]} if b else None)(_apk_pick()))
 
 
 @app.post("/api/phone/sync")

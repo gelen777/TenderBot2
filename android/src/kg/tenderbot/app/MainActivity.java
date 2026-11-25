@@ -420,6 +420,7 @@ public class MainActivity extends Activity {
         new Thread(new Runnable() { @Override public void run() {
             try { Thread.sleep(delay); } catch (InterruptedException ignored) { }
             final int sent = Store.sync(getApplicationContext(), addr);
+            runOnUiThread(new Runnable() { @Override public void run() { offerUpdate(); } });
             if (sent > 0) runOnUiThread(new Runnable() { @Override public void run() {
                 Toast.makeText(MainActivity.this, "📤 Указания с телефона переданы на компьютер: " + sent, Toast.LENGTH_LONG).show();
             } });
@@ -508,9 +509,75 @@ public class MainActivity extends Activity {
                 } });
             } });
         }
+        @JavascriptInterface public String appVersion() {
+            try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return ""; }
+        }
+        /** «⬆ Обновить»: скачать новую версию приложения с вашего компьютера и открыть установку Android (вы подтверждаете «Установить»). */
+        @JavascriptInterface public void update(final String id) {
+            new Thread(new Runnable() { @Override public void run() {
+                String res;
+                try {
+                    android.content.SharedPreferences p = Link.prefs(getApplicationContext());
+                    String base = p.getString("last_base", ""), token = p.getString("token", "");
+                    if (base.isEmpty() || token.isEmpty()) throw new Exception("нет связи с компьютером — обновление берётся с него");
+                    java.net.HttpURLConnection con = (java.net.HttpURLConnection) new java.net.URL(base + "/TenderBot.apk").openConnection();
+                    con.setConnectTimeout(10000);
+                    con.setReadTimeout(60000);
+                    con.setRequestProperty("Cookie", "tbk=" + token);
+                    if (con.getResponseCode() != 200) throw new Exception("компьютер не отдал файл (код " + con.getResponseCode() + ")");
+                    java.io.File dir = getExternalCacheDir() != null ? getExternalCacheDir() : getCacheDir();
+                    java.io.File f = new java.io.File(dir, "TenderBot_update.apk");
+                    java.io.InputStream in = con.getInputStream();
+                    java.io.FileOutputStream out = new java.io.FileOutputStream(f);
+                    byte[] b = new byte[16384]; int n;
+                    while ((n = in.read(b)) > 0) out.write(b, 0, n);
+                    out.close(); in.close();
+                    f.setReadable(true, false);
+                    Intent i = new Intent(Intent.ACTION_VIEW);
+                    i.setDataAndType(Uri.fromFile(f), "application/vnd.android.package-archive");
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(i);
+                    res = "{\"ok\":true}";
+                } catch (Exception e) {
+                    try { res = new org.json.JSONObject().put("error", String.valueOf(e.getMessage())).toString(); } catch (Exception x) { res = "{\"error\":\"ошибка\"}"; }
+                }
+                final String js = "window.__cb(" + org.json.JSONObject.quote(id) + "," + org.json.JSONObject.quote(res) + ")";
+                runOnUiThread(new Runnable() { @Override public void run() { if (web != null && local) web.evaluateJavascript(js, null); } });
+            } }).start();
+        }
         @JavascriptInterface public void retry() {
             runOnUiThread(new Runnable() { @Override public void run() { retried = false; showingError = false; connect(); } });
         }
+    }
+
+    /** Компьютер на связи и у него есть новая версия приложения — один раз спрашиваем, обновить ли. */
+    private void offerUpdate() {
+        try {
+            org.json.JSONObject snap = new org.json.JSONObject(Store.snapshot(this));
+            org.json.JSONObject a = snap.optJSONObject("apk");
+            if (a == null) return;
+            final String v = a.optString("version");
+            String me = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            if (!newer(v, me) || v.equals(prefs.getString("upd_asked", ""))) return;
+            prefs.edit().putString("upd_asked", v).apply();
+            new AlertDialog.Builder(this).setTitle("Новая версия " + v)
+                .setMessage("На компьютере есть новая версия приложения (у вас " + me + "). Обновить сейчас? Android попросит подтвердить установку, ваши данные сохранятся.")
+                .setPositiveButton("Обновить", new android.content.DialogInterface.OnClickListener() {
+                    @Override public void onClick(android.content.DialogInterface d, int i) {
+                        Toast.makeText(MainActivity.this, "Скачиваю обновление…", Toast.LENGTH_SHORT).show();
+                        new Bridge().update("upd");
+                    } })
+                .setNegativeButton("Позже", null).show();
+        } catch (Exception ignored) { }
+    }
+
+    static boolean newer(String a, String b) {
+        String[] x = a.split("\\D+"), y = b.split("\\D+");
+        for (int i = 0; i < 3; i++) {
+            int p = i < x.length && !x[i].isEmpty() ? Integer.parseInt(x[i]) : 0, q = i < y.length && !y[i].isEmpty() ? Integer.parseInt(y[i]) : 0;
+            if (p != q) return p > q;
+        }
+        return false;
     }
 
     private boolean inLogin = false;

@@ -128,7 +128,7 @@ function qRet(id,ret){for(const a of Q)if(a.type==='guar'&&a.tid===id)ret=a.retu
 function desc(a){return ({fav_add:'⭐ В избранное: ',fav_del:'Убрать из избранного: ',search:'🔍 Найти на сайтах: ',note:'📝 ',prepare:'📄 Подготовить документы: ',guar:'ГОКЗ ',site:'🗂 Сайт: ',opening:'🔎 Узнать вскрытие: '}[a.type]||'')+(a.type==='search'?a.q:a.type==='note'?a.text:a.type==='guar'?(a.returned?'вернули':'не вернули'):a.type==='site'?(a.name||a.sid)+(a.on?' — искать':' — не искать'):((a.t||{}).name||a.tid||''))}
 function render2(){const L=CUR.filter(t=>match(t,F.q)&&(!F.nogokz||noGokz(t)));
   // сверху всегда: сайты для поиска и поиск на портале; ниже — найденное на портале и в копии данных
-  $('#lst').innerHTML=sitesCard()+
+  $('#lst').innerHTML=updCard()+sitesCard()+
    `<div class="card" style="border-color:var(--acc)"><div class="n">🌐 Прямо с сайта — без компьютера</div><div class="sub" style="margin:3px 0 8px">Портал ЭГЗ, Tenders.kg, Госзакупки КР и Муниципальные закупки — телефон ищет сам, через свой интернет (отмеченные в «Сайтах для поиска»)</div>
      <button class="btn" style="width:100%" onclick="live(0)">${F.q?`🔍 Искать «${esc(F.q)}» на сайтах`:'🆕 Свежие объявления'}</button>
      ${F.q?`<button class="btn g sm" style="width:100%;margin-top:8px" onclick="add({type:'search',q:F.q})">🖥 А на всех сайтах — поискать компьютеру, когда включится</button>`:''}</div><div id="live"></div>`+
@@ -149,6 +149,15 @@ function loginState(x){const t=lsGet('tb_login_'+x.id);return x.pc_login?'вхо
 function siteLogin(i){const x=sites()[i];try{localStorage.setItem('tb_login_'+x.id,new Date().toLocaleDateString('ru-RU'))}catch(e){}TB.login(x.login_url||x.url)}
 function siteGo(i){const x=sites()[i],q=F.q.trim();
   TB.open(q&&x.q?x.q.replace('{q}',encodeURIComponent(q)):x.url)}
+/* обновление приложения: новая версия лежит на компьютере (в папке программы или в «Загрузках») */
+function vt(v){return (v||'').split(/\D+/).filter(Boolean).slice(0,3).map(Number)}
+function newer(a,b){const x=vt(a),y=vt(b);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)>(y[i]||0)}return false}
+let UPD='';
+function updCard(){let me='';try{me=TB.appVersion?TB.appVersion():''}catch(e){}const pc=D.apk&&D.apk.version;
+  if(!pc||!me||!newer(pc,me))return '';
+  return `<div class="card" style="border-color:var(--acc);display:flex;gap:10px;align-items:center"><div style="flex:1"><div class="n">⬆ Есть новая версия ${esc(pc)}</div><div class="sub">У вас ${esc(me)}. Файл возьмётся с вашего компьютера, Android попросит подтвердить установку.${UPD?' '+UPD:''}</div></div>
+    <button class="btn sm" onclick="doUpdate()">Обновить</button></div>`}
+function doUpdate(){UPD='⏳ скачиваю…';render2safe();const id='u'+(++cbn);CB[id]=txt=>{let j={};try{j=JSON.parse(txt)}catch(e){}UPD=j.error?'Не получилось: '+esc(j.error):'Откроется установка — нажмите «Установить».';render2safe()};TB.update(id)}
 function sitesCard(){const S=sites(),q=F.q.trim(),n=S.filter(siteOn).length;
   const head=`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div class="n">🗂 Сайты для поиска (${n} из ${S.length})</div><button class="btn g sm" onclick="SITESET=!SITESET;render()">${SITESET?'Готово':'⚙ Выбрать'}</button></div>`;
   if(SITESET)return `<div class="card">${head}<div class="sub" style="margin:3px 0 8px">Отметьте, на каких сайтах искать. Это настройка компьютера: он получит её, когда включится, и будет искать только на отмеченных.</div>`+
