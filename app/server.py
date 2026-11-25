@@ -33,6 +33,7 @@ import guar as guarlib  # noqa: E402
 import pdfconv  # noqa: E402
 import tpledit  # noqa: E402
 import universal  # noqa: E402
+import docwizard  # noqa: E402
 import results as tresults  # noqa: E402
 import samples  # noqa: E402
 import search  # noqa: E402
@@ -2082,6 +2083,188 @@ def tpl_new(kind):
     d.add_paragraph("Текст документа. Нажмите «＋ абзац ниже», чтобы добавить, и вставляйте метки справа.")
     d.save(dst)
     return jsonify(ok=True, file=os.path.basename(dst))
+
+
+# ------------------------------------------------------------------ Мастер документов
+WIZ = os.path.join(DATA, "wizard")
+
+
+def _ai_conf():
+    st = load(F_SETTINGS, {})
+    key = vault.decrypt(st.get("ai_key_enc", "")) if st.get("ai_key_enc") else ""
+    return ({"key": key, "model": st.get("ai_model") or "claude-sonnet-5-5"} if key else None), st
+
+
+@app.get("/api/ai")
+def ai_get():
+    conf, st = _ai_conf()
+    k = conf["key"] if conf else ""
+    return jsonify(has_key=bool(k), hint=(k[:10] + "…" + k[-4:]) if k else "", model=st.get("ai_model") or "claude-sonnet-5-5",
+                   use=bool(st.get("ai_use", True)))
+
+
+@app.post("/api/ai")
+def ai_set():
+    if phone_access().is_remote(request):
+        return jsonify(error="Ключ меняется только на компьютере"), 400
+    b = request.json or {}
+    st = load(F_SETTINGS, {})
+    if b.get("clear"):
+        st.pop("ai_key_enc", None)
+    if (b.get("key") or "").strip():
+        st["ai_key_enc"] = vault.encrypt(b["key"].strip())
+    if b.get("model"):
+        st["ai_model"] = b["model"].strip()
+    if "use" in b:
+        st["ai_use"] = bool(b["use"])
+    save(F_SETTINGS, st)
+    return jsonify(ok=True)
+
+
+@app.post("/api/ai/test")
+def ai_test_route():
+    conf, _ = _ai_conf()
+    if not conf:
+        return jsonify(ok=False, msg="Ключ не указан")
+    try:
+        ok, msg = docwizard.ai_test(conf["key"], conf["model"])
+    except Exception as e:
+        ok, msg = False, f"Нет связи: {e.__class__.__name__}"
+    return jsonify(ok=ok, msg=msg)
+
+
+def _wiz_dir(wid):
+    wid = re.sub(r"[^a-z0-9]", "", wid or "")
+    d = os.path.join(WIZ, wid)
+    return d if wid and os.path.isdir(d) else None
+
+
+@app.get("/api/wizard/tender/<tid>")
+def wizard_tender_items(tid):
+    """Товары для мастера из подготовленного тендера (цены предложения) или из лотов."""
+    t = _find_tender(tid)
+    if not t:
+        return jsonify(items=[])
+    h = load(F_HISTORY, {}).get(tid, {})
+    items = []
+    for l in h.get("lots") or []:
+        q = float(l.get("qty") or 1) or 1
+        items.append({"name": l.get("name", ""), "unit": l.get("unit") or "шт", "qty": q,
+                      "price": round(float(l.get("price") or 0) / q, 2)})
+    return jsonify(items=items, name=t.get("name", ""), org=t.get("org", ""), number=t.get("number", ""))
+
+
+@app.post("/api/wizard/analyze")
+def wizard_analyze():
+    """Загрузить документ и получить предложения правок."""
+    import uuid
+    f = request.files.get("file")
+    if not f or not f.filename:
+        return jsonify(error="Выберите документ Word (.docx) или Excel (.xlsx)"), 400
+    ext = os.path.splitext(f.filename)[1].lower()
+    if ext == ".doc":
+        return jsonify(error="Старый формат .doc — откройте его в Word и сохраните как .docx, затем загрузите снова"), 400
+    if ext == ".xls":
+        return jsonify(error="Старый формат .xls — откройте в Excel и сохраните как .xlsx, затем загрузите снова"), 400
+    if ext not in (".docx", ".xlsx", ".xlsm"):
+        return jsonify(error="Мастер понимает Word (.docx) и Excel (.xlsx)"), 400
+    try:
+        meta = json.loads(request.form.get("meta") or "{}")
+    except ValueError:
+        meta = {}
+    try:                                   # старые черновики мастера (старше недели) — убираем
+        for x in os.listdir(WIZ):
+            px = os.path.join(WIZ, x)
+            if os.path.isdir(px) and time.time() - os.path.getmtime(px) > 7 * 86400:
+                shutil.rmtree(px, ignore_errors=True)
+    except OSError:
+        pass
+    wid = uuid.uuid4().hex[:12]
+    d = os.path.join(WIZ, wid)
+    os.makedirs(d, exist_ok=True)
+    src = os.path.join(d, "orig" + ext)
+    f.save(src)
+    json.dump({"name": f.filename, "meta": meta, "t": time.time()}, open(os.path.join(d, "info.json"), "w", encoding="utf-8"),
+              ensure_ascii=False)
+    t = _find_tender(meta.get("tender")) if meta.get("tender") else None
+    company = load(F_PROFILE, {})
+    ctx, items, total = docwizard.context(t, (t or {}).get("detail") or {}, company, meta.get("items") or [], meta.get("total"))
+    conf, st = _ai_conf()
+    ai = conf if (conf and meta.get("ai", True) and st.get("ai_use", True)) else None
+    try:
+        res = docwizard.analyze(src, ctx, items, total, ai=ai)
+    except Exception as e:
+        traceback.print_exc()
+        return jsonify(error=f"Не удалось прочитать документ: {e}"), 400
+    preview = tpledit.docx_read(src) if res["kind"] == "docx" else tpledit.xlsx_read(src)
+    json.dump({"ctx": ctx, "items": items, "total": total}, open(os.path.join(d, "ctx.json"), "w", encoding="utf-8"),
+              ensure_ascii=False)
+    missing = [k for k in ("company_name", "inn", "director_name", "bank_account") if not company.get(k)]
+    return jsonify(wid=wid, kind=res["kind"], suggestions=res["suggestions"], note=res["note"], ai=bool(ai),
+                   preview=tpledit.preview_html(preview), missing=missing, name=f.filename)
+
+
+def _wiz_out_dir(meta):
+    t = _find_tender(meta.get("tender")) if meta.get("tender") else None
+    if t:
+        return pkg_folder(t)
+    return os.path.join(out_root(), "Мастер документов", time.strftime("%Y-%m-%d"))
+
+
+@app.post("/api/wizard/<wid>/apply")
+def wizard_apply(wid):
+    d = _wiz_dir(wid)
+    if not d:
+        return jsonify(error="Документ устарел — загрузите его ещё раз"), 404
+    b = request.json or {}
+    info = json.load(open(os.path.join(d, "info.json"), encoding="utf-8"))
+    src = next(os.path.join(d, x) for x in os.listdir(d) if x.startswith("orig"))
+    base, ext = os.path.splitext(info["name"])
+    out_dir = _wiz_out_dir(info.get("meta") or {})
+    os.makedirs(out_dir, exist_ok=True)
+    name = _dir_name(b.get("name") or (base + " — заполнено"), 100) + ext
+    dst = os.path.join(out_dir, name)
+    i = 2
+    while os.path.exists(dst):
+        dst = os.path.join(out_dir, f"{os.path.splitext(name)[0]} ({i}){ext}")
+        i += 1
+    try:
+        n = docwizard.apply(src, dst, [s for s in b.get("accepted") or [] if s.get("on", True)])
+    except Exception as e:
+        traceback.print_exc()
+        return jsonify(error=f"Не удалось сохранить: {e}"), 400
+    pdf = None
+    if b.get("pdf"):
+        try:
+            r = pdfconv.convert([dst])
+            pdf = (r.get("done") or [None])[0]
+        except Exception:
+            pdf = None
+    shutil.copyfile(dst, os.path.join(d, "result" + ext))
+    data = tpledit.docx_read(dst) if ext == ".docx" else tpledit.xlsx_read(dst)
+    return jsonify(ok=True, path=dst, folder=out_dir, changed=n, pdf=pdf, preview=tpledit.preview_html(data))
+
+
+@app.post("/api/wizard/<wid>/template")
+def wizard_template(wid):
+    """Сделать образец: свои данные → метки, сохранить в шаблоны («для заявки» или «после победы»)."""
+    d = _wiz_dir(wid)
+    if not d:
+        return jsonify(error="Документ устарел — загрузите его ещё раз"), 404
+    b = request.json or {}
+    info = json.load(open(os.path.join(d, "info.json"), encoding="utf-8"))
+    ctx = json.load(open(os.path.join(d, "ctx.json"), encoding="utf-8"))["ctx"]
+    src = next((os.path.join(d, x) for x in os.listdir(d) if x.startswith("result")), None) or \
+        next(os.path.join(d, x) for x in os.listdir(d) if x.startswith("orig"))
+    ext = os.path.splitext(src)[1]
+    folder = TEMPLATES_AFTER if b.get("kind") == "after" else TEMPLATES
+    os.makedirs(folder, exist_ok=True)
+    name = _dir_name(b.get("name") or os.path.splitext(info["name"])[0], 80) + ext
+    dst = os.path.join(folder, name)
+    if os.path.exists(dst):
+        return jsonify(error="Шаблон с таким названием уже есть — впишите другое"), 400
+    n, used = docwizard.make_template(src, dst, ctx)
+    return jsonify(ok=True, file=name, marks=used, replaced=n, kind="after" if b.get("kind") == "after" else "docs")
 
 
 @app.get("/api/files/<kind>")

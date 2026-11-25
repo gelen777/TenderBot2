@@ -120,6 +120,18 @@ code{background:var(--soft2);padding:1px 6px;border-radius:4px;font-size:12.5px;
 .plan .pm{font-size:13px;color:var(--muted)}.plan .btn{margin-top:auto}
 .midbox{font-family:Consolas,monospace;font-size:19px;font-weight:700;letter-spacing:1px;background:var(--soft);border:1px dashed var(--field-b);border-radius:8px;padding:10px 14px;display:inline-block;user-select:all}
 [hidden]{display:none!important}
+.wz-drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:2px dashed var(--field-b);border-radius:12px;padding:26px 16px;background:var(--soft);cursor:pointer;text-align:center;transition:border-color .15s,background .15s}
+.wz-drop:hover,.wz-drop.over{border-color:var(--acc);background:var(--acc2)}.wz-fn{margin-top:6px;font-weight:700;color:var(--acc)}
+.wz-items input{width:100%;padding:6px 8px}.wz-items td{padding:4px 5px;vertical-align:middle}.wz-items td.num{text-align:right;white-space:nowrap}
+.wz-s{display:grid;grid-template-columns:26px 1fr;gap:4px 10px;padding:12px 0;border-top:1px solid var(--line)}
+.wz-s:first-child{border-top:0}.wz-s input.wz-on{margin-top:3px}
+.wz-h{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}.wz-f{font-weight:700}.wz-why{font-size:12px;color:var(--muted)}
+.wz-ai{font-size:11px;font-weight:700;color:var(--acc);background:var(--acc2);border-radius:10px;padding:1px 8px}
+.wz-old{font-size:13px;color:var(--muted);text-decoration:line-through;text-decoration-color:rgba(200,60,50,.55);margin-top:4px;white-space:pre-wrap}
+.wz-new{width:100%;margin-top:4px;font:inherit;min-height:38px;resize:vertical}
+.wz-g{font-size:13px;margin-top:6px}.wz-g td,.wz-g th{padding:4px 8px}
+.wz-prev{max-height:520px;overflow:auto;background:var(--soft2);border-radius:10px;padding:14px;margin-top:8px}
+.wz-prev .te-page table{border-collapse:collapse;width:100%}.wz-prev .te-page td{border:1px solid #bbb;padding:3px 6px}
 .lookgrid{display:grid;grid-template-columns:1.2fr 1fr 260px;gap:22px;align-items:start}
 @media(max-width:1150px){.lookgrid{grid-template-columns:1fr 1fr}.lkdemo{grid-column:1/-1}}
 @media(max-width:760px){.lookgrid{grid-template-columns:1fr}}
@@ -420,6 +432,7 @@ paintLook(lookFromStore());
     <button data-p="search" id="nv-search"><span class="ic">🔍</span><span class="t">Найти тендеры</span></button>
     <button data-p="fav" id="nv-fav"><span class="ic">⭐</span><span class="t">Избранное <small id="favCount"></small></span></button>
     <button data-p="packs" id="nv-packs"><span class="ic">📁</span><span class="t">Готовые пакеты</span></button>
+    <button data-p="wiz" id="nv-wiz" class="dsk"><span class="ic">🪄</span><span class="t">Мастер документов<small>заполнит любой документ</small></span></button>
     <button data-p="rq" id="nv-rq" class="dsk"><span class="ic">🏦</span><span class="t">Реквизиты заказчиков</span></button>
     <button data-p="auto" id="nv-auto" class="dsk"><span class="ic">🤖</span><span class="t">Автопоиск <small id="autoBadge"></small></span></button>
     <button data-p="res" id="nv-res"><span class="ic">🏁</span><span class="t">Вскрытие и итоги <small id="resCount"></small></span></button>
@@ -750,6 +763,16 @@ paintLook(lookFromStore());
       </div>
     </div>
   </div>
+  <div class="card" id="aiCard"><h2>🧠 Умный режим (ИИ) для «Мастера документов»</h2>
+    <p class="sub" style="margin:0 0 10px">Без ключа мастер работает по правилам: бесплатно и без интернета. С ключом Anthropic API он понимает любые документы — договоры, письма, нестандартные формы — и предлагает правки сам.</p>
+    <div class="row" style="align-items:flex-end;gap:10px">
+      <div style="flex:1;min-width:240px"><label class="f">Ключ Anthropic API</label><input type="password" id="aiKey" placeholder="sk-ant-…" autocomplete="off"></div>
+      <div><label class="f">Модель</label><select id="aiModel"><option value="claude-sonnet-5-5">Sonnet — лучше всего</option><option value="claude-haiku-5-5">Haiku — дешевле и быстрее</option><option value="claude-opus-5-5">Opus — самая умная, дороже</option></select></div>
+    </div>
+    <label class="sub" style="display:flex;gap:6px;align-items:center;margin-top:10px"><input type="checkbox" id="aiUse" checked> Включать умный режим, когда есть ключ</label>
+    <div class="row" style="margin-top:12px;gap:8px"><button class="btn sm" onclick="aiSave()">Сохранить</button><button class="btn ghost sm" onclick="aiTest()">Проверить ключ</button><button class="btn del sm" onclick="aiClear()">Удалить ключ</button><span id="aiState" class="sub" style="align-self:center"></span></div>
+    <div class="help">Ключ создаётся в консоли разработчика Anthropic (раздел API Keys), оплата — по тарифу Anthropic, обычно несколько центов за документ. Ключ хранится зашифрованным на этом компьютере. В умном режиме текст документа и данные вашей компании отправляются в Anthropic для разбора.</div>
+  </div>
   <div class="card"><h2>🔍 Поиск</h2>
     <div class="g3">
       <div><label class="f">Сколько объявлений просматривать</label><select id="pages">
@@ -923,6 +946,54 @@ paintLook(lookFromStore());
 </section>
 
 <!-- =================== СПРАВКА =================== -->
+<section class="page" id="p-wiz">
+  <div class="ph"><h1>Мастер документов</h1>
+    <p>Загрузите любой документ: договор заказчика, форму, заявку, прайс в Excel. Программа сама найдёт пропуски и что в них вписать (реквизиты, директор, даты), заполнит таблицу товаров и пересчитает суммы. Вы проверяете и сохраняете. Оформление, печати и подписи остаются как были.</p></div>
+  <div class="card">
+    <h2>1. Документ</h2>
+    <label class="wz-drop" id="wzDrop"><input type="file" id="wzFile" accept=".docx,.xlsx,.xlsm" hidden>
+      <b>📄 Перетащите документ сюда</b><span class="sub">или нажмите, чтобы выбрать · Word (.docx) или Excel (.xlsx)</span>
+      <span id="wzFileName" class="wz-fn"></span></label>
+    <h2 style="margin-top:18px">2. Для какого тендера <span class="sub" style="font-weight:400">— необязательно</span></h2>
+    <select id="wzTender" onchange="wzTender()"><option value="">— без тендера —</option></select>
+    <div class="help">Если выбрать тендер, программа подставит его номер, название, заказчика и цены из подготовленного предложения, а документ сохранит в папку этого тендера.</div>
+    <h2 style="margin-top:18px">3. Товары, работы, услуги <span class="sub" style="font-weight:400">— если в документе есть таблица товаров или сумма</span></h2>
+    <div class="tbl-wrap"><table class="wz-items"><thead><tr><th style="width:34px">№</th><th>Наименование</th><th style="width:90px">Ед.</th><th style="width:110px">Кол-во</th><th style="width:120px">Цена</th><th style="width:130px">Сумма</th><th style="width:40px"></th></tr></thead>
+      <tbody id="wzItems"></tbody></table></div>
+    <div class="row" style="margin-top:8px;align-items:center"><button class="btn ghost sm" onclick="wzAdd()">+ строка</button><div class="sub" id="wzTotal" style="flex:1;text-align:right"></div></div>
+    <div class="row" style="margin-top:16px;align-items:center;gap:14px">
+      <button class="btn" id="wzGo" onclick="wzAnalyze()">🪄 Разобрать документ</button>
+      <label class="sub" id="wzAiBox" style="display:none;gap:6px;align-items:center"><input type="checkbox" id="wzAi" checked> 🧠 умный режим (ИИ)</label>
+      <span class="sub" id="wzAiHint"></span>
+    </div>
+    <div id="wzStatus" class="status"></div>
+  </div>
+  <div class="card" id="wzStep2" style="display:none">
+    <h2>Что программа предлагает</h2>
+    <div id="wzNote"></div>
+    <div id="wzList"></div>
+    <div class="row" style="margin-top:14px;align-items:center;gap:14px">
+      <button class="btn" onclick="wzApply()">💾 Сохранить документ</button>
+      <label class="sub" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="wzPdf"> и сделать PDF</label>
+      <button class="btn ghost sm" onclick="$$('#wzList input.wz-on').forEach(c=>c.checked=true)">Отметить всё</button>
+      <button class="btn ghost sm" onclick="$$('#wzList input.wz-on').forEach(c=>c.checked=false)">Снять всё</button>
+    </div>
+  </div>
+  <div class="card" id="wzStep3" style="display:none">
+    <h2>Готово ✓</h2>
+    <div id="wzDone"></div>
+    <details style="margin-top:12px" open><summary class="sub" style="cursor:pointer">Как выглядит документ</summary><div class="wz-prev"><div class="te-page" id="wzPrev"></div></div></details>
+    <h2 style="margin-top:18px">Сделать образец из этого документа</h2>
+    <p class="sub" style="margin:0 0 10px">Ваши данные (название, ИНН, директор, банк, адрес…) станут метками. Дальше программа сама будет заполнять этот образец для каждого тендера — как свои шаблоны.</p>
+    <div class="row" style="align-items:flex-end;gap:10px">
+      <div style="flex:1;min-width:220px"><label class="f">Название образца</label><input type="text" id="wzTplName"></div>
+      <div><label class="f">Куда</label><select id="wzTplKind"><option value="docs">В шаблоны заявки</option><option value="after">В шаблоны «после победы»</option></select></div>
+      <button class="btn ghost" onclick="wzTemplate()">📑 Сделать образец</button>
+    </div>
+    <div id="wzTplRes" style="margin-top:10px"></div>
+  </div>
+</section>
+
 <section class="page" id="p-help">
   <div class="ph"><h1>Справка</h1><p>Как пользоваться программой и ответы на частые вопросы.</p></div>
   <div class="card"><h2>Как это работает — 4 шага</h2>
@@ -1020,7 +1091,7 @@ function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clea
 /* ---------- навигация ---------- */
 const PARENT={finds:'auto',notif:'settings',sec:'settings',phone:'settings',license:'settings',fb:'settings'};
 function go(p){$$('.nav button').forEach(b=>b.classList.toggle('on',b.dataset.p===(PARENT[p]||p)));$$('.page').forEach(x=>x.classList.toggle('on',x.id==='p-'+p));
-  $('main').scrollTop=0; if(p==='files')loadFiles(); if(p==='sites')loadSites(); if(p==='fav')loadFav(); if(p==='phone')loadPhone(); if(p==='packs')loadHist(); if(p==='res')loadRes(); if(p==='notif')loadNotif(); if(p==='license')loadLicense(); if(p==='rq')rqSaved(); if(p==='fb')fbList(); if(p==='sec')loadSec(); if(p==='search')openSearch(); if(p==='settings'){loadSettingsPage();loadFolders();loadDD()} if(p==='auto'){if(!CATS)api('/api/categories').then(c=>{CATS=c;loadAuto()}).catch(()=>loadAuto());else loadAuto()} if(p==='finds')loadFinds()}
+  $('main').scrollTop=0; if(p==='files')loadFiles(); if(p==='sites')loadSites(); if(p==='fav')loadFav(); if(p==='phone')loadPhone(); if(p==='packs')loadHist(); if(p==='res')loadRes(); if(p==='notif')loadNotif(); if(p==='license')loadLicense(); if(p==='rq')rqSaved(); if(p==='fb')fbList(); if(p==='sec')loadSec(); if(p==='search')openSearch(); if(p==='settings'){loadSettingsPage();loadFolders();loadDD();loadAi()} if(p==='auto'){if(!CATS)api('/api/categories').then(c=>{CATS=c;loadAuto()}).catch(()=>loadAuto());else loadAuto()} if(p==='finds')loadFinds(); if(p==='wiz')loadWiz()}
 $$('.nav button').forEach(b=>b.onclick=()=>go(b.dataset.p));
 
 function marks(){
@@ -1869,6 +1940,67 @@ function renderUpd(u){const bar=$('#updBar');if(!u||!u.newer){bar.style.display=
 
 
 /* ---------- настройки и темы ---------- */
+/* ---------- мастер документов ---------- */
+let WZ={file:null,wid:null,sugg:[],items:[]};
+function wzRow(it,i){return `<tr><td class="num">${i+1}</td><td><input type="text" value="${esc(it.name||'')}" oninput="WZ.items[${i}].name=this.value"></td>
+  <td><input type="text" value="${esc(it.unit||'')}" oninput="WZ.items[${i}].unit=this.value"></td>
+  <td><input type="text" inputmode="decimal" value="${esc(String(it.qty??''))}" oninput="WZ.items[${i}].qty=this.value;wzSum()"></td>
+  <td><input type="text" inputmode="decimal" value="${esc(String(it.price??''))}" oninput="WZ.items[${i}].price=this.value;wzSum()"></td>
+  <td class="num" id="wzS${i}"></td><td><button class="btn link" title="Убрать" onclick="WZ.items.splice(${i},1);wzItems()">✕</button></td></tr>`}
+function wzN(v){const x=parseFloat(String(v||'').replace(/\s| /g,'').replace(',','.'));return isNaN(x)?0:x}
+function wzItems(){if(!WZ.items.length)WZ.items=[{name:'',unit:'шт',qty:'',price:''}];$('#wzItems').innerHTML=WZ.items.map(wzRow).join('');wzSum()}
+function wzAdd(){WZ.items.push({name:'',unit:'шт',qty:'',price:''});wzItems()}
+function wzSum(){let t=0;WZ.items.forEach((it,i)=>{const s=wzN(it.qty)*wzN(it.price);t+=s;const e=$('#wzS'+i);if(e)e.textContent=s?fmt(s):''});
+  $('#wzTotal').innerHTML=t?`Итого: <b>${fmt(t)}</b> сом`:'Если таблицы товаров и суммы в документе нет — оставьте пустым'}
+async function loadWiz(){wzItems();
+  const [h,ai]=await Promise.all([api('/api/history').catch(()=>({items:[]})),api('/api/ai').catch(()=>({}))]);
+  const sel=$('#wzTender'),cur=sel.value;sel.innerHTML='<option value="">— без тендера —</option>'+(h.items||[]).map(x=>`<option value="${esc(x.id)}">${esc((x.number?('№'+x.number+' · '):'')+(x.name||'').slice(0,90))}</option>`).join('');sel.value=cur;
+  $('#wzAiBox').style.display=ai.has_key&&ai.use?'flex':'none';
+  $('#wzAiHint').innerHTML=ai.has_key?'':'<a href="#" onclick="go(\'settings\');setTimeout(()=>$(\'#aiCard\').scrollIntoView({behavior:\'smooth\'}),300);return false">Включить умный режим (ИИ)</a> — для нестандартных документов'}
+async function wzTender(){const id=$('#wzTender').value;if(!id)return;const r=await api('/api/wizard/tender/'+id);
+  if((r.items||[]).length&&(!WZ.items.some(i=>i.name)||confirm('Подставить товары и цены из этого тендера?'))){WZ.items=r.items;wzItems()}}
+function wzPick(f){if(!f)return;if(!/\.(docx|xlsx|xlsm)$/i.test(f.name)){toast(/\.(doc|xls)$/i.test(f.name)?'Старый формат: откройте в Word/Excel и сохраните как .docx/.xlsx':'Нужен Word (.docx) или Excel (.xlsx)');return}
+  WZ.file=f;$('#wzFileName').textContent='✓ '+f.name;$('#wzStep2').style.display=$('#wzStep3').style.display='none'}
+document.addEventListener('change',e=>{if(e.target.id==='wzFile')wzPick(e.target.files[0])});
+['dragover','dragenter'].forEach(ev=>document.addEventListener(ev,e=>{const d=e.target.closest&&e.target.closest('#wzDrop');if(d){e.preventDefault();d.classList.add('over')}}));
+['dragleave','drop'].forEach(ev=>document.addEventListener(ev,e=>{const d=e.target.closest&&e.target.closest('#wzDrop');if(d){e.preventDefault();d.classList.remove('over');if(ev==='drop')wzPick(e.dataTransfer.files[0])}}));
+async function wzAnalyze(){if(!WZ.file){toast('Сначала выберите документ');return}
+  const fd=new FormData();fd.append('file',WZ.file);
+  fd.append('meta',JSON.stringify({tender:$('#wzTender').value,items:WZ.items.filter(i=>(i.name||'').trim()),ai:$('#wzAi').checked}));
+  $('#wzGo').disabled=true;setStatusEl('#wzStatus',($('#wzAi').checked&&$('#wzAiBox').style.display!=='none')?'⏳ Разбираю документ… умный режим думает до минуты':'⏳ Разбираю документ…');
+  let r;try{r=await fetch('/api/wizard/analyze',{method:'POST',body:fd}).then(x=>x.json())}catch(e){r={error:'Нет связи с программой'}}
+  $('#wzGo').disabled=false;setStatusEl('#wzStatus','');
+  if(r.error){setStatusEl('#wzStatus',esc(r.error),'err');return}
+  WZ.wid=r.wid;WZ.sugg=r.suggestions;WZ.name=r.name;
+  $('#wzNote').innerHTML=(r.missing&&r.missing.length?`<div class="note warn">В «Данных о компании» не заполнено: ${r.missing.map(k=>({company_name:'название',inn:'ИНН',director_name:'руководитель',bank_account:'расчётный счёт'}[k])).join(', ')} — эти места останутся пустыми. <a href="#" onclick="go('profile');return false">Заполнить</a></div>`:'')+
+    (r.note?`<div class="note warn">${esc(r.note)}</div>`:'')+(!r.suggestions.length?`<div class="note">Программа не нашла, что менять: пропусков, подписей и таблицы товаров не видно.${r.ai?'':' Попробуйте умный режим (ИИ) — он понимает любые документы.'}</div>`:
+    `<p class="sub" style="margin:0 0 6px">Найдено правок: <b>${r.suggestions.length}</b>${r.ai?' · с умным режимом':''}. Поправьте текст, если нужно, и снимите галочки с лишнего.</p>`);
+  $('#wzList').innerHTML=r.suggestions.map((s,i)=>`<div class="wz-s"><input type="checkbox" class="wz-on" data-i="${i}" ${s.on?'checked':''}>
+    <div><div class="wz-h"><span class="wz-f">${esc(s.field||'Правка')}</span>${s.ai?'<span class="wz-ai">ИИ</span>':''}<span class="wz-why">${esc(s.why||'')}</span></div>
+    ${s.type==='goods'?`<table class="wz-g"><tr><th>№</th><th>Наименование</th><th>Ед.</th><th>Кол-во</th><th>Цена</th><th>Сумма</th></tr>${s.rows.map(x=>`<tr><td>${esc(x.n)}</td><td>${esc(x.name)}</td><td>${esc(x.unit)}</td><td>${esc(x.qty)}</td><td>${esc(x.price)}</td><td>${esc(x.sum)}</td></tr>`).join('')}<tr><td></td><td><b>Итого</b></td><td></td><td></td><td></td><td><b>${esc(s.total)}</b></td></tr></table><div class="wz-why">Было: ${esc(s.old)}. Поменять товары — исправьте их выше и нажмите «Разобрать» ещё раз.</div>`:
+      `${s.old?`<div class="wz-old">${esc(s.old)}</div>`:(s.where?`<div class="wz-why">Ячейка рядом с «${esc(s.where)}»</div>`:'')}<textarea class="wz-new" data-i="${i}" rows="${Math.min(6,Math.max(1,Math.ceil((s.new||'').length/90)))}">${esc(s.new||'')}</textarea>`}
+    </div></div>`).join('');
+  $('#wzStep2').style.display='block';$('#wzStep3').style.display='none';$('#wzStep2').scrollIntoView({behavior:'smooth'})}
+function setStatusEl(sel,html,kind){const e=$(sel);e.innerHTML=html?`<div class="note ${kind||''}">${html}</div>`:''}
+async function wzApply(){if(!WZ.wid)return;
+  const acc=WZ.sugg.map((s,i)=>{const on=$(`#wzList input.wz-on[data-i="${i}"]`).checked;const ta=$(`#wzList textarea[data-i="${i}"]`);return Object.assign({},s,{on,new:ta?ta.value:s.new})}).filter(s=>s.on);
+  if(!acc.length){toast('Отметьте хотя бы одну правку');return}
+  const r=await api(`/api/wizard/${WZ.wid}/apply`,{accepted:acc,pdf:$('#wzPdf').checked});
+  if(r.error){toast(r.error);return}
+  $('#wzDone').innerHTML=`<p>Внесено правок: <b>${r.changed}</b>. Документ сохранён:</p>${pathRow('Файл',r.path,!ST.remote)}${r.pdf?pathRow('PDF',r.pdf,!ST.remote):''}
+    <div class="row" style="margin-top:10px;gap:8px">${!ST.remote?`<button class="btn sm" onclick='openPath(${esc(JSON.stringify(r.path))})'>Открыть в Word</button><button class="btn ghost sm" onclick='openPath(${esc(JSON.stringify(r.path))},true)'>Показать в папке</button>`:''}</div>`;
+  $('#wzPrev').innerHTML=r.preview;$('#wzTplName').value=(WZ.name||'').replace(/\.(docx|xlsx|xlsm)$/i,'')+' — образец';$('#wzTplRes').innerHTML='';
+  $('#wzStep3').style.display='block';$('#wzStep3').scrollIntoView({behavior:'smooth'})}
+async function wzTemplate(){const r=await api(`/api/wizard/${WZ.wid}/template`,{name:$('#wzTplName').value,kind:$('#wzTplKind').value});
+  if(r.error){$('#wzTplRes').innerHTML=`<div class="note warn">${esc(r.error)}</div>`;return}
+  $('#wzTplRes').innerHTML=`<div class="note">Образец «${esc(r.file)}» сохранён. Меток вставлено: ${r.replaced}${r.marks.length?' ('+r.marks.slice(0,8).map(esc).join(', ')+(r.marks.length>8?'…':'')+')':''}.
+    <div class="row" style="margin-top:8px"><button class="btn sm" onclick='tplOpen(${esc(JSON.stringify(r.kind==="after"?"after":"docs"))},${esc(JSON.stringify(r.file))})'>Открыть в редакторе шаблонов</button></div></div>`}
+/* ---------- умный режим ---------- */
+async function loadAi(){const r=await api('/api/ai');$('#aiModel').value=r.model;$('#aiUse').checked=r.use;$('#aiKey').value='';$('#aiKey').placeholder=r.has_key?('сохранён: '+r.hint):'sk-ant-…';
+  $('#aiState').textContent=r.has_key?'✓ ключ сохранён':'ключа нет — мастер работает по правилам'}
+async function aiSave(){await api('/api/ai',{key:$('#aiKey').value,model:$('#aiModel').value,use:$('#aiUse').checked});toast('Сохранено ✓');loadAi()}
+async function aiClear(){if(!confirm('Удалить ключ? Мастер будет работать по правилам.'))return;await api('/api/ai',{clear:true});loadAi()}
+async function aiTest(){if($('#aiKey').value)await aiSave();$('#aiState').textContent='⏳ проверяю…';const r=await api('/api/ai/test',{});$('#aiState').textContent=(r.ok?'✅ ':'⚠️ ')+r.msg}
 const LOOK_KEYS=['hue','mode','radius','density','side','size'];
 function curLook(){const L=lookDefaults();if(S&&S.look)Object.assign(L,S.look);else if(S&&S.theme!=null&&OLD_THEMES[S.theme]!=null){L.hue=OLD_THEMES[S.theme];L.size=S.size||''}return L}
 function applyLook(){const L=curLook();paintLook(L);try{localStorage.setItem('tb_look',JSON.stringify(L))}catch(e){}
