@@ -509,6 +509,74 @@ public class MainActivity extends Activity {
                 } });
             } });
         }
+        /** Файл объявления (инструкция, проект договора) — скачиваем сами (сертификаты портала знает только приложение)
+         *  в «Загрузки/TenderBot» и сразу открываем. Ответ — в window.__cb(id, {ok, name} | {error}). */
+        @JavascriptInterface public void download(final String url, final String name, final String id) {
+            new Thread(new Runnable() { @Override public void run() {
+                String res;
+                try {
+                    String host = Uri.parse(url).getHost();
+                    if (host == null || !(host.equals("goszakupki.okmot.kg") || host.endsWith("tenders.kg") || host.endsWith("zakupki.gov.kg") || host.endsWith("zakupki.okmot.kg")))
+                        throw new Exception("адрес не разрешён");
+                    java.net.HttpURLConnection con = Net.open(url);
+                    con.setConnectTimeout(15000);
+                    con.setReadTimeout(60000);
+                    con.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36");
+                    String ck = null;
+                    try { ck = CookieManager.getInstance().getCookie(url); } catch (Throwable ignored) { }
+                    if (ck != null) con.setRequestProperty("Cookie", ck);
+                    if (con.getResponseCode() >= 400) throw new Exception("сайт ответил кодом " + con.getResponseCode());
+                    String mime = con.getContentType();
+                    if (mime != null && mime.contains(";")) mime = mime.substring(0, mime.indexOf(';')).trim();
+                    String fn = (name == null || name.trim().isEmpty()) ? URLUtil.guessFileName(url, con.getHeaderField("Content-Disposition"), mime) : name.trim();
+                    fn = fn.replaceAll("[\\\\/:*?\"<>|]", "_");
+                    if (mime == null || mime.isEmpty() || mime.equals("application/octet-stream")) {
+                        String ext = android.webkit.MimeTypeMap.getFileExtensionFromUrl(fn.replace(" ", "_"));
+                        String g = ext == null ? null : android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext.toLowerCase());
+                        if (g != null) mime = g;
+                    }
+                    if (mime == null || mime.isEmpty()) mime = "application/octet-stream";
+                    java.io.InputStream in = con.getInputStream();
+                    Uri open;
+                    java.io.OutputStream out;
+                    if (Build.VERSION.SDK_INT >= 29) {       // «Загрузки/TenderBot» без разрешений
+                        android.content.ContentValues v = new android.content.ContentValues();
+                        v.put("_display_name", fn);
+                        v.put("mime_type", mime);
+                        v.put("relative_path", "Download/TenderBot");
+                        open = getContentResolver().insert(Uri.parse("content://media/external/downloads"), v);
+                        if (open == null) throw new Exception("не удалось создать файл в «Загрузках»");
+                        out = getContentResolver().openOutputStream(open);
+                    } else {
+                        java.io.File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                        if (checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                            dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+                        dir = new java.io.File(dir, "TenderBot");
+                        dir.mkdirs();
+                        java.io.File f = new java.io.File(dir, fn);
+                        out = new java.io.FileOutputStream(f);
+                        open = Uri.fromFile(f);
+                    }
+                    byte[] b = new byte[16384]; int n;
+                    while ((n = in.read(b)) > 0) out.write(b, 0, n);
+                    out.close(); in.close();
+                    final Uri u = open; final String mt = mime;
+                    runOnUiThread(new Runnable() { @Override public void run() {
+                        try {
+                            Intent i = new Intent(Intent.ACTION_VIEW);
+                            i.setDataAndType(u, mt);
+                            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                            startActivity(Intent.createChooser(i, "Открыть файл"));
+                        } catch (Exception e) { Toast.makeText(MainActivity.this, "Файл сохранён в «Загрузки/TenderBot»", Toast.LENGTH_LONG).show(); }
+                    } });
+                    res = new org.json.JSONObject().put("ok", true).put("name", fn).toString();
+                } catch (Exception e) {
+                    try { res = new org.json.JSONObject().put("error", String.valueOf(e.getMessage())).toString(); } catch (Exception x) { res = "{\"error\":\"ошибка\"}"; }
+                }
+                final String js = "window.__cb(" + org.json.JSONObject.quote(id) + "," + org.json.JSONObject.quote(res) + ")";
+                runOnUiThread(new Runnable() { @Override public void run() { if (web != null && local) web.evaluateJavascript(js, null); } });
+            } }).start();
+        }
         @JavascriptInterface public String appVersion() {
             try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return ""; }
         }

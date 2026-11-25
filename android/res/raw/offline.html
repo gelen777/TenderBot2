@@ -350,7 +350,7 @@ async function loadDet(t){const id=egzId(t);let j=DCACHE[id];
   const atts=[],seen=new Set();const fileA=(a,lbl)=>{if(a&&a.file&&!seen.has(a.file)){seen.add(a.file);atts.push({name:a.fileName||lbl,url:'https://goszakupki.okmot.kg/api/file/c/'+a.file})}};
   fileA(j.instructionForPreparingBid,'Инструкции по подготовке предложений');fileA(j.projectFile,'Проект договора');
   lots.forEach(L=>{if(L.file&&typeof L.file==='object')fileA(L.file,'файл лота');(L.documents||[]).forEach(a=>fileA(a,'файл лота'))});
-  if(atts.length)h+=`<div class="card" style="cursor:default;margin:10px 0"><div class="n">📎 Файлы</div>${atts.map(a=>`<div style="border-top:1px solid #eee;padding:7px 0"><a href="#" onclick="event.preventDefault();TB.open(${esc(JSON.stringify(a.url))})">${esc(a.name)}</a></div>`).join('')}</div>`;
+  if(atts.length)h+=`<div class="card" style="cursor:default;margin:10px 0"><div class="n">📎 Файлы</div>${atts.map(a=>`<div style="border-top:1px solid #eee;padding:7px 0"><a href="#" onclick="event.preventDefault();dl(this,${esc(JSON.stringify(a.url))},${esc(JSON.stringify(a.name))})">📥 ${esc(a.name)}</a></div>`).join('')}</div>`;
   box.innerHTML=h;if(t._lots)drawLots(t)}
 /* лоты — как на компьютере: список строк, галочки (в каких участвуем), раскрыть подробности, убрать лишние */
 function lotState(t){let st;try{st=JSON.parse(localStorage.getItem('tb_lots_'+t.id)||'null')}catch(e){}return st||{sel:t._lots.map(l=>l.num),hid:[],open:[]}}
@@ -381,6 +381,9 @@ function drawLots(t){const b=$('#lotsBox');if(!b)return;const st=window._lotSt&&
      </div>`}).join('')+'</div>'}
 function lotsText(t){if(!t||!t._lots)return '';const st=lotState(t);const sel=t._lots.filter(l=>st.sel.includes(l.num));if(!sel.length||sel.length===t._lots.length)return sel.length?'':'';
   return ' Лоты: '+sel.map(l=>l.num).join(', ')+' (на '+fmt(Math.round(sel.reduce((a,l)=>a+l.amount,0)))+' сом).'}
+/* скачать файл объявления в «Загрузки/TenderBot» и открыть */
+function dl(el,url,name){if(!TB.download){TB.open(url);return}const old=el.innerHTML;el.innerHTML='⏳ скачиваю…';const id='d'+(++cbn);
+  CB[id]=txt=>{let j={};try{j=JSON.parse(txt)}catch(e){}el.innerHTML=j.ok?'✅ '+esc(j.name)+' — в «Загрузки/TenderBot»':old+' <span style="color:var(--red)">— не скачалось: '+esc(j.error||'')+'</span>'};TB.download(url,name,id)}
 function showOp(id){const p=D.packs.find(x=>x.id===id)||{id};window.T1=p;$('#shb').innerHTML=`<h3>${esc(p.name||'')}</h3><div class="sub">${esc(p.org||'')}</div>${openingHtml(p)}<div class="acts"><button class="btn g" onclick="closeSh()">Закрыть</button></div>`;$('#sh').classList.add('on')}
 /* окно ввода текста (вместо prompt — в приложении он не показывается) */
 function askText(title,desc,ph,allowEmpty,cb){$('#askT').textContent=title;$('#askD').textContent=desc;const x=$('#askX');x.value='';x.placeholder=ph||'';
