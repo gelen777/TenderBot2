@@ -2934,6 +2934,26 @@ def _slim(t, gstore=None):
     return d
 
 
+def _phone_openings():
+    """Вскрытие и итоги отслеживаемых тендеров — чтобы смотреть с телефона без компьютера и без сайтов."""
+    out = {}
+    for tid, r in list(load(F_TRACK, {}).items())[-300:]:
+        op, ev = r.get("opening") or {}, r.get("evaluation") or {}
+        if not op.get("participants") and not ev.get("lots") and not r.get("last_check"):
+            continue
+        out[tid] = {"checked": r.get("last_check", ""), "error": r.get("error", ""), "date": op.get("date", ""),
+                    "parts": [{"name": p.get("name", ""), "me": bool(p.get("me")),
+                               "lots": [{"lot": l.get("lot", ""), "price": l.get("price") or 0} for l in p.get("lots", [])]}
+                              for p in op.get("participants", [])],
+                    "eval": [{"lot": l.get("lot", ""), "name": l.get("name", ""), "price": l.get("price") or 0,
+                              "cancel": l.get("cancel", ""),
+                              "winners": [{"name": w.get("name", ""), "place": w.get("place", 0), "win": bool(w.get("win")),
+                                           "me": bool(w.get("me"))} for w in l.get("winners", [])]}
+                             for l in ev.get("lots", [])],
+                    "published": ev.get("published", ""), "summary": r.get("summary") or {}}
+    return out
+
+
 def _phone_sites():
     """Все сайты с компьютера — для телефона: открыть сайт и искать на нём без компьютера."""
     out = []
@@ -2987,7 +3007,7 @@ def phone_snapshot():
                    tenders=tenders[:4000], fav=[_slim(v, gstore) | {"id": k, "note": v.get("note", "")} for k, v in fav.items()],
                    finds=finds[::-1], packs=packs[::-1],
                    cats=[c.get("name") for c in (st.get("categories") or []) if c.get("name")],
-                   sites=_phone_sites(), searching=bool(state.get("running")))
+                   sites=_phone_sites(), openings=_phone_openings(), searching=bool(state.get("running")))
 
 
 @app.post("/api/phone/sync")
@@ -3032,6 +3052,17 @@ def phone_sync():
                     msg = f"сайт «{a.get('name') or sid}»: " + ("ищем" if a.get("on") else "не ищем")
                 else:
                     msg = "сайт не найден на компьютере"
+            elif typ == "opening":
+                tid = a.get("tid", "")
+                t = _find_tender(tid) or ({**(a.get("t") or {}), "id": tid} if a.get("t") else None)
+                if t:
+                    track_add(tid, t)
+                    if tid not in _rcheck["busy"]:
+                        _rcheck["busy"].add(tid)
+                        threading.Thread(target=check_results, args=(tid, True, True), daemon=True).start()
+                    msg = f"проверяю вскрытие: {t.get('name', '')[:60]} — результат придёт на телефон при следующей связи"
+                else:
+                    msg = "тендер не найден на компьютере"
             elif typ == "guar":
                 c.post(f"/api/history/{a.get('tid', '')}/guar", json={"kind": a.get("kind", "gokz"), "returned": bool(a.get("returned"))})
                 msg = "отметка ГОКЗ/ГОИД сохранена"
