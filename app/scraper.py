@@ -985,6 +985,49 @@ def parse_detail_html(html: str, tender: dict | None = None) -> dict:
     return detail
 
 
+def download_one(att: dict, folder: str, session: requests.Session | None = None, prefix: str = "",
+                 referer: str = "") -> str:
+    """Скачивает один файл документации в folder, возвращает путь. Имя — из Content-Disposition."""
+    s = session or requests.Session()
+    os.makedirs(folder, exist_ok=True)
+    h = dict(HEADERS)
+    if referer:
+        h["Referer"] = referer
+    r = s.get(att["url"], headers=h, timeout=120)
+    if r.status_code in (401, 403):
+        raise RuntimeError("сайт не отдал файл: ссылка выдана для другой сессии")
+    r.raise_for_status()
+    ct = (r.headers.get("Content-Type") or "").lower()
+    cd = r.headers.get("Content-Disposition", "")
+    if "text/html" in ct and not cd:
+        raise RuntimeError("сайт вернул страницу вместо файла (ссылка устарела — откройте объявление ещё раз)")
+    name = att.get("name") or ""
+    m = re.search(r"filename\*=(?:UTF-8|utf-8)''([^;]+)", cd) or re.search(r'filename="?([^";]+)', cd)
+    if m:
+        raw = requests.utils.unquote(m.group(1).strip())
+        try:
+            raw = raw.encode("latin-1").decode("utf-8")
+        except Exception:
+            pass
+        name = raw or name
+    name = re.sub(r'[\\/:*?"<>|\r\n]', "_", name).strip(" .")[:120] or "файл"
+    path = os.path.join(folder, prefix + name)
+    base, ext = os.path.splitext(path)
+    i = 2
+    while os.path.exists(path):
+        try:
+            with open(path, "rb") as f:
+                if f.read() == r.content:
+                    return path
+        except Exception:
+            pass
+        path = f"{base} ({i}){ext}"
+        i += 1
+    with open(path, "wb") as f:
+        f.write(r.content)
+    return path
+
+
 def download_attachments(detail: dict, folder: str, session: requests.Session | None = None) -> list[str]:
     s = session or requests.Session()
     os.makedirs(folder, exist_ok=True)

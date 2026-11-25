@@ -1087,6 +1087,13 @@ const api=(u,b,m)=>fetch(u,{method:m||(b?'POST':'GET'),headers:b?{'Content-Type'
 const fmt=x=>Number(x||0).toLocaleString('ru-RU',{maximumFractionDigits:2});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let S={categories:[]}, P={}, ST={}, current=null;
+async function attDl(el,i){const box=$('#attRes');const old=el.textContent;el.style.opacity=.5;el.style.pointerEvents='none';
+  if(box)box.textContent='⏳ Скачиваю'+(i===undefined?' все файлы':'')+'…';
+  try{const r=await api('/api/attach/'+encodeURIComponent(current.id),i===undefined?{}:{i});
+    const msg=r.ok?('✅ Скачано: '+r.saved.length+' — '+r.folder+(r.errors&&r.errors.length?' · не скачалось: '+r.errors.join('; '):'')):('❌ '+(r.error||(r.errors||[]).join('; ')||'не удалось скачать'));
+    if(box)box.textContent=msg;toast(r.ok?'Файл скачан и открыт':'Не удалось скачать')}
+  catch(e){if(box)box.textContent='❌ '+e}
+  el.style.opacity='';el.style.pointerEvents='';el.textContent=old}
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2600)}
 
 /* ---------- навигация ---------- */
@@ -1342,7 +1349,8 @@ async function openPrep(id){
   <div class="step"><div class="sn">3</div><div class="sb"><h4>Требования заказчика и ваши документы</h4>
     ${reqHtml(t.req_analysis)}
 
-    ${det.attachments.length?`<div style="margin-top:10px"><b>Документация заказчика:</b> ${det.attachments.map(a=>`<a href="${a.url}" target="_blank">${esc(a.name)}</a>`).join(', ')}</div>`:''}
+    ${det.attachments.length?`<div style="margin-top:10px"><b>Документация заказчика:</b> ${det.attachments.map((a,i)=>`<a href="#" title="Скачать на компьютер и открыть" onclick="event.preventDefault();attDl(this,${i})">📥 ${esc(a.name)}</a>`).join(', ')}
+      <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap"><button class="btn g sm" onclick="attDl(this)">📥 Скачать все</button><button class="btn g sm" onclick="api('/api/attach_folder/'+encodeURIComponent(current.id),{}).then(r=>toast(r.ok?'Открыта папка: '+r.folder:'Папку открыть не удалось'))">📂 Папка с файлами</button></div><div id="attRes" class="sub"></div></div>`:''}
     <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="dl" checked> Скачать документацию заказчика в пакет</label></div></div>
   <div class="step"><div class="sn">4</div><div class="sb"><h4>Сформировать</h4>
     <button class="btn big" id="btnBuild" onclick="build()">📄 Сформировать пакет документов</button><div id="buildRes"></div></div></div>`;

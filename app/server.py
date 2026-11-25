@@ -1938,6 +1938,74 @@ def _rel_zip(z):
     return os.path.basename(z)
 
 
+def _attach_dir(t):
+    """Загрузки/TenderBot/<Организация № номер> — туда программа кладёт документацию заказчика."""
+    dl = os.path.join(os.path.expanduser("~"), "Downloads")
+    if not os.path.isdir(dl):
+        dl = os.path.expanduser("~")
+    nm = f"{(t.get('org') or 'Заказчик')[:60]} № {t.get('number') or t.get('id', '')}"
+    nm = re.sub(r'[\\/:*?"<>|\r\n]', "_", nm).strip(" .") or "Тендер"
+    return os.path.join(dl, "TenderBot", nm)
+
+
+@app.post("/api/attach/<tid>")
+def attach_download(tid):
+    """Скачивает документацию заказчика самой программой (без браузера) и открывает файл/папку."""
+    t = next((x for x in load(F_CACHE, []) if x["id"] == tid), None)
+    if not t:
+        return jsonify(ok=False, error="Тендер не найден"), 404
+    b = request.json or {}
+    atts = ((t.get("detail") or {}).get("attachments") or [])
+    idx = b.get("i")
+    pick = [atts[int(idx)]] if idx is not None and 0 <= int(idx) < len(atts) else atts
+    if not pick:
+        return jsonify(ok=False, error="В объявлении нет файлов")
+    folder = _attach_dir(t)
+    saved, errors = [], []
+    for a in pick:
+        try:
+            saved.append(scraper.download_one(a, folder, session, referer=t.get("url", "")))
+        except Exception as e:
+            # ключи popp живут, пока жива сессия сайта — обновляем карточку и пробуем ещё раз
+            try:
+                det = scraper.fetch_detail(t, session)
+                fresh = next((x for x in det.get("attachments") or [] if x.get("name") == a.get("name")), None)
+                if not fresh:
+                    raise e
+                saved.append(scraper.download_one(fresh, folder, session, referer=t.get("url", "")))
+            except Exception as e2:
+                errors.append(f"{a.get('name')}: {e2}")
+    if saved and b.get("open", True):
+        try:
+            target = saved[0] if len(saved) == 1 else folder
+            if sys.platform.startswith("win"):
+                os.startfile(target)  # noqa
+            elif sys.platform == "darwin":
+                subprocess.Popen(["open", target])
+            else:
+                subprocess.Popen(["xdg-open", target])
+        except Exception:
+            pass
+    return jsonify(ok=bool(saved), saved=saved, folder=folder, errors=errors)
+
+
+@app.post("/api/attach_folder/<tid>")
+def attach_folder(tid):
+    t = next((x for x in load(F_CACHE, []) if x["id"] == tid), None)
+    if not t:
+        return jsonify(ok=False), 404
+    folder = _attach_dir(t)
+    os.makedirs(folder, exist_ok=True)
+    try:
+        if sys.platform.startswith("win"):
+            os.startfile(folder)  # noqa
+        else:
+            subprocess.Popen(["xdg-open", folder])
+    except Exception:
+        return jsonify(ok=False, folder=folder)
+    return jsonify(ok=True, folder=folder)
+
+
 @app.post("/api/open_folder")
 def open_folder():
     return _open_path((request.json or {}).get("path") or out_root())
