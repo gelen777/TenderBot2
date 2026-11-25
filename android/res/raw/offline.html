@@ -80,7 +80,7 @@ function render(){document.querySelectorAll('#nav button').forEach(b=>b.classLis
     (DONE.length?`<h3 style="margin:16px 4px 4px;font-size:15px">Уже выполнено на компьютере</h3>`+DONE.slice().reverse().slice(0,20).map(r=>`<div class="card"><div>${esc(r.msg)}</div><div class="sub">${esc(r.at||'')}</div></div>`).join(''):'')}
   $('#main').innerHTML=h}
 function qRet(id,ret){for(const a of Q)if(a.type==='guar'&&a.tid===id)ret=a.returned;return ret}
-function desc(a){return ({fav_add:'⭐ В избранное: ',fav_del:'Убрать из избранного: ',search:'🔍 Найти на сайтах: ',note:'📝 ',prepare:'📄 Подготовить документы: ',guar:'ГОКЗ '}[a.type]||'')+(a.type==='search'?a.q:a.type==='note'?a.text:a.type==='guar'?(a.returned?'вернули':'не вернули'):((a.t||{}).name||a.tid||''))}
+function desc(a){return ({fav_add:'⭐ В избранное: ',fav_del:'Убрать из избранного: ',search:'🔍 Найти на сайтах: ',note:'📝 ',prepare:'📄 Подготовить документы: ',guar:'ГОКЗ ',site:'🗂 Сайт: '}[a.type]||'')+(a.type==='search'?a.q:a.type==='note'?a.text:a.type==='guar'?(a.returned?'вернули':'не вернули'):a.type==='site'?(a.name||a.sid)+(a.on?' — искать':' — не искать'):((a.t||{}).name||a.tid||''))}
 function render2(){const L=CUR.filter(t=>match(t,F.q)&&(!F.nogokz||!(t.gokz&&['pct','sum'].includes(t.gokz.kind))));
   $('#lst').innerHTML=(F.q?`<div class="sub">Найдено в копии данных: ${L.length}</div>`:`<div class="sub">Открытых объявлений: ${L.length}</div>`)+L.slice(0,LIM).map((t,i)=>card(t,i,'flt')).join('')+
    (L.length>LIM?`<button class="btn g sm more" onclick="LIM+=60;render2()">Показать ещё</button>`:'')+
@@ -88,14 +88,25 @@ function render2(){const L=CUR.filter(t=>match(t,F.q)&&(!F.nogokz||!(t.gokz&&['p
      <button class="btn" style="width:100%" onclick="live(0)">${F.q?`🔍 Искать «${esc(F.q)}» на портале`:'🆕 Свежие объявления портала'}</button>
      ${F.q?`<button class="btn g sm" style="width:100%;margin-top:8px" onclick="add({type:'search',q:F.q})">🖥 А на всех сайтах — поискать компьютеру, когда включится</button>`:''}</div><div id="live"></div>`+sitesCard();
   window.FLT=L;if(LIVE.q===F.q&&LIVE.items.length)drawLive()}
-const DEF_SITES=[{name:'Госзакупки КР',url:'https://zakupki.gov.kg/popp/',kind:'popp'},{name:'Муниципальные закупки',url:'https://zakupki.okmot.kg/popp/',kind:'popp'},
-  {name:'Tenders.kg',url:'https://www.tenders.kg/',kind:'tenderskg',q:'https://www.tenders.kg/Announcements_list.php?pagesize=100&orderby=dPublishDate&qs={q}'},{name:'Портал ЭГЗ (goszakupki.okmot.kg)',url:'https://goszakupki.okmot.kg/public/home',kind:'egz'}];
-function siteGo(i){const x=(D.sites&&D.sites.length?D.sites:DEF_SITES)[i],q=F.q.trim();
+const DEF_SITES=[{id:'zakupki',name:'Госзакупки КР',url:'https://zakupki.gov.kg/popp/',kind:'popp'},{id:'okmot',name:'Муниципальные закупки',url:'https://zakupki.okmot.kg/popp/',kind:'popp'},
+  {id:'tenderskg',name:'Tenders.kg',url:'https://www.tenders.kg/',kind:'tenderskg',q:'https://www.tenders.kg/Announcements_list.php?pagesize=100&orderby=dPublishDate&qs={q}'},{id:'egz',name:'Портал ЭГЗ (goszakupki.okmot.kg)',url:'https://goszakupki.okmot.kg/public/home',kind:'egz'}];
+let SITESET=false;
+function sites(){return D.sites&&D.sites.length?D.sites:DEF_SITES}
+function siteOn(x){let on=x.on!==false;for(const a of Q)if(a.type==='site'&&a.sid===x.id)on=a.on;return on}
+function siteToggle(i){const x=sites()[i],on=!siteOn(x);
+  for(const a of Q.slice())if(a.type==='site'&&a.sid===x.id)TB.remove(a.id);
+  if(on!==(x.on!==false))TB.add(JSON.stringify({type:'site',sid:x.id,on:on,name:x.name}));
+  load();toast(on?`«${x.name}» — искать`:`«${x.name}» — не искать`);render()}
+function siteGo(i){const x=sites()[i],q=F.q.trim();
   if(x.kind==='egz'){live(0);setTimeout(()=>{const l=$('#live');if(l)l.scrollIntoView({behavior:'smooth'})},50);return}
   TB.open(q&&x.q?x.q.replace('{q}',encodeURIComponent(q)):x.url)}
-function sitesCard(){const S=D.sites&&D.sites.length?D.sites:DEF_SITES,q=F.q.trim();
-  return `<div class="card"><div class="n">🗂 Все сайты с компьютера (${S.length})</div><div class="sub" style="margin:3px 0 8px">${q?`Нажмите сайт — откроется поиск «${esc(q)}» на нём`:'Нажмите сайт, чтобы открыть его'} в браузере телефона. Портал ЭГЗ ищется прямо здесь.</div>`+
-   S.map((x,i)=>`<button class="btn g sm" style="width:100%;margin-top:6px;text-align:left;justify-content:flex-start" onclick="siteGo(${i})">${x.kind==='egz'?'🔍':q&&x.q?'🔍':'🌐'} ${esc(x.name)}${x.on===false?' <span class="sub">(выключен)</span>':''}${q&&!x.q&&x.kind!=='egz'?' <span class="sub">— откроется сайт</span>':''}</button>`).join('')+'</div>'}
+function sitesCard(){const S=sites(),q=F.q.trim(),n=S.filter(siteOn).length;
+  const head=`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div class="n">🗂 Сайты для поиска (${n} из ${S.length})</div><button class="btn g sm" onclick="SITESET=!SITESET;render()">${SITESET?'Готово':'⚙ Выбрать'}</button></div>`;
+  if(SITESET)return `<div class="card">${head}<div class="sub" style="margin:3px 0 8px">Отметьте, на каких сайтах искать. Это настройка компьютера: он получит её, когда включится, и будет искать только на отмеченных.</div>`+
+    S.map((x,i)=>`<label style="display:flex;gap:10px;align-items:center;padding:9px 2px;border-top:1px solid var(--line,#ddd)"><input type="checkbox" style="width:22px;height:22px" ${siteOn(x)?'checked':''} onchange="siteToggle(${i})"><span>${esc(x.name)}<br><span class="sub">${esc((x.url||'').replace(/^https?:\/\//,'').replace(/\/$/,''))}</span></span></label>`).join('')+'</div>';
+  const on=S.map((x,i)=>[x,i]).filter(([x])=>siteOn(x));
+  return `<div class="card">${head}<div class="sub" style="margin:3px 0 8px">${q?`Нажмите сайт — откроется поиск «${esc(q)}» на нём`:'Нажмите сайт, чтобы открыть его'} в браузере телефона. Портал ЭГЗ ищется прямо здесь.</div>`+
+   (on.length?on.map(([x,i])=>`<button class="btn g sm" style="width:100%;margin-top:6px;text-align:left;justify-content:flex-start" onclick="siteGo(${i})">${x.kind==='egz'||q&&x.q?'🔍':'🌐'} ${esc(x.name)}${q&&!x.q&&x.kind!=='egz'?' <span class="sub">— откроется сайт</span>':''}</button>`).join(''):'<div class="sub">Не отмечено ни одного сайта — нажмите «⚙ Выбрать».</div>')+'</div>'}
 let LIVE={q:null,items:[],page:0,more:false},CB={},cbn=0;
 window.__cb=(id,txt)=>{const f=CB[id];delete CB[id];if(f)f(txt)};
 function get(url){return new Promise(res=>{const id='c'+(++cbn);CB[id]=res;TB.fetch(url,id)})}

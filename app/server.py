@@ -3021,6 +3021,13 @@ def phone_sync():
                 if q:
                     c.post("/api/search", json={"query": q, "mode": "query"})
                     msg = f"поиск «{q}» запущен на компьютере"
+            elif typ == "site":
+                sid = a.get("sid", "")
+                if any(x.get("id") == sid for x in load(F_SITES, [])):
+                    c.post("/api/sites", json={"id": sid, "search": bool(a.get("on"))})
+                    msg = f"сайт «{a.get('name') or sid}»: " + ("ищем" if a.get("on") else "не ищем")
+                else:
+                    msg = "сайт не найден на компьютере"
             elif typ == "guar":
                 c.post(f"/api/history/{a.get('tid', '')}/guar", json={"kind": a.get("kind", "gokz"), "returned": bool(a.get("returned"))})
                 msg = "отметка ГОКЗ/ГОИД сохранена"
