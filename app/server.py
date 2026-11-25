@@ -304,6 +304,7 @@ def _inet_apply():
         TUN[0].stop()
     if ph.enabled and ph.cfg.get("inet") and ph.cfg.get("fixed_url"):
         threading.Thread(target=_relay_push, args=(ph.cfg["fixed_url"],), daemon=True).start()
+        threading.Thread(target=_beacon_push, args=(ph.cfg["fixed_url"],), daemon=True).start()
 
 
 def _relay_push(url):
@@ -320,8 +321,48 @@ def _relay_push(url):
         return False
 
 
+BEACON_HOST = "https://ntfy.sh"   # бесплатный открытый сервис сообщений: «маяк» с текущим адресом компьютера
+
+
+def _beacon():
+    """Тема и ключ маяка: тема — из link_id (знает только сопряжённый телефон), подпись — HMAC ключом relay_key.
+    Адрес сам по себе ничего не даёт без токена телефона; подпись не даёт подсунуть телефону чужой адрес."""
+    import hashlib
+    ph = phone_access()
+    ph.ensure_ids()
+    return {"topic": "tb-" + hashlib.sha256(("tenderbot:" + ph.cfg["link_id"]).encode()).hexdigest()[:28],
+            "key": ph.cfg["relay_key"]}
+
+
+def _beacon_push(url):
+    """Публикуем новый адрес «через интернет» в маяк — телефон узнает его даже без Wi-Fi и без своего сервера."""
+    import hmac, hashlib
+    try:
+        b = _beacon()
+        t = int(time.time())
+        sig = hmac.new(b["key"].encode(), f"{url}|{t}".encode(), hashlib.sha256).hexdigest()
+        r = requests.post(f"{BEACON_HOST}/{b['topic']}", data=json.dumps({"url": url, "t": t, "sig": sig}).encode(),
+                          headers={"Cache": "yes"}, timeout=15)
+        return r.ok
+    except Exception:
+        return False
+
+
+def _beacon_loop():
+    """Маяк хранит сообщения ~12 часов — повторяем текущий адрес каждые 6 часов."""
+    while True:
+        time.sleep(6 * 3600)
+        try:
+            u = _inet_url()
+            if u and phone_access().enabled:
+                _beacon_push(u)
+        except Exception:
+            pass
+
+
 def _inet_new_url(url):
     ph = phone_access()
+    threading.Thread(target=_beacon_push, args=(url,), daemon=True).start()
     pushed = _relay_push(url)
     last = ph.cfg.get("last_inet_url")
     ph.set_opt(last_inet_url=url)
@@ -343,7 +384,9 @@ def _phone_info():
 def _phone_links():
     ph = phone_access()
     ph.ensure_ids()
-    return {"lan": ph.lan_urls(), "inet": _inet_url(), "link_id": ph.cfg["link_id"], "relay": _act_url()}
+    b = _beacon()
+    return {"lan": ph.lan_urls(), "inet": _inet_url(), "link_id": ph.cfg["link_id"], "relay": _act_url(),
+            "beacon": BEACON_HOST + "/" + b["topic"], "beacon_key": b["key"]}
 
 
 _FREE_PATHS = ("/favicon.ico", "/manifest.json", "/icon.svg", "/TenderBot.apk", "/m/ping")
@@ -4173,6 +4216,7 @@ def main():
     threading.Thread(target=guar_loop, daemon=True).start()
     threading.Thread(target=_trash_purge, daemon=True).start()
     threading.Thread(target=results_loop, daemon=True).start()
+    threading.Thread(target=_beacon_loop, daemon=True).start()
     threading.Thread(target=update_loop, daemon=True).start()
     threading.Thread(target=license_loop, daemon=True).start()
     phone_access()

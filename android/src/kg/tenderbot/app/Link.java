@@ -79,6 +79,7 @@ final class Link {
         if (!inet.isEmpty()) e.putString("inet", inet);
         if (!o.optString("link_id").isEmpty()) e.putString("link_id", o.optString("link_id"));
         e.putString("relay", o.optString("relay", ""));
+        if (!o.optString("beacon").isEmpty()) e.putString("beacon", o.optString("beacon")).putString("beacon_key", o.optString("beacon_key"));
         JSONArray lan = o.optJSONArray("lan");
         if (reachedLan != null) e.putString("lan", reachedLan);
         else if (lan != null && lan.length() > 0) e.putString("lan", lan.optString(0));
@@ -112,6 +113,54 @@ final class Link {
         return null;
     }
 
+    /** «Маяк» (ntfy.sh): компьютер публикует новый адрес с подписью — телефон узнаёт его без Wi-Fi и без своего сервера.
+     *  Адрес принимается только с верной подписью (ключ получен при сопряжении) и не старше 3 суток. */
+    static String beacon(Context c) {
+        SharedPreferences p = prefs(c);
+        String b = p.getString("beacon", ""), key = p.getString("beacon_key", "");
+        if (!b.startsWith("https://") || key.isEmpty()) return null;
+        String s = getRaw(b + "/json?poll=1&since=72h", 10000);
+        if (s == null) return null;
+        String best = null; long bestT = 0;
+        for (String line : s.split("\n")) {
+            try {
+                JSONObject ev = new JSONObject(line);
+                if (!"message".equals(ev.optString("event"))) continue;
+                JSONObject m = new JSONObject(ev.optString("message"));
+                String url = m.optString("url"); long t = m.optLong("t");
+                javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
+                mac.init(new javax.crypto.spec.SecretKeySpec(key.getBytes("UTF-8"), "HmacSHA256"));
+                byte[] h = mac.doFinal((url + "|" + t).getBytes("UTF-8"));
+                StringBuilder hex = new StringBuilder();
+                for (byte x : h) hex.append(String.format("%02x", x));
+                if (!hex.toString().equals(m.optString("sig")) || !url.startsWith("https://")) continue;
+                if (t > bestT && System.currentTimeMillis() / 1000 - t < 3 * 86400) { best = url; bestT = t; }
+            } catch (Exception ignored) { }
+        }
+        if (best != null) p.edit().putString("inet", best).apply();
+        return best;
+    }
+
+    private static String getRaw(String url, int timeoutMs) {
+        HttpURLConnection con = null;
+        try {
+            con = (HttpURLConnection) new URL(url).openConnection();
+            con.setConnectTimeout(timeoutMs);
+            con.setReadTimeout(timeoutMs + 4000);
+            if (con.getResponseCode() != 200) return null;
+            StringBuilder sb = new StringBuilder();
+            BufferedReader r = new BufferedReader(new InputStreamReader(con.getInputStream(), "UTF-8"));
+            String line;
+            while ((line = r.readLine()) != null) sb.append(line).append('\n');
+            r.close();
+            return sb.toString();
+        } catch (Exception e) {
+            return null;
+        } finally {
+            if (con != null) con.disconnect();
+        }
+    }
+
     /** Найти рабочий адрес. null — компьютер недоступен ни одним путём. */
     static String pick(Context c) {
         SharedPreferences p = prefs(c);
@@ -129,6 +178,11 @@ final class Link {
         if (fresh != null && !fresh.equals(inet) && alive(fresh, 8000)) {
             p.edit().putString("via", "inet").apply();
             return fresh;
+        }
+        String bc = beacon(c);   // компьютер перезапускался — новый адрес из «маяка»
+        if (bc != null && !bc.equals(inet) && alive(bc, 8000)) {
+            p.edit().putString("via", "inet").apply();
+            return bc;
         }
         if (alive(lan, 4000)) { // Wi-Fi бывает медленным после пробуждения
             refresh(c, lan);
