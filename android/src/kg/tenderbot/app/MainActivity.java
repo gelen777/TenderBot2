@@ -425,7 +425,7 @@ public class MainActivity extends Activity {
                 try {
                     String host = Uri.parse(url).getHost();
                     if (host == null || !(host.equals("goszakupki.okmot.kg"))) throw new Exception("адрес не разрешён");
-                    java.net.HttpURLConnection con = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                    java.net.HttpURLConnection con = Net.open(url);   // с докачкой промежуточного сертификата
                     con.setConnectTimeout(10000);
                     con.setReadTimeout(25000);
                     con.setRequestProperty("Accept", "application/json");

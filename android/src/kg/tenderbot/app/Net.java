@@ -1,0 +1,123 @@
+package kg.tenderbot.app;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.security.KeyStore;
+import java.security.cert.CertificateException;
+import java.security.cert.CertificateFactory;
+import java.security.cert.X509Certificate;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.TrustManager;
+import javax.net.ssl.TrustManagerFactory;
+import javax.net.ssl.X509TrustManager;
+
+/**
+ * HTTPS к порталу закупок с телефона.
+ * Некоторые сайты не отдают «промежуточный» сертификат — браузер на компьютере докачивает его сам
+ * (по ссылке внутри сертификата), а Android — нет и пишет «Trust anchor … not found».
+ * Здесь делаем как браузер: докачиваем недостающий сертификат и проверяем цепочку обычной проверкой Android.
+ */
+public class Net {
+    private static SSLContext ctx;
+    private static volatile String note = "";
+
+    static String note() { return note; }
+
+    private static X509TrustManager systemTm() throws Exception {
+        TrustManagerFactory f = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+        f.init((KeyStore) null);
+        for (TrustManager t : f.getTrustManagers()) if (t instanceof X509TrustManager) return (X509TrustManager) t;
+        throw new Exception("нет проверки сертификатов");
+    }
+
+    /** Адрес «где взять издателя» из сертификата (Authority Information Access → caIssuers). */
+    static String issuerUrl(X509Certificate c) {
+        byte[] ext = c.getExtensionValue("1.3.6.1.5.5.7.1.1");
+        if (ext == null) return null;
+        String s;
+        try { s = new String(ext, "ISO-8859-1"); } catch (Exception e) { return null; }
+        // в расширении два адреса: OCSP (oid ...48.1) и caIssuers (oid ...48.2) — берём тот, что после 48.2
+        int ca = s.indexOf("+\u0006\u0001\u0005\u0005\u00070\u0002");
+        int from = ca >= 0 ? ca : 0;
+        int h = s.indexOf("http", from);
+        if (h < 0) return null;
+        int len = h >= 1 ? (s.charAt(h - 1) & 0xff) : -1;
+        if (len > 0 && h + len <= s.length()) return s.substring(h, h + len);
+        int e = h;
+        while (e < s.length() && s.charAt(e) > 32 && s.charAt(e) < 127) e++;
+        return s.substring(h, e);
+    }
+
+    private static List<X509Certificate> download(String url) throws Exception {
+        HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
+        con.setConnectTimeout(8000);
+        con.setReadTimeout(10000);
+        InputStream in = con.getInputStream();
+        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+        byte[] b = new byte[4096];
+        int n;
+        while ((n = in.read(b)) > 0) bo.write(b, 0, n);
+        in.close();
+        CertificateFactory cf = CertificateFactory.getInstance("X.509");
+        List<X509Certificate> out = new ArrayList<>();
+        try {
+            Collection<? extends java.security.cert.Certificate> cs = cf.generateCertificates(new java.io.ByteArrayInputStream(bo.toByteArray()));
+            for (java.security.cert.Certificate c : cs) out.add((X509Certificate) c);
+        } catch (Exception e) {
+            out.add((X509Certificate) cf.generateCertificate(new java.io.ByteArrayInputStream(bo.toByteArray())));
+        }
+        return out;
+    }
+
+    private static synchronized SSLContext context() throws Exception {
+        if (ctx != null) return ctx;
+        final X509TrustManager sys = systemTm();
+        X509TrustManager tm = new X509TrustManager() {
+            @Override public void checkClientTrusted(X509Certificate[] chain, String auth) throws CertificateException { sys.checkClientTrusted(chain, auth); }
+            @Override public X509Certificate[] getAcceptedIssuers() { return sys.getAcceptedIssuers(); }
+            @Override public void checkServerTrusted(X509Certificate[] chain, String auth) throws CertificateException {
+                try { sys.checkServerTrusted(chain, auth); return; } catch (CertificateException first) {
+                    // докачиваем недостающих издателей (до 3 уровней) и проверяем цепочку снова
+                    List<X509Certificate> full = new ArrayList<>();
+                    for (X509Certificate c : chain) full.add(c);
+                    X509Certificate last = full.get(full.size() - 1);
+                    for (int i = 0; i < 3; i++) {
+                        if (last.getIssuerX500Principal().equals(last.getSubjectX500Principal())) break;
+                        String u = issuerUrl(last);
+                        if (u == null) break;
+                        try {
+                            List<X509Certificate> got = download(u);
+                            if (got.isEmpty()) break;
+                            full.addAll(got);
+                            last = got.get(got.size() - 1);
+                            try {
+                                sys.checkServerTrusted(full.toArray(new X509Certificate[0]), auth);
+                                note = "";
+                                return;
+                            } catch (CertificateException ignored) { }
+                        } catch (Exception e) { break; }
+                    }
+                    throw first;
+                }
+            }
+        };
+        SSLContext c = SSLContext.getInstance("TLS");
+        c.init(null, new TrustManager[]{tm}, null);
+        ctx = c;
+        return ctx;
+    }
+
+    /** Открыть HTTPS-адрес с «докачкой» промежуточного сертификата. */
+    static HttpURLConnection open(String url) throws Exception {
+        HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
+        if (con instanceof HttpsURLConnection) ((HttpsURLConnection) con).setSSLSocketFactory(context().getSocketFactory());
+        return con;
+    }
+}
