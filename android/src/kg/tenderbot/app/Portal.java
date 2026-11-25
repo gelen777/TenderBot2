@@ -1,0 +1,113 @@
+package kg.tenderbot.app;
+
+import android.annotation.SuppressLint;
+import android.content.Context;
+import android.net.http.SslError;
+import android.os.Handler;
+import android.os.Looper;
+import android.webkit.JavascriptInterface;
+import android.webkit.SslErrorHandler;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Запасной путь к порталу ЭГЗ: невидимая страница браузера (WebView, движок Chrome).
+ * Chrome сам докачивает недостающие сертификаты сайта, поэтому открывает портал там, где обычный запрос Android падает.
+ * Проверка сертификата НЕ отключается: при ошибке сертификата запрос отменяется.
+ * Все методы вызывать в главном потоке.
+ */
+public class Portal {
+    public interface Done { void done(String text); }
+
+    private static final String HOME = "https://goszakupki.okmot.kg/public/home";
+    private final Context ctx;
+    private WebView w;
+    private boolean ready, loading;
+    private String fail;
+    private final List<Object[]> wait = new ArrayList<>();
+    private final java.util.Map<String, Done> cbs = new java.util.HashMap<>();
+    private final Handler h = new Handler(Looper.getMainLooper());
+    private int n;
+
+    Portal(Context c) { ctx = c.getApplicationContext(); }
+
+    private static String err(String msg) {
+        try { return new JSONObject().put("error", msg).toString(); } catch (Exception e) { return "{\"error\":\"ошибка\"}"; }
+    }
+
+    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
+    private void start() {
+        loading = true; ready = false; fail = null;
+        if (w != null) w.destroy();
+        w = new WebView(ctx);
+        WebSettings s = w.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        w.addJavascriptInterface(new Object() {
+            @JavascriptInterface public void ok(final String id, final String text) { h.post(new Runnable() { @Override public void run() { give(id, text); } }); }
+            @JavascriptInterface public void bad(final String id, final String e) { h.post(new Runnable() { @Override public void run() { give(id, err("портал: " + e)); } }); }
+        }, "TBF");
+        w.setWebViewClient(new WebViewClient() {
+            @Override public void onPageFinished(WebView v, String url) {
+                if (fail != null || ready) return;
+                loading = false; ready = true;
+                for (Object[] o : new ArrayList<>(wait)) run((String) o[0], (Done) o[1]);
+                wait.clear();
+            }
+            @Override public void onReceivedSslError(WebView v, SslErrorHandler hd, SslError e) {
+                hd.cancel();   // не доверяем сайту с неверным сертификатом
+                String by = "";
+                try { by = e.getCertificate().getIssuedBy().getDName(); } catch (Exception ignored) { }
+                stop("сертификат сайта не прошёл проверку и в движке браузера (код " + e.getPrimaryError() + ", выдан: " + by + ")");
+            }
+            @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
+                if (r != null && r.isForMainFrame()) stop("портал не открылся: " + e.getDescription());
+            }
+            @SuppressWarnings("deprecation")
+            @Override public void onReceivedError(WebView v, int code, String d, String url) {
+                if (url != null && url.startsWith(HOME)) stop("портал не открылся: " + d);
+            }
+        });
+        w.loadUrl(HOME);
+        h.postDelayed(new Runnable() { @Override public void run() { if (loading && !ready) stop("портал не ответил за 30 секунд"); } }, 30000);
+    }
+
+    private void stop(String why) {
+        fail = why; loading = false; ready = false;
+        for (Object[] o : wait) ((Done) o[1]).done(err(why));
+        wait.clear();
+        for (Done d : cbs.values()) d.done(err(why));
+        cbs.clear();
+        if (w != null) { w.destroy(); w = null; }
+    }
+
+    private void give(String id, String text) {
+        Done d = cbs.remove(id);
+        if (d != null) d.done(text);
+    }
+
+    private void run(String url, Done d) {
+        final String id = "f" + (++n);
+        cbs.put(id, d);
+        String js = "fetch(" + JSONObject.quote(url) + ",{headers:{'Accept':'application/json'},credentials:'include'})"
+                + ".then(function(r){return r.text()}).then(function(t){TBF.ok(" + JSONObject.quote(id) + ",t)})"
+                + ".catch(function(e){TBF.bad(" + JSONObject.quote(id) + ",String(e))})";
+        w.evaluateJavascript(js, null);
+        h.postDelayed(new Runnable() { @Override public void run() { Done x = cbs.remove(id); if (x != null) x.done(err("портал не ответил за 30 секунд")); } }, 30000);
+    }
+
+    /** Запрос к открытым данным портала через движок браузера. */
+    void get(String url, Done d) {
+        if (ready && w != null) { run(url, d); return; }
+        wait.add(new Object[]{url, d});
+        if (!loading) start();
+    }
+}

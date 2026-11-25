@@ -104,6 +104,9 @@ public class Net {
                             } catch (CertificateException ignored) { }
                         } catch (Exception e) { break; }
                     }
+                    X509Certificate top = full.get(full.size() - 1);
+                    note = "цепочка " + full.size() + " серт., издатель: " + top.getIssuerX500Principal().getName()
+                            + (issuerUrl(top) == null ? " (адреса издателя нет)" : "");
                     throw first;
                 }
             }

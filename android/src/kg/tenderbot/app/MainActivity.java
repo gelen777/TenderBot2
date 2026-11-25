@@ -58,6 +58,7 @@ public class MainActivity extends Activity {
     private String base = "";
     private boolean retried = false;
     private boolean local = false;          // экран «без компьютера»
+    private Portal portal;               // портал ЭГЗ через движок браузера
     private boolean inSetup = false;        // экран подключения
     private boolean canGoLocal() { return Link.configured(this) || !Store.snapshot(this).isEmpty() || prefs.getString("lan", "").length() > 0; }
 
@@ -439,9 +440,9 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void fetch(final String url, final String id) {
             new Thread(new Runnable() { @Override public void run() {
                 String out;
+                String host = Uri.parse(url).getHost();
+                if (host == null || !host.equals("goszakupki.okmot.kg")) return;   // только портал ЭГЗ
                 try {
-                    String host = Uri.parse(url).getHost();
-                    if (host == null || !(host.equals("goszakupki.okmot.kg"))) throw new Exception("адрес не разрешён");
                     java.net.HttpURLConnection con = Net.open(url);   // с докачкой промежуточного сертификата
                     con.setConnectTimeout(10000);
                     con.setReadTimeout(25000);
@@ -454,7 +455,21 @@ public class MainActivity extends Activity {
                     while ((n = in.read(b)) > 0) bo.write(b, 0, n);
                     in.close();
                     out = bo.toString("UTF-8");
-                } catch (Exception e) { out = "{\"error\":\"" + String.valueOf(e.getMessage()).replace("\"", "'") + "\"}"; }
+                } catch (final Exception e) {
+                    // обычный запрос не прошёл проверку сертификата — пробуем через движок браузера (он сам докачивает сертификаты)
+                    final String first = String.valueOf(e.getMessage()) + (Net.note().isEmpty() ? "" : " [" + Net.note() + "]");
+                    runOnUiThread(new Runnable() { @Override public void run() {
+                        if (portal == null) portal = new Portal(MainActivity.this);
+                        portal.get(url, new Portal.Done() { @Override public void done(String text) {
+                            String o = text;
+                            if (o != null && o.startsWith("{\"error\"")) {
+                                try { o = new org.json.JSONObject().put("error", new org.json.JSONObject(o).optString("error") + " | обычный запрос: " + first).toString(); } catch (Exception ignored) { }
+                            }
+                            if (web != null && local) web.evaluateJavascript("window.__cb(" + org.json.JSONObject.quote(id) + "," + org.json.JSONObject.quote(o) + ")", null);
+                        } });
+                    } });
+                    return;
+                }
                 final String js = "window.__cb(" + org.json.JSONObject.quote(id) + "," + org.json.JSONObject.quote(out) + ")";
                 runOnUiThread(new Runnable() { @Override public void run() { if (web != null && local) web.evaluateJavascript(js, null); } });
             } }).start();
