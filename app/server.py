@@ -347,7 +347,8 @@ def _phone_links():
 
 
 _FREE_PATHS = ("/favicon.ico", "/manifest.json", "/icon.svg", "/TenderBot.apk", "/m/ping")
-_UNLOCK_OK = ("/api/lock", "/api/unlock", "/unlock", "/api/ping", "/icon.svg", "/api/notify", "/m/link")
+_UNLOCK_OK = ("/api/lock", "/api/unlock", "/unlock", "/api/ping", "/icon.svg", "/api/notify", "/m/link",
+              "/api/phone/snapshot", "/api/phone/sync")
 
 
 @app.before_request
@@ -2914,6 +2915,117 @@ def opening_get(tid):
     rec = load(F_TRACK, {}).get(tid) or {}
     return jsonify(busy=tid in _rcheck["busy"], log=_rcheck["log"].get(tid, ""), rec=rec,
                    tender=_find_tender(tid) or {})
+
+
+# ------------------------------------------------------------------ телефон без компьютера
+F_PHONE_SYNC = os.path.join(DATA, "phone_sync.json")
+_SLIM = ("id", "number", "name", "org", "amount", "deadline", "published", "type", "method", "source", "source_name", "url", "status")
+
+
+def _slim(t, gstore=None):
+    d = {k: t.get(k) for k in _SLIM if t.get(k) not in (None, "")}
+    g = (t.get("guar") or (gstore or {}).get(t.get("id"), {}) or {}).get("gokz") or {}
+    if g:
+        d["gokz"] = {k: g.get(k) for k in ("kind", "pct", "sum") if g.get(k) is not None}
+    return d
+
+
+@app.get("/api/phone/snapshot")
+def phone_snapshot():
+    """Всё, что телефон показывает, когда компьютер выключен: объявления, избранное, находки, пакеты."""
+    gstore = load(F_GUAR, {})
+    now = datetime.now()
+    cache = load(F_CACHE, [])
+    def is_open(t):
+        try:
+            return _is_open(t, now)
+        except Exception:
+            return True
+    tenders = [_slim(t, gstore) for t in cache if is_open(t)]
+    tenders.sort(key=lambda x: (x.get("published") or "")[6:10] + (x.get("published") or "")[3:5] + (x.get("published") or "")[:2], reverse=True)
+    fav = load(F_FAV, {})
+    store = load(F_AUTO, {})
+    finds = []
+    for tid, f in list(store.get("finds", {}).items())[-600:]:
+        if f.get("hidden"):
+            continue
+        t = {**(f.get("t") or {}), "id": tid}
+        finds.append({**_slim(t, gstore), "new": bool(f.get("new")), "found": f.get("found") or f.get("first", "")})
+    hist = load(F_HISTORY, {})
+    packs = []
+    for tid, h in hist.items():
+        gk, gi = _hist_guar(tid, h, gstore)
+        packs.append({"id": tid, "number": h.get("number", ""), "name": h.get("name", ""), "org": h.get("org", ""),
+                      "deadline": h.get("deadline", ""), "date": h.get("date", ""), "gokz": gk, "goik": gi})
+    st = load(F_SETTINGS, {})
+    return jsonify(t=time.time(), time=time.strftime("%d.%m.%Y %H:%M"), version=VERSION,
+                   company=load(F_PROFILE, {}).get("company_name", ""),
+                   tenders=tenders[:4000], fav=[_slim(v, gstore) | {"id": k, "note": v.get("note", "")} for k, v in fav.items()],
+                   finds=finds[::-1], packs=packs[::-1],
+                   cats=[c.get("name") for c in (st.get("categories") or []) if c.get("name")],
+                   searching=bool(state.get("running")))
+
+
+@app.post("/api/phone/sync")
+def phone_sync():
+    """Указания, сделанные на телефоне без компьютера: выполняем по порядку, каждое — один раз."""
+    acts = (request.json or {}).get("actions") or []
+    done_store = load(F_PHONE_SYNC, {"done": []})
+    seen = set(done_store.get("done", []))
+    c = app.test_client()
+    done, results = [], []
+    for a in acts[:200]:
+        aid, typ = str(a.get("id", "")), a.get("type")
+        if not aid or aid in seen:
+            done.append(aid)
+            continue
+        msg = ""
+        try:
+            if typ in ("fav_add", "fav_del"):
+                fav = load(F_FAV, {})
+                tid = a.get("tid", "")
+                if typ == "fav_add" and tid not in fav:
+                    if not next((x for x in load(F_CACHE, []) if x["id"] == tid), None) and a.get("t"):
+                        fav[tid] = {**{k: v for k, v in (a.get("t") or {}).items() if k in _SLIM}, "id": tid,
+                                    "added": time.strftime("%d.%m.%Y %H:%M"), "note": a.get("note", "")}
+                        save(F_FAV, fav)
+                    else:
+                        c.post(f"/api/fav/{tid}", json={"note": a.get("note", "")})
+                    msg = "добавлено в избранное"
+                elif typ == "fav_del" and tid in fav:
+                    fav.pop(tid)
+                    save(F_FAV, fav)
+                    msg = "убрано из избранного"
+            elif typ == "search":
+                q = (a.get("q") or "").strip()
+                if q:
+                    c.post("/api/search", json={"query": q, "mode": "query"})
+                    msg = f"поиск «{q}» запущен на компьютере"
+            elif typ == "guar":
+                c.post(f"/api/history/{a.get('tid', '')}/guar", json={"kind": a.get("kind", "gokz"), "returned": bool(a.get("returned"))})
+                msg = "отметка ГОКЗ/ГОИД сохранена"
+            elif typ in ("note", "prepare"):
+                txt = (a.get("text") or "").strip()[:1000]
+                if typ == "prepare":
+                    t = a.get("t") or {}
+                    push_notice("phone", a.get("tid", ""), "📱 С телефона: подготовить документы",
+                                f"{t.get('name', '')} — {t.get('org', '')}" + (f". {txt}" if txt else ""))
+                    fav = load(F_FAV, {})
+                    if a.get("tid") and a["tid"] not in fav:
+                        c.post(f"/api/fav/{a['tid']}", json={"note": "📱 подготовить документы"})
+                elif txt:
+                    push_notice("phone", a.get("tid", ""), "📱 Указание с телефона", txt)
+                msg = "передано на компьютер"
+        except Exception as e:
+            msg = f"не получилось: {e}"
+        done.append(aid)
+        seen.add(aid)
+        results.append({"id": aid, "msg": msg, "at": a.get("at", "")})
+    done_store["done"] = list(seen)[-2000:]
+    save(F_PHONE_SYNC, done_store)
+    if results:
+        state["log"] = f"С телефона получено указаний: {len(results)}"
+    return jsonify(ok=True, done=done, results=results)
 
 
 @app.get("/api/notify")

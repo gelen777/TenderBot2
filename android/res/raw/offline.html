@@ -1,0 +1,101 @@
+<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>TenderBot</title>
+<style>
+:root{--acc:#0f6e56;--acc2:#e3f1ec;--bg:#f3f5f2;--card:#fff;--ink:#17231f;--mut:#66756f;--line:#e2e7e3;--red:#b3261e;--red2:#fcebea;--warn:#a5520f;--warn2:#fdf3e7}
+@media(prefers-color-scheme:dark){:root{--acc:#3fb08c;--acc2:#16332b;--bg:#0f1513;--card:#18211e;--ink:#e6ece9;--mut:#93a39c;--line:#26312d;--red:#ff8a80;--red2:#3a1d1b;--warn:#f0a54a;--warn2:#33281a}}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 -apple-system,Roboto,"Segoe UI",sans-serif}
+header{position:sticky;top:0;z-index:5;background:#17231f;color:#fff;padding:12px 14px 10px}
+header b{font-size:18px}header b span{color:#7fd6b8}.st{font-size:12.5px;color:#b8c7c1;margin-top:3px}
+.hb{display:flex;gap:8px;align-items:center;justify-content:space-between}
+button{font:inherit;cursor:pointer}
+.btn{background:var(--acc);color:#fff;border:0;border-radius:10px;padding:10px 14px;font-weight:600;min-height:42px}
+.btn.g{background:transparent;color:var(--acc);border:1.5px solid var(--acc)}.btn.sm{min-height:34px;padding:6px 12px;font-size:13.5px}
+.btn.w{background:#2e9b78}
+main{padding:12px 12px 90px}
+.q{display:flex;gap:8px}.q input{flex:1;min-width:0;font:inherit;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+.chips{display:flex;gap:6px;overflow-x:auto;margin:10px 0 6px;padding-bottom:2px}.chip{white-space:nowrap;border:1px solid var(--line);background:var(--card);color:var(--mut);border-radius:20px;padding:5px 11px;font-size:13px}
+.chip.on{background:var(--acc2);color:var(--acc);border-color:var(--acc);font-weight:700}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:11px 12px;margin-top:8px}
+.card .n{font-weight:600}.card .o{color:var(--mut);font-size:13px;margin-top:3px}.card .m{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:13px;margin-top:6px;align-items:center}
+.am{font-weight:700}.dl{color:var(--warn)}.src{color:var(--mut);font-size:12px}
+.b{font-size:11.5px;font-weight:700;border-radius:10px;padding:1px 8px}.b.r{background:var(--red2);color:var(--red)}.b.g{background:var(--acc2);color:var(--acc)}.b.y{background:var(--warn2);color:var(--warn)}
+.note{background:var(--warn2);color:var(--warn);border-radius:10px;padding:10px 12px;font-size:13.5px;margin:8px 0}
+.note.ok{background:var(--acc2);color:var(--acc)}
+.sub{color:var(--mut);font-size:13px}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;background:none;color:var(--mut);padding:8px 2px 9px;font-size:11.5px;display:flex;flex-direction:column;align-items:center;gap:2px}
+nav button i{font-style:normal;font-size:20px}nav button.on{color:var(--acc);font-weight:700}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;z-index:9;align-items:flex-end}.sheet.on{display:flex}
+.sheet>div{background:var(--card);width:100%;max-height:88vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px 16px 24px}
+.sheet h3{margin:0 0 6px;font-size:17px}.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px;margin:10px 0}.kv span:nth-child(odd){color:var(--mut)}
+.acts{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+textarea{width:100%;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);min-height:90px}
+.empty{color:var(--mut);text-align:center;padding:30px 10px}
+.toast{position:fixed;left:50%;bottom:78px;transform:translateX(-50%);background:#17231f;color:#fff;padding:9px 14px;border-radius:10px;font-size:14px;opacity:0;transition:.2s;pointer-events:none;z-index:20;max-width:90%}
+.toast.on{opacity:1}
+.more{display:block;margin:12px auto 0}
+</style></head><body>
+<header><div class="hb"><b>Tender<span>Bot</span> <span style="font-size:12px;color:#ffcf7a">· без компьютера</span></b><button class="btn w sm" onclick="TB.retry()">↻ Подключиться</button></div>
+<div class="st" id="st"></div></header>
+<main id="main"></main>
+<nav id="nav"><button data-t="list"><i>🔍</i>Объявления</button><button data-t="fav"><i>⭐</i>Избранное</button><button data-t="finds"><i>🤖</i>Находки</button><button data-t="packs"><i>📁</i>Пакеты</button><button data-t="cmd"><i>📝</i>Указания</button></nav>
+<div class="sheet" id="sh" onclick="if(event.target===this)closeSh()"><div id="shb"></div></div>
+<div class="toast" id="toast"></div>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=x=>x?Number(x).toLocaleString('ru-RU',{maximumFractionDigits:2}):'';
+let D={tenders:[],fav:[],finds:[],packs:[]},Q=[],DONE=[],TAB='list',F={q:'',nogokz:false,sort:'new'},LIM=60;
+function load(){try{D=JSON.parse(TB.snapshot()||'{}')}catch(e){D={}}for(const k of['tenders','fav','finds','packs'])D[k]=D[k]||[];
+  try{Q=JSON.parse(TB.queue()||'[]')}catch(e){Q=[]}try{DONE=JSON.parse(TB.done()||'[]')}catch(e){DONE=[]}
+  $('#st').innerHTML=(D.time?`Данные с компьютера от ${esc(D.time)}`:'Данных с компьютера ещё нет')+` · компьютер не на связи`+(Q.length?`<br>📤 Ждут отправки на компьютер: <b>${Q.length}</b> — отправятся сами, когда компьютер включится`:'')}
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2400)}
+function add(a){TB.add(JSON.stringify(a));load();toast('Запомнил — выполнится на компьютере, когда он включится');render()}
+function favIds(){const s=new Set(D.fav.map(x=>x.id));for(const a of Q){if(a.type==='fav_add')s.add(a.tid);if(a.type==='fav_del')s.delete(a.tid)}return s}
+function gb(t){const g=t.gokz||{};if(g.kind==='pct')return `<span class="b r">ГОКЗ ${g.pct}%</span>`;if(g.kind==='sum')return `<span class="b r">ГОКЗ ${fmt(g.sum)}</span>`;if(g.kind==='decl')return '<span class="b g">Декларация</span>';return ''}
+function pd(s){const m=/(\d\d)\.(\d\d)\.(\d{4})/.exec(s||'');return m?m[3]+m[2]+m[1]:''}
+function stem(w){w=w.toLowerCase().replace(/ё/g,'е');return w.length>5?w.slice(0,w.length>7?w.length-2:5):w}
+function vars(w){w=w.toLowerCase().replace(/ё/g,'е');const v=[stem(w)];const b=w.replace(/[ое]([^аеиоуыэюя])ь?$/,'$1');if(b!==w&&b.length>=3)v.push(b);return v}  // уголь → угля, ремень → ремня
+function match(t,q){if(!q)return true;const h=(t.name+' '+(t.org||'')+' '+(t.number||'')).toLowerCase().replace(/ё/g,'е');return q.split(/[\s,]+/).filter(Boolean).every(w=>vars(w).some(x=>h.includes(x)))}
+function card(t,i,src){const fv=favIds().has(t.id);return `<div class="card" onclick="open1('${src}',${i})"><div class="n">${fv?'⭐ ':''}${t.new?'<span class="b y">новое</span> ':''}${esc(t.name)}</div><div class="o">${esc(t.org||'')}</div>
+  <div class="m">${t.amount?`<span class="am">${fmt(t.amount)} сом</span>`:''}${t.deadline?`<span class="dl">до ${esc(t.deadline)}</span>`:''}${gb(t)}<span class="src">${esc(t.source_name||'')}</span></div></div>`}
+let CUR=[];
+function render(){document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===TAB));let h='';
+  if(TAB==='list'){let L=D.tenders.filter(t=>match(t,F.q)&&(!F.nogokz||!(t.gokz&&['pct','sum'].includes(t.gokz.kind))));
+    if(F.sort==='dl')L=L.slice().sort((a,b)=>pd(a.deadline).localeCompare(pd(b.deadline)));if(F.sort==='sum')L=L.slice().sort((a,b)=>(b.amount||0)-(a.amount||0));
+    CUR=L;h=`<div class="q"><input id="q" type="search" placeholder="Поиск: уголь, бумага, ремонт…" value="${esc(F.q)}" oninput="F.q=this.value;LIM=60;render2()"></div>
+    <div class="chips"><button class="chip ${F.sort==='new'?'on':''}" onclick="F.sort='new';render()">Сначала новые</button><button class="chip ${F.sort==='dl'?'on':''}" onclick="F.sort='dl';render()">По сроку</button><button class="chip ${F.sort==='sum'?'on':''}" onclick="F.sort='sum';render()">По сумме</button><button class="chip ${F.nogokz?'on':''}" onclick="F.nogokz=!F.nogokz;render()">Без ГОКЗ</button></div><div id="lst"></div>`;
+    $('#main').innerHTML=h;render2();return}
+  if(TAB==='fav'){const ids=favIds();const extra=Q.filter(a=>a.type==='fav_add'&&a.t&&!D.fav.some(f=>f.id===a.tid)).map(a=>({...a.t,id:a.tid}));
+    CUR=D.fav.concat(extra).filter(t=>ids.has(t.id));h=CUR.length?CUR.map((t,i)=>card(t,i,'cur')).join(''):'<div class="empty">Избранное пустое. Откройте объявление и нажмите ⭐</div>'}
+  if(TAB==='finds'){CUR=D.finds;h=CUR.length?`<div class="sub">Что нашёл автопоиск на компьютере</div>`+CUR.slice(0,200).map((t,i)=>card(t,i,'cur')).join(''):'<div class="empty">Находок нет</div>'}
+  if(TAB==='packs'){h=D.packs.length?`<div class="sub">Подготовленные пакеты документов и ГОКЗ</div>`+D.packs.map((p,i)=>{const g=p.gokz,ret=g&&qRet(p.id,g.returned);
+      return `<div class="card"><div class="n">${esc(p.name)}</div><div class="o">${esc(p.org||'')}${p.number?' · №'+esc(p.number):''}</div><div class="m">${p.deadline?`<span class="dl">до ${esc(p.deadline)}</span>`:''}
+      ${g&&!g.decl?`<span class="b ${ret?'g':'r'}">ГОКЗ ${g.sum?fmt(g.sum)+' сом':''} ${ret?'вернули':'не вернули'}</span> <button class="btn g sm" onclick="event.stopPropagation();add({type:'guar',tid:'${esc(p.id)}',kind:'gokz',returned:${!ret}})">${ret?'Отменить':'✓ ГОКЗ вернули'}</button>`:(g&&g.decl?'<span class="b g">Декларация</span>':'')}</div></div>`}).join(''):'<div class="empty">Пакетов пока нет</div>'}
+  if(TAB==='cmd'){h=`<div class="card"><div class="n">Указание для компьютера</div><div class="sub" style="margin:4px 0 8px">Напишите, что сделать. Когда компьютер включится, указание появится в программе и в уведомлениях.</div>
+      <textarea id="cmd" placeholder="Например: подготовить заявку на уголь для Мэрии, цена 5 500 за тонну"></textarea><button class="btn" style="margin-top:8px;width:100%" onclick="sendCmd()">📤 Отправить на компьютер</button></div>
+    <div class="card"><div class="n">Найти на сайтах закупок</div><div class="sub" style="margin:4px 0 8px">Компьютер поищет на всех сайтах сам, как только включится. Найденное появится здесь после следующей связи.</div>
+      <div class="q"><input id="sq" type="text" placeholder="что искать"><button class="btn" onclick="const v=$('#sq').value.trim();if(v)add({type:'search',q:v})">Искать</button></div></div>
+    <h3 style="margin:16px 4px 4px;font-size:15px">Ждут отправки (${Q.length})</h3>`+(Q.length?Q.map(a=>`<div class="card"><div class="m" style="margin:0;justify-content:space-between"><span>${esc(desc(a))}</span><button class="btn g sm" onclick="TB.remove('${esc(a.id)}');load();render()">✕</button></div><div class="sub">${esc(a.at||'')}</div></div>`).join(''):'<div class="sub" style="padding:0 4px">Нет</div>')+
+    (DONE.length?`<h3 style="margin:16px 4px 4px;font-size:15px">Уже выполнено на компьютере</h3>`+DONE.slice().reverse().slice(0,20).map(r=>`<div class="card"><div>${esc(r.msg)}</div><div class="sub">${esc(r.at||'')}</div></div>`).join(''):'')}
+  $('#main').innerHTML=h}
+function qRet(id,ret){for(const a of Q)if(a.type==='guar'&&a.tid===id)ret=a.returned;return ret}
+function desc(a){return ({fav_add:'⭐ В избранное: ',fav_del:'Убрать из избранного: ',search:'🔍 Найти на сайтах: ',note:'📝 ',prepare:'📄 Подготовить документы: ',guar:'ГОКЗ '}[a.type]||'')+(a.type==='search'?a.q:a.type==='note'?a.text:a.type==='guar'?(a.returned?'вернули':'не вернули'):((a.t||{}).name||a.tid||''))}
+function render2(){const L=CUR.filter(t=>match(t,F.q)&&(!F.nogokz||!(t.gokz&&['pct','sum'].includes(t.gokz.kind))));
+  $('#lst').innerHTML=(F.q?`<div class="sub">Найдено в копии данных: ${L.length}</div>`:`<div class="sub">Открытых объявлений: ${L.length}</div>`)+L.slice(0,LIM).map((t,i)=>card(t,i,'flt')).join('')+
+   (L.length>LIM?`<button class="btn g sm more" onclick="LIM+=60;render2()">Показать ещё</button>`:'')+
+   (F.q?`<div class="note">Нет нужного? <button class="btn sm" onclick="add({type:'search',q:F.q})">🔍 Поискать «${esc(F.q)}» на всех сайтах</button><br><span style="font-size:12.5px">Компьютер выполнит, как только включится.</span></div>`:'');
+  window.FLT=L}
+function open1(src,i){const t=(src==='flt'?window.FLT:CUR)[i];if(!t)return;const fv=favIds().has(t.id);window.T1=t;
+  $('#shb').innerHTML=`<h3>${esc(t.name)}</h3><div class="sub">${esc(t.org||'')}</div><div class="kv">${t.number?`<span>Номер</span><span>${esc(t.number)}</span>`:''}${t.amount?`<span>Сумма</span><span><b>${fmt(t.amount)} сом</b></span>`:''}
+    ${t.deadline?`<span>Подать до</span><span>${esc(t.deadline)}</span>`:''}${t.published?`<span>Опубликовано</span><span>${esc(t.published)}</span>`:''}${t.type?`<span>Вид</span><span>${esc(t.type)}</span>`:''}${t.source_name?`<span>Сайт</span><span>${esc(t.source_name)}</span>`:''}${gb(t)?`<span>Гарантия</span><span>${gb(t)}</span>`:''}</div>
+    <div class="acts">${t.url?`<button class="btn" onclick="TB.open(T1.url)">🌐 Открыть на сайте</button>`:''}
+    <button class="btn g" onclick="add({type:'${fv?'fav_del':'fav_add'}',tid:T1.id,t:T1});closeSh()">${fv?'Убрать из избранного':'⭐ В избранное'}</button>
+    <button class="btn g" onclick="add({type:'prepare',tid:T1.id,t:T1,text:prompt('Что учесть? (цена, сроки — можно пусто)')||''});closeSh()">📄 Подготовить документы (на компьютере)</button>
+    <button class="btn g" onclick="const x=prompt('Указание по этому тендеру');if(x){add({type:'note',tid:T1.id,text:x+' — '+T1.name});closeSh()}">📝 Указание по тендеру</button>
+    <button class="btn g" onclick="closeSh()">Закрыть</button></div>`;$('#sh').classList.add('on')}
+function closeSh(){$('#sh').classList.remove('on')}
+function sendCmd(){const v=$('#cmd').value.trim();if(!v){toast('Напишите указание');return}add({type:'note',text:v})}
+document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>{TAB=b.dataset.t;render()});
+load();render();
+</script></body></html>

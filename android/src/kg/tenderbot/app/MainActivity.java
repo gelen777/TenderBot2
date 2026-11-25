@@ -23,6 +23,7 @@ import android.view.Window;
 import android.view.inputmethod.EditorInfo;
 import android.webkit.CookieManager;
 import android.webkit.DownloadListener;
+import android.webkit.JavascriptInterface;
 import android.webkit.URLUtil;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -56,6 +57,7 @@ public class MainActivity extends Activity {
     private boolean showingError = false;
     private String base = "";
     private boolean retried = false;
+    private boolean local = false;          // экран «без компьютера»
 
     @Override
     protected void onCreate(Bundle state) {
@@ -374,6 +376,8 @@ public class MainActivity extends Activity {
 
         if (code != null && !code.isEmpty()) web.loadUrl(base + "/m/login?code=" + Uri.encode(code));
         else web.loadUrl(base + "/");
+        local = false;
+        syncLater(addr, 4000);
         if ("inet".equals(prefs.getString("via", "")) && base.startsWith("https://"))
             Toast.makeText(this, "🌐 Подключено через интернет", Toast.LENGTH_SHORT).show();
     }
@@ -390,9 +394,86 @@ public class MainActivity extends Activity {
         showOffline();
     }
 
+    /** Отправить указания с телефона и обновить копию данных (в фоне). */
+    private void syncLater(final String addr, final long delay) {
+        new Thread(new Runnable() { @Override public void run() {
+            try { Thread.sleep(delay); } catch (InterruptedException ignored) { }
+            final int sent = Store.sync(getApplicationContext(), addr);
+            if (sent > 0) runOnUiThread(new Runnable() { @Override public void run() {
+                Toast.makeText(MainActivity.this, "📤 Указания с телефона переданы на компьютер: " + sent, Toast.LENGTH_LONG).show();
+            } });
+        } }).start();
+    }
+
+    /** Мост для экрана «без компьютера». */
+    public class Bridge {
+        @JavascriptInterface public String snapshot() { return Store.snapshot(getApplicationContext()); }
+        @JavascriptInterface public String queue() { return Store.queue(getApplicationContext()); }
+        @JavascriptInterface public String done() { return Store.read(getApplicationContext(), "done.json", "[]"); }
+        @JavascriptInterface public void add(String json) { Store.add(getApplicationContext(), json); }
+        @JavascriptInterface public void remove(String id) { Store.remove(getApplicationContext(), id); }
+        @JavascriptInterface public void open(String url) {
+            try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception ignored) { }
+        }
+        @JavascriptInterface public void retry() {
+            runOnUiThread(new Runnable() { @Override public void run() { retried = false; showingError = false; connect(); } });
+        }
+    }
+
+    /** Компьютер выключен — показываем копию данных; указания копятся и уйдут на компьютер, когда он включится. */
+    private void showLocal() {
+        showingError = true;
+        local = true;
+        root.removeAllViews();
+        if (web != null) { web.destroy(); web = null; }
+        web = new WebView(this);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setTextZoom(100);
+        web.addJavascriptInterface(new Bridge(), "TB");
+        web.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView v, String url) {
+                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception ignored) { }
+                return true;
+            }
+        });
+        String html;
+        try {
+            java.io.InputStream in = getResources().openRawResource(R.raw.offline);
+            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+            byte[] b = new byte[8192];
+            int n;
+            while ((n = in.read(b)) > 0) bo.write(b, 0, n);
+            in.close();
+            html = bo.toString("UTF-8");
+        } catch (Exception e) { html = "<p>Ошибка: " + e + "</p>"; }
+        web.loadDataWithBaseURL("https://tenderbot.offline/", html, "text/html", "utf-8", null);
+        root.addView(web, new FrameLayout.LayoutParams(-1, -1));
+        watchForPc();
+    }
+
+    /** Пока открыт экран «без компьютера» — раз в минуту проверяем, не включился ли компьютер. */
+    private void watchForPc() {
+        root.postDelayed(new Runnable() { @Override public void run() {
+            if (!local || isFinishing()) return;
+            new Thread(new Runnable() { @Override public void run() {
+                final String b = Link.pick(getApplicationContext());
+                runOnUiThread(new Runnable() { @Override public void run() {
+                    if (!local) return;
+                    if (b != null) {
+                        Toast.makeText(MainActivity.this, "💻 Компьютер снова на связи", Toast.LENGTH_SHORT).show();
+                        openWeb(b, null);
+                    } else watchForPc();
+                } });
+            } }).start();
+        } }, 60000);
+    }
+
     /** Компьютер недоступен. */
     private void showOffline() {
         if (showingError) return;
+        if (!Store.snapshot(this).isEmpty()) { showLocal(); return; }
         showingError = true;
         root.removeAllViews();
         LinearLayout box = new LinearLayout(this);
@@ -451,6 +532,11 @@ public class MainActivity extends Activity {
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_BACK && local && web != null) {
+            web.evaluateJavascript("(function(){var s=document.getElementById('sh');if(s&&s.classList.contains('on')){s.classList.remove('on');return 'closed'}return 'none'})()",
+                    new ValueCallback<String>() { @Override public void onReceiveValue(String v) { if (v == null || !v.contains("closed")) confirmExit(); } });
+            return true;
+        }
         if (keyCode == KeyEvent.KEYCODE_BACK && web != null && !showingError) {
             // сначала закрываем открытое окно внутри страницы, потом идём назад
             web.evaluateJavascript("(function(){var m=[].slice.call(document.querySelectorAll('.mbg')).filter(function(x){return getComputedStyle(x).display!=='none'});"

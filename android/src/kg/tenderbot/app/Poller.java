@@ -76,6 +76,7 @@ public class Poller extends BroadcastReceiver {
             }
         }
         p.edit().putLong("last_notice", o.optLong("last", Math.max(last, 0))).apply();
+        Store.sync(c, base);   // указания с телефона → на компьютер, свежая копия данных → на телефон
     }
 
     static void show(Context c, JSONObject n) {
