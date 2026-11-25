@@ -752,7 +752,7 @@ def run_search(settings, query="", mode="refresh"):
                          + ". Проверьте интернет. Снимки страниц сохранены в папке " + DEBUG + ".")
         per = " · ".join(f'{r["name"]}: {r["new"]}' for r in report.values())
         state.update(found=len(items), last_run=time.strftime("%d.%m.%Y %H:%M"),
-                     log=f"Готово, получено объявлений: {len(items)} ({per})")
+                     log=f"Готово, получено объявлений: {len(items)}" + (f" ({per})" if per else ""))
     except Exception as e:
         traceback.print_exc()
         msg = str(e)

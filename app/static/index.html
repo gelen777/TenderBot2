@@ -1240,7 +1240,7 @@ function rowHtml(t,closed){closed=closed||dlPassed(t);
     const tags=(t.category?t.category.split(', '):[]).filter(Boolean);
     return `<tr class="${closed?'closed':''}"><td><button class="star ${t.fav?'on':''}" title="${t.fav?'Убрать из избранного':'В избранное'}" onclick="toggleFav('${t.id}',this)">${t.fav?'★':'☆'}</button></td>
       <td style="max-width:440px">${closed?'<span class="opb">вскрыт</span>':''}<a class="tn" href="${t.url}" target="_blank" title="Открыть объявление на сайте">${HL(t.name,t.hl)}</a>
-      <div class="sub"><span class="srcb">${esc(t.source_name||'Госзакупки КР')}</span> № ${t.number} · опубликовано ${esc(t.published)}${t.region?' · '+esc(t.region):''}</div>
+      <div class="sub"><span class="srcb">${esc(t.source_name||'Госзакупки КР')}</span>${t.number?' № '+esc(t.number):''} · опубликовано ${esc(t.published)}${t.region?' · '+esc(t.region):''}</div>
       ${t.site_category?`<div class="sub">Категория сайта: ${esc(t.site_category)}</div>`:''}${tags.map(x=>`<span class="tag">${esc(x)}</span>`).join('')}
       <div>${guarB(t,closed)}</div>
       ${t.prepared?`<div class="done prepl" onclick="docsOf('${t.id}')" title="Где лежат документы">✓ Пакет подготовлен ${t.prepared.date} · 🗂 документы</div>`:''}</td>
@@ -1271,7 +1271,7 @@ function renderFav(){
   $('#favList').innerHTML=order.map(g=>`<div class="grp"><h3>${esc(g)} <span class="cnt">${groups[g].length}</span></h3>${groups[g].map(t=>`
     <div class="fitem${dlPassed(t)?' opened':''}"><button class="star on" title="Убрать из избранного" onclick="toggleFav('${t.id}')">★</button>
       <div style="flex:1;min-width:0">${dlPassed(t)?'<span class="opb">вскрыт</span>':''}<a class="tn" href="${t.url}" target="_blank">${esc(t.name)}</a>
-        <div class="sub">№ ${t.number} · ${esc(t.org)} · ${esc(t.type||'')} · ${esc(t.method_ru||'')}</div>
+        <div class="sub">${t.number?'№ '+esc(t.number)+' · ':''}${esc(t.org)} · ${esc(t.type||'')} · ${esc(t.method_ru||'')}</div>
         <div style="margin-top:4px">${t.groups.category.filter(c=>c!=='Без категории').map(c=>`<span class="tag">${esc(c)}</span>`).join('')}
           ${t.site_status?`<span class="tag" style="background:var(--soft2);color:var(--ink)">На сайте: ${esc(t.site_status)}</span>`:''}
           ${t.prepared?`<span class="done prepl" onclick="docsOf('${t.id}')">✓ пакет готов ${t.prepared.date} · 🗂 документы</span>`:''}<div>${guarB(t)}</div></div>
@@ -1298,7 +1298,7 @@ async function openPrep(id){
   const need=['company_name','inn','director_name'].filter(k=>!P[k]);
   $('#modal').innerHTML=`
   <div class="row" style="justify-content:space-between;align-items:flex-start;flex-wrap:nowrap"><div>
-    <div class="sub">Подготовка документов · закупка № ${t.number}</div><h3>${esc(t.name)}</h3>
+    <div class="sub">Подготовка документов${t.number?' · закупка № '+esc(t.number):''}</div><h3>${esc(t.name)}</h3>
     <div class="sub">${esc(t.org)} · подать до <b>${esc(t.deadline)}</b> · <a href="${t.url}" target="_blank">открыть объявление на сайте ↗</a></div></div>
     <button class="btn ghost sm" onclick="closeM()" title="Закрыть">✕ Закрыть</button></div>
   ${det.warning?`<div class="note warn"><b>Карточку объявления не удалось загрузить полностью</b>Документы можно сформировать по данным из списка, но лоты и требования проверьте на сайте.</div>`:''}
