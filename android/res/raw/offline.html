@@ -140,13 +140,18 @@ function siteToggle(i){const x=sites()[i],on=!siteOn(x);
   for(const a of Q.slice())if(a.type==='site'&&a.sid===x.id)TB.remove(a.id);
   if(on!==(x.on!==false))TB.add(JSON.stringify({type:'site',sid:x.id,on:on,name:x.name}));
   load();toast(on?`«${x.name}» — искать`:`«${x.name}» — не искать`);render()}
+function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
+function loginState(x){const t=lsGet('tb_login_'+x.id);return x.pc_login?'вход с компьютера ✓':t?'входили с телефона '+t:''}
+function siteLogin(i){const x=sites()[i];try{localStorage.setItem('tb_login_'+x.id,new Date().toLocaleDateString('ru-RU'))}catch(e){}TB.login(x.login_url||x.url)}
 function siteGo(i){const x=sites()[i],q=F.q.trim();
   if(x.kind==='egz'){live(0);setTimeout(()=>{const l=$('#live');if(l)l.scrollIntoView({behavior:'smooth'})},50);return}
   TB.open(q&&x.q?x.q.replace('{q}',encodeURIComponent(q)):x.url)}
 function sitesCard(){const S=sites(),q=F.q.trim(),n=S.filter(siteOn).length;
   const head=`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div class="n">🗂 Сайты для поиска (${n} из ${S.length})</div><button class="btn g sm" onclick="SITESET=!SITESET;render()">${SITESET?'Готово':'⚙ Выбрать'}</button></div>`;
   if(SITESET)return `<div class="card">${head}<div class="sub" style="margin:3px 0 8px">Отметьте, на каких сайтах искать. Это настройка компьютера: он получит её, когда включится, и будет искать только на отмеченных.</div>`+
-    S.map((x,i)=>`<label style="display:flex;gap:10px;align-items:center;padding:9px 2px;border-top:1px solid var(--line,#ddd)"><input type="checkbox" style="width:22px;height:22px" ${siteOn(x)?'checked':''} onchange="siteToggle(${i})"><span>${esc(x.name)}<br><span class="sub">${esc((x.url||'').replace(/^https?:\/\//,'').replace(/\/$/,''))}</span></span></label>`).join('')+'</div>';
+    S.map((x,i)=>{const lg=loginState(x);return `<div style="display:flex;gap:10px;align-items:center;padding:9px 2px;border-top:1px solid var(--line,#ddd)"><label style="display:flex;gap:10px;align-items:center;flex:1;min-width:0"><input type="checkbox" style="width:22px;height:22px" ${siteOn(x)?'checked':''} onchange="siteToggle(${i})"><span>${esc(x.name)}<br><span class="sub">${esc((x.url||'').replace(/^https?:\/\//,'').replace(/\/$/,''))}${lg?' · <b style="color:var(--acc)">'+lg+'</b>':''}</span></span></label>
+      <button class="chip" onclick="siteLogin(${i})">🔑 ${lg?'Войти заново':'Войти'}</button></div>`}).join('')+
+    '<div class="sub" style="margin-top:8px">🔑 Войти — сайт откроется в приложении, вы входите своим логином и паролем сами; вход запомнится, и поиск с телефона пойдёт под вашим аккаунтом. Входы, сделанные на компьютере («Войти / открыть»), телефон получает сам при связи с компьютером (пароли не передаются).</div></div>';
   const on=S.map((x,i)=>[x,i]).filter(([x])=>siteOn(x));
   return `<div class="card">${head}<div class="sub" style="margin:3px 0 8px">${q?`🔍 — откроется поиск «${esc(q)}» на сайте, 🌐 — сам сайт`:'Нажмите сайт, чтобы открыть его'} (в браузере телефона). Портал ЭГЗ ищется прямо здесь.</div>`+
    (on.length?'<div style="display:flex;flex-wrap:wrap;gap:6px">'+on.map(([x,i])=>`<button class="chip" onclick="siteGo(${i})">${x.kind==='egz'||q&&x.q?'🔍':'🌐'} ${esc(x.name)}</button>`).join('')+'</div>':'<div class="sub">Не отмечено ни одного сайта — нажмите «⚙ Выбрать».</div>')+'</div>'}

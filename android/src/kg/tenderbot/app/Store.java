@@ -124,12 +124,43 @@ public class Store {
                 }
             }
             String snap = http(base + "/api/phone/snapshot", token, null);
-            new JSONObject(snap);           // проверяем, что пришёл целый ответ
+            JSONObject js = new JSONObject(snap);           // проверяем, что пришёл целый ответ
+            snap = takeLogins(js).toString();               // входы на сайты — в браузер приложения, из файла убираем
             write(c, "snapshot.json", snap);
             p.edit().putLong("snap_at", System.currentTimeMillis()).apply();
             return sent;
         } catch (Exception e) {
             return -1;
         }
+    }
+
+    /** Вход на сайты с компьютера (куки сессии) → в хранилище браузера приложения; в файле копии их не оставляем. */
+    static JSONObject takeLogins(JSONObject js) {
+        JSONArray sites = js.optJSONArray("sites");
+        if (sites == null) return js;
+        android.webkit.CookieManager cm = null;
+        try { cm = android.webkit.CookieManager.getInstance(); cm.setAcceptCookie(true); } catch (Throwable ignored) { }
+        for (int i = 0; i < sites.length(); i++) {
+            JSONObject s = sites.optJSONObject(i);
+            if (s == null) continue;
+            JSONArray ck = s.optJSONArray("cookies");
+            if (ck != null && ck.length() > 0 && cm != null) {
+                try {
+                    String host = android.net.Uri.parse(s.optString("url")).getHost();
+                    for (int k = 0; k < ck.length(); k++) {
+                        JSONObject c = ck.getJSONObject(k);
+                        String dom = c.optString("domain", host == null ? "" : host);
+                        String d = dom.startsWith(".") ? dom.substring(1) : dom;
+                        if (d.isEmpty()) continue;
+                        cm.setCookie("https://" + d + "/", c.optString("name") + "=" + c.optString("value") + "; Domain=" + dom
+                                + "; Path=" + c.optString("path", "/") + (c.optBoolean("secure") ? "; Secure" : ""));
+                    }
+                    s.put("pc_login", true);
+                } catch (Throwable ignored) { }
+            }
+            s.remove("cookies");     // в файле копии входов не храним
+        }
+        try { if (cm != null) cm.flush(); } catch (Throwable ignored) { }
+        return js;
     }
 }

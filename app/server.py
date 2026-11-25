@@ -2969,8 +2969,13 @@ def _phone_sites():
             srch = ((x.get("learn") or {}).get("search") or {})
             if srch.get("type") == "get" and "{q}" in (srch.get("url") or ""):
                 q = srch["url"]
+        # вход на сайт с компьютера (сохранённая сессия «Войти / открыть», до 7 дней) — телефон переносит её в свой браузер
+        # и сразу убирает из файла копии; пароли не передаются
+        ck = [{k: c.get(k) for k in ("name", "value", "domain", "path", "secure") if c.get(k) is not None}
+              for c in _site_cookies(x.get("id")) if c.get("name")]
         out.append({"id": x.get("id"), "name": x.get("name") or url, "url": url, "kind": kind,
-                    "on": x.get("search", True) is not False, "q": q})
+                    "on": x.get("search", True) is not False, "q": q, "login_url": x.get("login_url") or url,
+                    "has_login": bool(x.get("login") or x.get("password_enc") or ck), "cookies": ck})
     return out
 
 

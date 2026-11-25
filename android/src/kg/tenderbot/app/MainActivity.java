@@ -206,6 +206,7 @@ public class MainActivity extends Activity {
     /** Экран подключения к компьютеру. */
     private void showSetup(String error) {
         showingError = false;
+        inLogin = false;
         root.removeAllViews();
         if (web != null) { web.destroy(); web = null; }
         ScrollView sv = new ScrollView(this);
@@ -488,9 +489,62 @@ public class MainActivity extends Activity {
                 runOnUiThread(new Runnable() { @Override public void run() { if (web != null && local) web.evaluateJavascript(js, null); } });
             } }).start();
         }
+        /** «🔑 Войти на сайт»: сайт открывается в приложении, вы входите сами (логин/пароль вводите на сайте); вход запоминается для поиска с телефона. */
+        @JavascriptInterface public void login(final String url) {
+            runOnUiThread(new Runnable() { @Override public void run() { showLogin(url); } });
+        }
+        @JavascriptInterface public boolean hasLogin(String url) {
+            try { String c = android.webkit.CookieManager.getInstance().getCookie(url); return c != null && c.length() > 0; } catch (Exception e) { return false; }
+        }
         @JavascriptInterface public void retry() {
             runOnUiThread(new Runnable() { @Override public void run() { retried = false; showingError = false; connect(); } });
         }
+    }
+
+    private boolean inLogin = false;
+
+    /** Окно входа на сайт внутри приложения (куки общие с невидимым поиском). */
+    private void showLogin(String url) {
+        inLogin = true;
+        local = false;
+        root.removeAllViews();
+        if (web != null) { web.destroy(); web = null; }
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout bar = new LinearLayout(this);
+        bar.setBackgroundColor(DARK);
+        bar.setPadding(dp(10), dp(8), dp(10), dp(8));
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        Button done = new Button(this);
+        done.setText("✓ Готово");
+        done.setAllCaps(false);
+        done.setTextColor(Color.WHITE);
+        done.setBackground(rounded(0xFF2E9B78, 10));
+        TextView hint = text("Войдите на сайт своим логином и паролем, затем нажмите «Готово». Вход запомнится для поиска с телефона.", 13, 0xFFCFD9D5, false);
+        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(0, -2, 1);
+        hp.rightMargin = dp(10);
+        bar.addView(hint, hp);
+        bar.addView(done, new LinearLayout.LayoutParams(-2, dp(42)));
+        box.addView(bar, new LinearLayout.LayoutParams(-1, -2));
+        final WebView w = new WebView(this);
+        w.getSettings().setJavaScriptEnabled(true);
+        w.getSettings().setDomStorageEnabled(true);
+        w.getSettings().setUserAgentString("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36");
+        android.webkit.CookieManager.getInstance().setAcceptCookie(true);
+        w.setWebViewClient(new WebViewClient());
+        box.addView(w, new LinearLayout.LayoutParams(-1, 0, 1));
+        root.addView(box, new FrameLayout.LayoutParams(-1, -1));
+        web = w;
+        done.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { finishLogin(); } });
+        w.loadUrl(url);
+    }
+
+    private void finishLogin() {
+        inLogin = false;
+        android.webkit.CookieManager.getInstance().flush();
+        if (tkPortal != null) tkPortal = null;   // новый вход — поиск откроет сайт заново
+        Toast.makeText(this, "Вход сохранён", Toast.LENGTH_SHORT).show();
+        showLocal();
     }
 
     /** Компьютер выключен — показываем копию данных; указания копятся и уйдут на компьютер, когда он включится. */
@@ -606,6 +660,10 @@ public class MainActivity extends Activity {
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_BACK && inLogin) {
+            if (web != null && web.canGoBack()) web.goBack(); else finishLogin();
+            return true;
+        }
         if (keyCode == KeyEvent.KEYCODE_BACK && inSetup && web == null) {
             if (canGoLocal()) { inSetup = false; showLocal(); } else confirmExit();
             return true;
