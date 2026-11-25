@@ -40,6 +40,10 @@ textarea{width:100%;font:inherit;padding:10px 12px;border:1px solid var(--line);
 <main id="main"></main>
 <nav id="nav"><button data-t="list"><i>🔍</i>Объявления</button><button data-t="fav"><i>⭐</i>Избранное</button><button data-t="finds"><i>🤖</i>Находки</button><button data-t="packs"><i>📁</i>Пакеты</button><button data-t="cmd"><i>📝</i>Указания</button></nav>
 <div class="sheet" id="sh" onclick="if(event.target===this)closeSh()"><div id="shb"></div></div>
+<div class="sheet" id="ask" style="z-index:20;align-items:center" onclick="if(event.target===this)this.classList.remove('on')"><div style="background:var(--card);margin:16px;border-radius:14px;padding:16px;width:100%;max-width:520px">
+  <div class="n" id="askT"></div><div class="sub" id="askD" style="margin:6px 0 10px"></div>
+  <textarea id="askX" style="width:100%;min-height:90px;font:inherit;padding:10px;border:1px solid var(--line);border-radius:10px;box-sizing:border-box"></textarea>
+  <div style="display:flex;gap:8px;margin-top:10px"><button class="btn g" style="flex:1" onclick="$('#ask').classList.remove('on')">Отмена</button><button class="btn" style="flex:1" id="askOk">Отправить на компьютер</button></div></div></div>
 <div class="toast" id="toast"></div>
 <script>
 const $=s=>document.querySelector(s);
@@ -274,8 +278,8 @@ function open1(src,i){const t=(src==='flt'?window.FLT:src==='live'?LIVE.items:CU
     ${openingHtml(t)}${egzId(t)?'<div id="det"><div class="sub" style="margin:10px 0">⏳ Загружаю карточку с портала: лоты, требования, файлы…</div></div>':''}
     <div class="acts">${t.url?`<button class="btn" onclick="TB.open(T1.url)">🌐 Открыть на сайте</button>`:''}
     <button class="btn g" onclick="add({type:'${fv?'fav_del':'fav_add'}',tid:T1.id,t:T1});closeSh()">${fv?'Убрать из избранного':'⭐ В избранное'}</button>
-    <button class="btn g" onclick="add({type:'prepare',tid:T1.id,t:Object.assign({},T1,{_lots:undefined}),lots:(T1._lots?lotState(T1).sel:undefined),text:(prompt('Что учесть? (цена, сроки — можно пусто)')||'')+lotsText(T1)});closeSh()">📄 Подготовить документы (на компьютере)</button>
-    <button class="btn g" onclick="const x=prompt('Указание по этому тендеру');if(x){add({type:'note',tid:T1.id,text:x+' — '+T1.name});closeSh()}">📝 Указание по тендеру</button>
+    <button class="btn g" onclick="askText('📄 Подготовить документы','Компьютер подготовит пакет документов по этому тендеру, когда включится. Что учесть? (цена, сроки — можно оставить пустым)','Например: цена 5 500 за единицу, срок поставки 10 дней',true,x=>{add({type:'prepare',tid:T1.id,t:Object.assign({},T1,{_lots:undefined}),lots:(T1._lots?lotState(T1).sel:undefined),text:x+lotsText(T1)});closeSh()})">📄 Подготовить документы (на компьютере)</button>
+    <button class="btn g" onclick="askText('📝 Указание по тендеру','Ваша заметка или поручение по этому тендеру. Когда компьютер включится, она появится в программе в уведомлениях «📱 Указание с телефона» вместе с названием тендера.','Например: узнать цену у поставщика, позвонить заказчику до пятницы',false,x=>{add({type:'note',tid:T1.id,text:x+' — '+T1.name});closeSh()})">📝 Указание по тендеру</button>
     <button class="btn g" onclick="closeSh()">Закрыть</button></div>`;$('#sh').classList.add('on');if(egzId(t))loadDet(t)}
 /* вскрытие и итоги — из копии данных компьютера (он проверяет сайты сам), без захода на сайты */
 function opOf(t){return (D.openings||{})[t.id]}
@@ -361,6 +365,9 @@ function drawLots(t){const b=$('#lotsBox');if(!b)return;const st=window._lotSt&&
 function lotsText(t){if(!t||!t._lots)return '';const st=lotState(t);const sel=t._lots.filter(l=>st.sel.includes(l.num));if(!sel.length||sel.length===t._lots.length)return sel.length?'':'';
   return ' Лоты: '+sel.map(l=>l.num).join(', ')+' (на '+fmt(Math.round(sel.reduce((a,l)=>a+l.amount,0)))+' сом).'}
 function showOp(id){const p=D.packs.find(x=>x.id===id)||{id};window.T1=p;$('#shb').innerHTML=`<h3>${esc(p.name||'')}</h3><div class="sub">${esc(p.org||'')}</div>${openingHtml(p)}<div class="acts"><button class="btn g" onclick="closeSh()">Закрыть</button></div>`;$('#sh').classList.add('on')}
+/* окно ввода текста (вместо prompt — в приложении он не показывается) */
+function askText(title,desc,ph,allowEmpty,cb){$('#askT').textContent=title;$('#askD').textContent=desc;const x=$('#askX');x.value='';x.placeholder=ph||'';
+  $('#askOk').onclick=()=>{const v=x.value.trim();if(!v&&!allowEmpty){x.focus();toast('Напишите текст');return}$('#ask').classList.remove('on');cb(v)};$('#ask').classList.add('on');setTimeout(()=>x.focus(),100)}
 function closeSh(){$('#sh').classList.remove('on')}
 function sendCmd(){const v=$('#cmd').value.trim();if(!v){toast('Напишите указание');return}add({type:'note',text:v})}
 document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>{TAB=b.dataset.t;render()});
