@@ -175,13 +175,12 @@ async function egzLive(page){const my=LIVE,q=my.q.trim();my.busy++;drawLive();
 /* Tenders.kg: вход гостем (menu.php), поиск сначала новые; разбор как scraper.parse_tenderskg_html */
 let TK_READY=false,TK_DIAG='';
 async function tkLive(q){TK_DIAG='';const my=LIVE;my.busy++;drawLive();const base='https://www.tenders.kg/';let rows=[],err='';
-  try{if(!TK_READY){await get(base);await get(base+'menu.php');TK_READY=true}
+  try{
     const urls=q?[`${base}Announcements_list.php?pagesize=100&orderby=dPublishDate&qs=${encodeURIComponent(q)}`,`${base}Announcements_list.php?pagesize=100&orderby=dPublishDate&f=(Category~contains~${encodeURIComponent(q)})`]
       :[`${base}Announcements_list.php?pagesize=100&orderby=dPublishDate`];
     const seen=new Set();
     for(const u of urls){let html=await get(u);
       if(/^\{"error"/.test(html)){err=JSON.parse(html).error;break}
-      if(/name="password"/.test(html)&&!/gridRow/.test(html)){TK_READY=false;await get(base+'menu.php');html=await get(u)}
       const got=tkParse(html,base);if(!got.length){const t=(/<title[^>]*>([^<]*)/i.exec(html)||[])[1]||'';TK_DIAG=`${html.length} байт, заголовок «${t.trim().slice(0,60)}»${/password/i.test(html)?', просит вход':''}`}
       for(const r of got)if(!seen.has(r.id)){seen.add(r.id);rows.push(r)}}
   }catch(e){err=String(e)}
@@ -213,7 +212,7 @@ async function orgScan(q){const my=LIVE;my.org=1;drawLive();const seen=new Set(m
     if(add.length){my.items=my.items.concat(add);found=found.concat(add);guarAll(add,drawLive)}
     drawLive();if(j.last||j.content.length<100)break}
   if(LIVE===my){my.org=2;drawLive()}}
-function drawLive(){if(!$('#live'))return;const vis=LIVE.items.map((t,i)=>[t,i]).filter(([t])=>!F.nogokz||noGokz(t));const wait=LIVE.items.filter(t=>t._chk||(!t.gokz&&egzId(t))).length;
+function drawLive(){if(!$('#live'))return;const vis=LIVE.items.map((t,i)=>[t,i]).filter(([t])=>!F.nogokz||noGokz(t)).sort((a,b)=>isOpened(a[0])-isOpened(b[0]));const wait=LIVE.items.filter(t=>t._chk||(!t.gokz&&egzId(t))).length;
   const by=[LIVE.src.egz!=null?`ЭГЗ: ${LIVE.src.egz}${LIVE.more?'+':''}`:'',LIVE.src.tk!=null?`Tenders.kg: ${LIVE.src.tk}`:''].filter(Boolean).join(' · ');
   $('#live').innerHTML=`<div class="sub" style="margin-top:10px">С сайтов: ${LIVE.items.length}${by?' ('+by+')':''}${LIVE.busy?' · ⏳ ищу…':''}${F.nogokz?` · без ГОКЗ: ${vis.length}`:''}${wait?` · проверяю ГОКЗ: ${wait}`:''}${LIVE.org===1?` · ищу по заказчикам… (стр. ${LIVE.orgPg||1})`:''}</div>`+
   (LIVE.err||[]).map(e=>`<div class="note" style="margin:6px 0">${e}</div>`).join('')+vis.map(([t,i])=>card(t,i,'live')).join('')+

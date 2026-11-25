@@ -58,7 +58,7 @@ public class MainActivity extends Activity {
     private String base = "";
     private boolean retried = false;
     private boolean local = false;          // экран «без компьютера»
-    private Portal portal;               // портал ЭГЗ через движок браузера
+    private Portal portal, tkPortal;               // портал ЭГЗ через движок браузера
     private boolean inSetup = false;        // экран подключения
     private boolean canGoLocal() { return Link.configured(this) || !Store.snapshot(this).isEmpty() || prefs.getString("lan", "").length() > 0; }
 
@@ -443,6 +443,15 @@ public class MainActivity extends Activity {
                 String out;
                 String host = Uri.parse(url).getHost();
                 if (host == null || !(host.equals("goszakupki.okmot.kg") || host.equals("www.tenders.kg") || host.equals("tenders.kg"))) return;   // только сайты закупок, которые телефон читает сам
+                if (!host.equals("goszakupki.okmot.kg")) {   // tenders.kg — через невидимый браузер: он сам входит гостем и хранит куки
+                    runOnUiThread(new Runnable() { @Override public void run() {
+                        if (tkPortal == null) tkPortal = new Portal(MainActivity.this, "https://www.tenders.kg/", "https://www.tenders.kg/menu.php");
+                        tkPortal.get(url.replace("://tenders.kg/", "://www.tenders.kg/"), new Portal.Done() { @Override public void done(String text) {
+                            if (web != null && local) web.evaluateJavascript("window.__cb(" + org.json.JSONObject.quote(id) + "," + org.json.JSONObject.quote(text) + ")", null);
+                        } });
+                    } });
+                    return;
+                }
                 try {
                     java.net.HttpURLConnection con = Net.open(url);   // с докачкой промежуточного сертификата
                     con.setConnectTimeout(10000);

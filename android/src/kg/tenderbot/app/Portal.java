@@ -27,7 +27,8 @@ import java.util.List;
 public class Portal {
     public interface Done { void done(String text); }
 
-    private static final String HOME = "https://goszakupki.okmot.kg/public/home";
+    private final String[] steps;   // какие страницы открыть по порядку, чтобы сайт «пустил» (портал: главная; tenders.kg: главная → menu.php — вход гостем)
+    private int step;
     private final Context ctx;
     private WebView w;
     private boolean ready, loading;
@@ -37,7 +38,8 @@ public class Portal {
     private final Handler h = new Handler(Looper.getMainLooper());
     private int n;
 
-    Portal(Context c) { ctx = c.getApplicationContext(); }
+    Portal(Context c) { this(c, "https://goszakupki.okmot.kg/public/home"); }
+    Portal(Context c, String... steps) { ctx = c.getApplicationContext(); this.steps = steps; }
 
     private static String err(String msg) {
         try { return new JSONObject().put("error", msg).toString(); } catch (Exception e) { return "{\"error\":\"ошибка\"}"; }
@@ -58,6 +60,7 @@ public class Portal {
         w.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView v, String url) {
                 if (fail != null || ready) return;
+                if (step + 1 < steps.length) { step++; v.loadUrl(steps[step]); return; }
                 loading = false; ready = true;
                 for (Object[] o : new ArrayList<>(wait)) run((String) o[0], (Done) o[1]);
                 wait.clear();
@@ -69,14 +72,16 @@ public class Portal {
                 stop("сертификат сайта не прошёл проверку и в движке браузера (код " + e.getPrimaryError() + ", выдан: " + by + ")");
             }
             @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
-                if (r != null && r.isForMainFrame()) stop("портал не открылся: " + e.getDescription());
+                if (r != null && r.isForMainFrame()) stop("сайт не открылся: " + e.getDescription());
             }
             @SuppressWarnings("deprecation")
             @Override public void onReceivedError(WebView v, int code, String d, String url) {
-                if (url != null && url.startsWith(HOME)) stop("портал не открылся: " + d);
+                if (url != null && url.startsWith(steps[step])) stop("сайт не открылся: " + d);
             }
         });
-        w.loadUrl(HOME);
+        s.setUserAgentString("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36");
+        step = 0;
+        w.loadUrl(steps[0]);
         h.postDelayed(new Runnable() { @Override public void run() { if (loading && !ready) stop("портал не ответил за 30 секунд"); } }, 30000);
     }
 
@@ -97,7 +102,7 @@ public class Portal {
     private void run(String url, Done d) {
         final String id = "f" + (++n);
         cbs.put(id, d);
-        String js = "fetch(" + JSONObject.quote(url) + ",{headers:{'Accept':'application/json'},credentials:'include'})"
+        String js = "fetch(" + JSONObject.quote(url) + ",{credentials:'include'})"
                 + ".then(function(r){return r.text()}).then(function(t){TBF.ok(" + JSONObject.quote(id) + ",t)})"
                 + ".catch(function(e){TBF.bad(" + JSONObject.quote(id) + ",String(e))})";
         w.evaluateJavascript(js, null);
