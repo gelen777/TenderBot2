@@ -37,6 +37,7 @@ public class Portal {
     private final java.util.Map<String, Done> cbs = new java.util.HashMap<>();
     private final Handler h = new Handler(Looper.getMainLooper());
     private int n;
+    private String navId, navCollect;   // если скрипт поиска перезагрузил страницу — после загрузки собираем результат этим скриптом
 
     Portal(Context c) { this(c, "https://goszakupki.okmot.kg/public/home"); }
     Portal(Context c, String... steps) { ctx = c.getApplicationContext(); this.steps = steps; }
@@ -53,16 +54,22 @@ public class Portal {
         WebSettings s = w.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
+        if (android.os.Build.VERSION.SDK_INT >= 21) s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
         w.addJavascriptInterface(new Object() {
             @JavascriptInterface public void ok(final String id, final String text) { h.post(new Runnable() { @Override public void run() { give(id, text); } }); }
             @JavascriptInterface public void bad(final String id, final String e) { h.post(new Runnable() { @Override public void run() { give(id, err("портал: " + e)); } }); }
         }, "TBF");
         w.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView v, String url) {
+                if (ready && navId != null) {   // страница перезагрузилась после поиска (JSF) — собираем результат
+                    final String id = navId, js = navCollect; navId = null;
+                    v.evaluateJavascript("(async()=>{" + js + "})().then(function(t){TBF.ok(" + JSONObject.quote(id) + ",String(t))}).catch(function(e){TBF.bad(" + JSONObject.quote(id) + ",String(e))})", null);
+                    return;
+                }
                 if (fail != null || ready) return;
                 if (step + 1 < steps.length) { step++; v.loadUrl(steps[step]); return; }
                 loading = false; ready = true;
-                for (Object[] o : new ArrayList<>(wait)) run((String) o[0], (Done) o[1]);
+                for (Object[] o : new ArrayList<>(wait)) { if (o.length > 2) runScript((String) o[0], (String) o[2], (Done) o[1]); else run((String) o[0], (Done) o[1]); }
                 wait.clear();
             }
             @Override public void onReceivedSslError(WebView v, SslErrorHandler hd, SslError e) {
@@ -95,6 +102,7 @@ public class Portal {
     }
 
     private void give(String id, String text) {
+        if (id.equals(navId)) navId = null;
         Done d = cbs.remove(id);
         if (d != null) d.done(text);
     }
@@ -107,6 +115,22 @@ public class Portal {
                 + ".catch(function(e){TBF.bad(" + JSONObject.quote(id) + ",String(e))})";
         w.evaluateJavascript(js, null);
         h.postDelayed(new Runnable() { @Override public void run() { Done x = cbs.remove(id); if (x != null) x.done(err("портал не ответил за 30 секунд")); } }, 30000);
+    }
+
+    /** Выполнить в странице сайта асинхронный скрипт (тело async-функции, возвращает строку).
+     *  collect — скрипт сбора результата, если страница перезагрузится (обычная отправка формы). */
+    private void runScript(String body, String collect, Done d) {
+        final String id = "s" + (++n);
+        cbs.put(id, d);
+        navId = id; navCollect = collect;
+        w.evaluateJavascript("(async()=>{" + body + "})().then(function(t){TBF.ok(" + JSONObject.quote(id) + ",String(t))}).catch(function(e){TBF.bad(" + JSONObject.quote(id) + ",String(e))})", null);
+        h.postDelayed(new Runnable() { @Override public void run() { Done x = cbs.remove(id); if (x != null) x.done(err("сайт не ответил за 45 секунд")); } }, 45000);
+    }
+
+    void script(String body, String collect, Done d) {
+        if (ready && w != null) { runScript(body, collect, d); return; }
+        wait.add(new Object[]{body, d, collect});
+        if (!loading) start();
     }
 
     /** Запрос к открытым данным портала через движок браузера. */

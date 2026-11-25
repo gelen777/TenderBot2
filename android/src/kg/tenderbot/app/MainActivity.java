@@ -58,7 +58,8 @@ public class MainActivity extends Activity {
     private String base = "";
     private boolean retried = false;
     private boolean local = false;          // экран «без компьютера»
-    private Portal portal, tkPortal;               // портал ЭГЗ через движок браузера
+    private Portal portal, tkPortal;
+    private final java.util.Map<String, Portal> poppPortals = new java.util.HashMap<>();               // портал ЭГЗ через движок браузера
     private boolean inSetup = false;        // экран подключения
     private boolean canGoLocal() { return Link.configured(this) || !Store.snapshot(this).isEmpty() || prefs.getString("lan", "").length() > 0; }
 
@@ -495,6 +496,17 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public boolean hasLogin(String url) {
             try { String c = android.webkit.CookieManager.getInstance().getCookie(url); return c != null && c.length() > 0; } catch (Exception e) { return false; }
+        }
+        /** Поиск на старых порталах (zakupki.gov.kg, zakupki.okmot.kg) — они на JSF, поэтому ищем в невидимом браузере, как вы на сайте. */
+        @JavascriptInterface public void popp(final String host, final String script, final String collect, final String id) {
+            if (!("zakupki.gov.kg".equals(host) || "zakupki.okmot.kg".equals(host))) return;
+            runOnUiThread(new Runnable() { @Override public void run() {
+                Portal p = poppPortals.get(host);
+                if (p == null) { p = new Portal(MainActivity.this, "https://" + host + "/popp/view/order/list.xhtml"); poppPortals.put(host, p); }
+                p.script(script, collect, new Portal.Done() { @Override public void done(String text) {
+                    if (web != null && local) web.evaluateJavascript("window.__cb(" + org.json.JSONObject.quote(id) + "," + org.json.JSONObject.quote(text) + ")", null);
+                } });
+            } });
         }
         @JavascriptInterface public void retry() {
             runOnUiThread(new Runnable() { @Override public void run() { retried = false; showingError = false; connect(); } });
