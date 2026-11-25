@@ -477,6 +477,7 @@ paintLook(lookFromStore());
       <div style="grid-column:span 2"><label class="f">Исключить слова</label><input type="text" id="excl" placeholder="например: аренда, питание"><div class="help">Тендеры с этими словами не покажем</div></div>
     </div>
     <div class="progress" id="prog"><div></div></div>
+    <button class="btn ghost sm" id="btnStop" style="display:none;margin-top:8px" onclick="stopSearch()">⏹ Остановить поиск</button>
     <div class="status" id="status"></div>
   </div>
 
@@ -1203,12 +1204,14 @@ async function fetchSite(mode,words){
   $('#btnRefresh').disabled=true;$('#prog').style.display='block';
   setStatus(mode==='refresh'?'Загружаю свежие объявления со всех сайтов…':'Ищу на сайтах…');poll();
 }
+async function stopSearch(){const b=$('#btnStop');b.disabled=true;b.textContent='⏹ Останавливаю…';await api('/api/search/stop',{});poll()}
 function setStatus(t,kind){$('#status').innerHTML=kind?`<div class="note ${kind}" style="margin:0">${t}</div>`:esc(t)}
 async function poll(){
   const st=await api('/api/status');ST=st;
   if(st.error)setStatus(`<b>Не удалось загрузить объявления</b>${esc(st.error)}`,'err');
   else if(!st.running&&st.warn)setStatus(`<b>${esc(st.log)}</b>${esc(st.warn)}`,'warn');
   else setStatus(st.log);
+  const bs=$('#btnStop');if(bs){bs.style.display=st.running?'inline-flex':'none';if(!st.running){bs.disabled=false;bs.textContent='⏹ Остановить поиск'}}
   if(st.running){clearTimeout(window._pollT);window._pollT=setTimeout(poll,1200);show(true)}else{$('#btnFind').disabled=$('#btnRefresh').disabled=false;$('#prog').style.display='none';sideInfo();show()}
 }
 const HL=(text,terms)=>{let h=esc(text);if(!terms||!terms.length)return h;

@@ -756,6 +756,7 @@ def run_search(settings, query="", mode="refresh"):
     """mode=query — поиск по словам пользователя через поиск сайта;
     mode=refresh — свежие объявления + поиск сайта по словам активных категорий."""
     state.update(running=True, error="", warn="", log="Запуск…", report={})
+    scraper.STOP.clear()
     try:
         terms = []
         for phrase in (query or "").split(","):
@@ -794,8 +795,12 @@ def run_search(settings, query="", mode="refresh"):
             state.update(error="Ни с одного сайта не удалось получить объявления. " + "; ".join(errs)
                          + ". Проверьте интернет. Снимки страниц сохранены в папке " + DEBUG + ".")
         per = " · ".join(f'{r["name"]}: {r["new"]}' for r in report.values())
+        stopped = scraper.STOP.is_set()
+        if stopped:
+            state.update(error="", warn="")
         state.update(found=len(items), last_run=time.strftime("%d.%m.%Y %H:%M"),
-                     log=f"Готово, получено объявлений: {len(items)}" + (f" ({per})" if per else ""))
+                     log=(f"⏹ Поиск остановлен. Найдено до остановки: {len(items)}" if stopped else
+                          f"Готово, получено объявлений: {len(items)}" + (f" ({per})" if per else "")))
     except Exception as e:
         traceback.print_exc()
         msg = str(e)
@@ -3085,6 +3090,17 @@ def phone_snapshot():
                    apk=(lambda b: {"version": b[1]} if b else None)(_apk_pick()))
 
 
+@app.post("/api/search/stop")
+def search_stop():
+    """Кнопка «⏹ Остановить»: прерывает загрузку с сайтов и очередь поиска; найденное до остановки сохраняется."""
+    state.pop("_queued", None)
+    if state.get("running"):
+        scraper.STOP.set()
+        state["log"] = "⏹ Останавливаю поиск…"
+        return jsonify(ok=True, stopping=True)
+    return jsonify(ok=True, stopping=False)
+
+
 @app.post("/api/phone/sync")
 def phone_sync():
     """Указания, сделанные на телефоне без компьютера: выполняем по порядку, каждое — один раз."""
@@ -3887,6 +3903,7 @@ def run_auto_job(jid, manual=False):
             state.update(running=True, error="", warn="", log=f"Автопоиск «{job['name']}»…", report={})
             st_set = True
             try:
+                scraper.STOP.clear()
                 items, report = scraper.fetch_all(
                     srcs, pages=3 if job.get("initial_done") else 6, keywords=_job_terms(job, user_cats),
                     progress=lambda m: (state.update(log=f"Автопоиск «{job['name']}»: {m}"), _auto.update(log=m)),

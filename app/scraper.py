@@ -408,12 +408,22 @@ def parse_tenderskg_detail(html, tender, base="https://www.tenders.kg/"):
 
 
 # ---------------------------------------------------------------- общий сбор
+import threading as _th
+STOP = _th.Event()   # «⏹ Остановить поиск»: сбор прерывается на ближайшем шаге, найденное к этому моменту сохраняется
+
+
+class StopSearch(BaseException):
+    """Остановка по кнопке (BaseException — чтобы её не проглотили обычные except Exception внутри сборщиков)."""
+
+
 def fetch_all(sources, pages=10, keywords=None, progress=None, headless=True, kw_pages=3,
               debug_dir=None, latest=True):
     """Обходит все включённые сайты: свежие объявления + поиск по каждому слову на каждом сайте."""
     from playwright.sync_api import sync_playwright
 
     def say(msg):
+        if STOP.is_set():
+            raise StopSearch()
         if progress:
             progress(msg)
 
@@ -421,6 +431,8 @@ def fetch_all(sources, pages=10, keywords=None, progress=None, headless=True, kw
     report: dict[str, dict] = {}
 
     def add(rec, src, tag=None):
+        if STOP.is_set():
+            raise StopSearch()
         rec = tag_source(rec, src)
         old = results.get(rec["id"])
         if old is None:
@@ -440,10 +452,15 @@ def fetch_all(sources, pages=10, keywords=None, progress=None, headless=True, kw
             page = browser.new_page(locale="ru-RU", user_agent=HEADERS["User-Agent"])
             page.set_default_timeout(45000)
 
+        stopped = False
         for src in sources:
             kind = src.get("kind") or detect_kind(src.get("url", ""))
             name = src.get("name") or src.get("url")
             report[src["id"]] = {"name": name, "new": 0, "error": ""}
+            if stopped or STOP.is_set():
+                report[src["id"]]["error"] = "поиск остановлен"
+                stopped = True
+                continue
             try:
                 if kind == "popp":
                     _popp_collect(page, src, pages, keywords or [], kw_pages, latest, say, add, debug_dir)
@@ -469,6 +486,9 @@ def fetch_all(sources, pages=10, keywords=None, progress=None, headless=True, kw
                         _tenderskg_browser(page, src, keywords or [], latest, say, add)
                 else:
                     _universal_collect(page, src, keywords or [], latest, pages, say, add, report)
+            except StopSearch:
+                report[src["id"]]["error"] = "поиск остановлен"
+                stopped = True
             except Exception as e:
                 report[src["id"]]["error"] = f"{e.__class__.__name__}: {str(e).splitlines()[0][:200]}"
                 say(f"{name}: ошибка — {report[src['id']]['error']}")
