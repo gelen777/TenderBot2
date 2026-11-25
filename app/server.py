@@ -2924,9 +2924,13 @@ _SLIM = ("id", "number", "name", "org", "amount", "deadline", "published", "type
 
 def _slim(t, gstore=None):
     d = {k: t.get(k) for k in _SLIM if t.get(k) not in (None, "")}
-    g = (t.get("guar") or (gstore or {}).get(t.get("id"), {}) or {}).get("gokz") or {}
-    if g:
-        d["gokz"] = {k: g.get(k) for k in ("kind", "pct", "sum") if g.get(k) is not None}
+    G = t.get("guar") or (gstore or {}).get(t.get("id"), {}) or {}
+    for key in ("gokz", "goik"):
+        g = G.get(key) or {}
+        if g:
+            d[key] = {k: g.get(k) for k in ("kind", "pct", "sum", "guess") if g.get(k) is not None}
+    if G.get("na"):
+        d["gna"] = True
     return d
 
 

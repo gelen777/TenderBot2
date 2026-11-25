@@ -18,7 +18,7 @@ main{padding:12px 12px 90px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:11px 12px;margin-top:8px}
 .card .n{font-weight:600}.card .o{color:var(--mut);font-size:13px;margin-top:3px}.card .m{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:13px;margin-top:6px;align-items:center}
 .am{font-weight:700}.dl{color:var(--warn)}.src{color:var(--mut);font-size:12px}
-.b{font-size:11.5px;font-weight:700;border-radius:10px;padding:1px 8px}.b.r{background:var(--red2);color:var(--red)}.b.g{background:var(--acc2);color:var(--acc)}.b.y{background:var(--warn2);color:var(--warn)}
+.b{font-size:11.5px;font-weight:700;border-radius:10px;padding:1px 8px}.b.r{background:var(--red2);color:var(--red)}.b.g{background:var(--acc2);color:var(--acc)}.b.y{background:var(--warn2);color:var(--warn)}.b.n{background:#e8ecea;color:#6b7772}.m .b{margin-right:4px}
 .note{background:var(--warn2);color:var(--warn);border-radius:10px;padding:10px 12px;font-size:13.5px;margin:8px 0}
 .note.ok{background:var(--acc2);color:var(--acc)}
 .sub{color:var(--mut);font-size:13px}
@@ -52,7 +52,32 @@ function load(){try{D=JSON.parse(TB.snapshot()||'{}')}catch(e){D={}}for(const k 
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2400)}
 function add(a){TB.add(JSON.stringify(a));load();toast('Запомнил — выполнится на компьютере, когда он включится');render()}
 function favIds(){const s=new Set(D.fav.map(x=>x.id));for(const a of Q){if(a.type==='fav_add')s.add(a.tid);if(a.type==='fav_del')s.delete(a.tid)}return s}
-function gb(t){const g=t.gokz||{};if(g.kind==='pct')return `<span class="b r">ГОКЗ ${g.pct}%</span>`;if(g.kind==='sum')return `<span class="b r">ГОКЗ ${fmt(g.sum)}</span>`;if(g.kind==='decl')return '<span class="b g">Декларация</span>';return ''}
+function egzId(t){const m=/goszakupki\.okmot\.kg\/public\/order\/view\/([0-9a-zA-Z-]+)/.exec(t.url||'');return m?m[1]:''}
+function gb(t){let h='';const k=t.gokz,i=t.goik,base=+t.amount||0;
+  if(t.gna)return '<span class="b n">ГОКЗ — см. объявление</span>';
+  if(!k&&!i){if(t._chk)return '<span class="b n">проверяю…</span>';return egzId(t)?`<span class="b n" onclick="event.stopPropagation();chkOne(this)" data-id="${esc(t.id)}">ГОКЗ ?</span>`:'<span class="b n">ГОКЗ ?</span>'}
+  if(k){if(k.kind==='decl')h+=`<span class="b g">Декларация${k.guess?'*':''}</span>`;
+    else if(k.kind==='pct')h+=`<span class="b r">ГОКЗ ${k.pct}%${base?' ≈ '+fmt(Math.round(base*k.pct/100))+' сом':''}</span>`;
+    else if(k.kind==='sum')h+=`<span class="b r">ГОКЗ ${fmt(k.sum)} сом</span>`}
+  if(i){if(i.kind==='pct')h+=`<span class="b r">ГОИД ${i.pct}%</span>`;else if(i.kind==='sum')h+=`<span class="b r">ГОИД ${fmt(i.sum)} сом</span>`}
+  return h}
+function noGokz(t){return !(t.gokz&&['pct','sum'].includes(t.gokz.kind))}
+/* ГОКЗ/ГОИД с портала ЭГЗ — по карточке объявления, как на компьютере */
+function guarFrom(j){const g={};const n=v=>+v||0;
+  if(j.warrantyProvisionForm==='DECLARATION'||j.bidWarranty===false)g.gokz={kind:'decl'};
+  else if(n(j.bidSecurityAmount))g.gokz=j.allowMonetaryValue==='MONETARY_VALUE'?{kind:'sum',sum:n(j.bidSecurityAmount)}:{kind:'pct',pct:n(j.bidSecurityAmount)};
+  else g.gokz={kind:'decl',guess:true};
+  if(n(j.guaranteeProvision))g.goik={kind:'pct',pct:n(j.guaranteeProvision)};
+  return g}
+const GCACHE={};
+async function guarFetch(t){const id=egzId(t);if(!id)return;if(GCACHE[id]){Object.assign(t,GCACHE[id]);return}
+  t._chk=true;try{const j=JSON.parse(await get('https://goszakupki.okmot.kg/api/public_tender/get/'+id));if(!j.error){GCACHE[id]=guarFrom(j);Object.assign(t,GCACHE[id])}}catch(e){}t._chk=false}
+async function guarAll(list,redraw){const todo=list.filter(t=>!t.gokz&&egzId(t));let k=0;
+  const worker=async()=>{while(todo.length){await guarFetch(todo.shift());if(++k%3===0)redraw()}};
+  await Promise.all([worker(),worker(),worker()]);redraw()}
+function chkOne(el){const id=el.dataset.id;const all=[].concat(D.tenders,D.fav,D.finds,LIVE.items,CUR);const t=all.find(x=>x&&x.id===id);if(!t)return;
+  el.textContent='проверяю…';guarFetch(t).then(()=>{render2safe()})}
+function render2safe(){if(TAB==='list'&&$('#lst'))render2();else render();if(LIVE.items.length&&$('#live'))drawLive()}
 function pd(s){const m=/(\d\d)\.(\d\d)\.(\d{4})/.exec(s||'');return m?m[3]+m[2]+m[1]:''}
 function stem(w){w=w.toLowerCase().replace(/ё/g,'е');return w.length>5?w.slice(0,w.length>7?w.length-2:5):w}
 function vars(w){w=w.toLowerCase().replace(/ё/g,'е');const v=[stem(w)];const b=w.replace(/[ое]([^аеиоуыэюя])ь?$/,'$1');if(b!==w&&b.length>=3)v.push(b);return v}  // уголь → угля, ремень → ремня
@@ -61,7 +86,7 @@ function card(t,i,src){const fv=favIds().has(t.id);return `<div class="card" onc
   <div class="m">${t.amount?`<span class="am">${fmt(t.amount)} сом</span>`:''}${t.deadline?`<span class="dl">до ${esc(t.deadline)}</span>`:''}${gb(t)}<span class="src">${esc(t.source_name||'')}</span></div></div>`}
 let CUR=[];
 function render(){document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===TAB));let h='';
-  if(TAB==='list'){let L=D.tenders.filter(t=>match(t,F.q)&&(!F.nogokz||!(t.gokz&&['pct','sum'].includes(t.gokz.kind))));
+  if(TAB==='list'){let L=D.tenders.filter(t=>match(t,F.q)&&(!F.nogokz||noGokz(t)));
     if(F.sort==='dl')L=L.slice().sort((a,b)=>pd(a.deadline).localeCompare(pd(b.deadline)));if(F.sort==='sum')L=L.slice().sort((a,b)=>(b.amount||0)-(a.amount||0));
     CUR=L;h=`<div class="q"><input id="q" type="search" placeholder="Поиск: уголь, бумага, ремонт…" value="${esc(F.q)}" oninput="F.q=this.value;LIM=60;render2()"></div>
     <div class="chips"><button class="chip ${F.sort==='new'?'on':''}" onclick="F.sort='new';render()">Сначала новые</button><button class="chip ${F.sort==='dl'?'on':''}" onclick="F.sort='dl';render()">По сроку</button><button class="chip ${F.sort==='sum'?'on':''}" onclick="F.sort='sum';render()">По сумме</button><button class="chip ${F.nogokz?'on':''}" onclick="F.nogokz=!F.nogokz;render()">Без ГОКЗ</button></div><div id="lst"></div>`;
@@ -81,7 +106,7 @@ function render(){document.querySelectorAll('#nav button').forEach(b=>b.classLis
   $('#main').innerHTML=h}
 function qRet(id,ret){for(const a of Q)if(a.type==='guar'&&a.tid===id)ret=a.returned;return ret}
 function desc(a){return ({fav_add:'⭐ В избранное: ',fav_del:'Убрать из избранного: ',search:'🔍 Найти на сайтах: ',note:'📝 ',prepare:'📄 Подготовить документы: ',guar:'ГОКЗ ',site:'🗂 Сайт: '}[a.type]||'')+(a.type==='search'?a.q:a.type==='note'?a.text:a.type==='guar'?(a.returned?'вернули':'не вернули'):a.type==='site'?(a.name||a.sid)+(a.on?' — искать':' — не искать'):((a.t||{}).name||a.tid||''))}
-function render2(){const L=CUR.filter(t=>match(t,F.q)&&(!F.nogokz||!(t.gokz&&['pct','sum'].includes(t.gokz.kind))));
+function render2(){const L=CUR.filter(t=>match(t,F.q)&&(!F.nogokz||noGokz(t)));
   $('#lst').innerHTML=(F.q?`<div class="sub">Найдено в копии данных: ${L.length}</div>`:`<div class="sub">Открытых объявлений: ${L.length}</div>`)+L.slice(0,LIM).map((t,i)=>card(t,i,'flt')).join('')+
    (L.length>LIM?`<button class="btn g sm more" onclick="LIM+=60;render2()">Показать ещё</button>`:'')+
    `<div class="card" style="border-color:var(--acc)"><div class="n">🌐 Прямо с сайта — без компьютера</div><div class="sub" style="margin:3px 0 8px">Портал госзакупок goszakupki.okmot.kg (ЭГЗ) — телефон ищет сам, через свой интернет</div>
@@ -121,8 +146,9 @@ async function live(page){const q=F.q.trim();const box=$('#live');if(page===0){L
       <div class="sub" style="margin-top:8px;font-size:11px;word-break:break-word">Подробно (для исправления): ${esc(j.error||'')}</div></div>`;return}
   const rows=j.content.map(r=>({id:String(r.id),number:String(r.number||''),name:(r.name||'').trim(),org:(r.companyName||'').trim(),amount:r.amount??r.total,
     deadline:dt(r.dateContest),published:dt(r.datePublished),source_name:'Портал ЭГЗ (с телефона)',url:'https://goszakupki.okmot.kg/public/order/view/'+r.id}));
-  LIVE.items=LIVE.items.concat(rows);LIVE.page=page;LIVE.more=!j.last&&rows.length===30;drawLive()}
-function drawLive(){$('#live').innerHTML=`<div class="sub" style="margin-top:10px">С портала: ${LIVE.items.length}${LIVE.more?'+':''}</div>`+LIVE.items.map((t,i)=>card(t,i,'live')).join('')+
+  LIVE.items=LIVE.items.concat(rows);LIVE.page=page;LIVE.more=!j.last&&rows.length===30;drawLive();guarAll(rows,drawLive)}
+function drawLive(){if(!$('#live'))return;const vis=LIVE.items.map((t,i)=>[t,i]).filter(([t])=>!F.nogokz||noGokz(t));const wait=LIVE.items.filter(t=>t._chk||(!t.gokz&&egzId(t))).length;
+  $('#live').innerHTML=`<div class="sub" style="margin-top:10px">С портала: ${LIVE.items.length}${LIVE.more?'+':''}${F.nogokz?` · без ГОКЗ: ${vis.length}`:''}${wait?` · проверяю ГОКЗ: ${wait}`:''}</div>`+vis.map(([t,i])=>card(t,i,'live')).join('')+
   (LIVE.more?`<button class="btn g sm more" onclick="live(LIVE.page+1)">Показать ещё</button>`:'')+(LIVE.items.length?'':'<div class="empty">На портале ничего не нашлось</div>')}
 function open1(src,i){const t=(src==='flt'?window.FLT:src==='live'?LIVE.items:CUR)[i];if(!t)return;const fv=favIds().has(t.id);window.T1=t;
   $('#shb').innerHTML=`<h3>${esc(t.name)}</h3><div class="sub">${esc(t.org||'')}</div><div class="kv">${t.number?`<span>Номер</span><span>${esc(t.number)}</span>`:''}${t.amount?`<span>Сумма</span><span><b>${fmt(t.amount)} сом</b></span>`:''}
