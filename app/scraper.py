@@ -617,14 +617,14 @@ def _egz_collect(page, src, keywords, latest, pages, kw_pages, say, add):
         say(f"{name}: поиск «{kw}»…")
         for r in e.search(kw, pages=max(2, kw_pages)):
             add(r, src, kw)
-    # поиск портала ищет по названию закупки; по названию заказчика («мбанк») — просматриваем открытые объявления сами
+    # поиск портала находит не всё (целые слова, только название); как на сайте — просматриваем все открытые объявления сами
     if keywords:
-        say(f"{name}: ищу по названию заказчика…")
+        say(f"{name}: просматриваю все открытые объявления (название и заказчик)…")
         qs = [(kw, _search.Query(kw)) for kw in keywords if kw.strip()]
         try:
-            for r in e.latest(pages=30, rows=100):
+            for r in e.latest(pages=80, rows=100):
                 for kw, q in qs:
-                    if _search.matches({"name": "", "org": r.get("org", "")}, q)[0] > 0:
+                    if _search.matches(r, q)[0] > 0:
                         add(r, src, kw)
                         break
         except Exception as ex:

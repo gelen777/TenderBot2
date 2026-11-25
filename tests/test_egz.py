@@ -93,7 +93,7 @@ def main():
     scraper._egz_collect(None, src, ["уголь"], True, 10, 2, lambda m: None,
                          lambda r, s, kw=None: got.append(scraper.tag_source(r, s)["id"]))
     egz.Egz.__init__.__defaults__ = orig
-    assert len(got) == 6 and got[0].startswith("s123:"), got
+    assert len(set(got)) == 6 and got[0].startswith("s123:"), got   # просмотр всех открытых может найти уже найденное — в базе дубли схлопываются
     print("ГОТОВО: egz")
 
 

@@ -209,17 +209,20 @@ function tkParse(html,base){const d=new DOMParser().parseFromString(html,'text/h
 function egzRow(r){return {id:String(r.id),number:String(r.number||''),name:(r.name||'').trim(),org:(r.companyName||'').trim(),amount:r.amount??r.total,
     deadline:dt(r.dateContest),published:dt(r.datePublished),source_name:'Портал ЭГЗ (с телефона)',url:'https://goszakupki.okmot.kg/public/order/view/'+r.id}}
 /* поиск портала ищет по названию закупки; по заказчику («мбанк») просматриваем открытые объявления сами */
-async function orgScan(q){const my=LIVE;my.org=1;drawLive();const seen=new Set(my.items.map(t=>t.id));let found=[];
-  for(let pg=0;pg<30&&LIVE===my&&my.q===F.q;pg++){my.orgPg=pg+1;
-    let j;try{j=JSON.parse(await get(`https://goszakupki.okmot.kg/api/public_tender/published?first=${pg}&rows=100`))}catch(e){break}
-    if(!j||j.error||!j.content)break;
-    const add=j.content.map(egzRow).filter(t=>!seen.has(t.id)&&orgHit(t,q));add.forEach(t=>seen.add(t.id));
-    if(add.length){my.items=my.items.concat(add);found=found.concat(add);guarAll(add,drawLive)}
-    drawLive();if(j.last||j.content.length<100)break}
+/* поиск портала ищет не всё (только целые слова в названии); как на сайте — просматриваем ВСЕ открытые объявления сами:
+   совпадение в названии (любая форма слова: «этикетк» → «этикеток», «этикетки») или в названии заказчика («мбанк») */
+async function orgScan(q){const my=LIVE;my.org=1;my.orgPg=0;drawLive();const seen=new Set(my.items.map(t=>t.id));let next=0,stop=false;
+  const worker=async()=>{while(!stop&&LIVE===my&&my.q===F.q&&next<80){const pg=next++;
+      let j;try{j=JSON.parse(await get(`https://goszakupki.okmot.kg/api/public_tender/published?first=${pg}&rows=100`))}catch(e){stop=true;break}
+      if(!j||j.error||!j.content){stop=true;break}
+      my.orgPg++;const add=j.content.map(egzRow).filter(t=>!seen.has(t.id)&&(match(t,q)||orgHit(t,q)));add.forEach(t=>seen.add(t.id));
+      if(add.length){my.items=my.items.concat(add);my.src.egz=(my.src.egz||0)+add.length;guarAll(add,drawLive)}
+      drawLive();if(j.last||j.content.length<100)stop=true}};
+  await Promise.all([worker(),worker(),worker(),worker()]);
   if(LIVE===my){my.org=2;drawLive()}}
 function drawLive(){if(!$('#live'))return;const vis=LIVE.items.map((t,i)=>[t,i]).filter(([t])=>!F.nogokz||noGokz(t)).sort((a,b)=>isOpened(a[0])-isOpened(b[0]));const wait=LIVE.items.filter(t=>t._chk||(!t.gokz&&egzId(t))).length;
   const by=[LIVE.src.egz!=null?`ЭГЗ: ${LIVE.src.egz}${LIVE.more?'+':''}`:'',LIVE.src.tk!=null?`Tenders.kg: ${LIVE.src.tk}`:''].filter(Boolean).join(' · ');
-  $('#live').innerHTML=`<div class="sub" style="margin-top:10px">С сайтов: ${LIVE.items.length}${by?' ('+by+')':''}${LIVE.busy?' · ⏳ ищу…':''}${F.nogokz?` · без ГОКЗ: ${vis.length}`:''}${wait?` · проверяю ГОКЗ: ${wait}`:''}${LIVE.org===1?` · ищу по заказчикам… (стр. ${LIVE.orgPg||1})`:''}</div>`+
+  $('#live').innerHTML=`<div class="sub" style="margin-top:10px">С сайтов: ${LIVE.items.length}${by?' ('+by+')':''}${LIVE.busy?' · ⏳ ищу…':''}${F.nogokz?` · без ГОКЗ: ${vis.length}`:''}${wait?` · проверяю ГОКЗ: ${wait}`:''}${LIVE.org===1?` · ⏳ просматриваю все открытые объявления портала… (${(LIVE.orgPg||0)*100})`:''}</div>`+
   (LIVE.err||[]).map(e=>`<div class="note" style="margin:6px 0">${e}</div>`).join('')+vis.map(([t,i])=>card(t,i,'live')).join('')+
   (LIVE.more?`<button class="btn g sm more" onclick="live(LIVE.page+1)">Показать ещё с портала</button>`:'')+(LIVE.items.length||LIVE.org===1||LIVE.busy?'':'<div class="empty">На сайтах ничего не нашлось</div>')}
 function open1(src,i){const t=(src==='flt'?window.FLT:src==='live'?LIVE.items:CUR)[i];if(!t)return;const fv=favIds().has(t.id);window.T1=t;
