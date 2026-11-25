@@ -442,7 +442,7 @@ public class MainActivity extends Activity {
             new Thread(new Runnable() { @Override public void run() {
                 String out;
                 String host = Uri.parse(url).getHost();
-                if (host == null || !host.equals("goszakupki.okmot.kg")) return;   // только портал ЭГЗ
+                if (host == null || !(host.equals("goszakupki.okmot.kg") || host.equals("www.tenders.kg") || host.equals("tenders.kg"))) return;   // только сайты закупок, которые телефон читает сам
                 try {
                     java.net.HttpURLConnection con = Net.open(url);   // с докачкой промежуточного сертификата
                     con.setConnectTimeout(10000);
@@ -455,7 +455,9 @@ public class MainActivity extends Activity {
                     int n;
                     while ((n = in.read(b)) > 0) bo.write(b, 0, n);
                     in.close();
-                    out = bo.toString("UTF-8");
+                    String ct = String.valueOf(con.getContentType()).toLowerCase();
+                    String cs = ct.contains("1251") ? "windows-1251" : "UTF-8";
+                    out = bo.toString(cs);
                 } catch (final Exception e) {
                     // обычный запрос не прошёл проверку сертификата — пробуем через движок браузера (он сам докачивает сертификаты)
                     final String first = String.valueOf(e.getMessage()) + (Net.note().isEmpty() ? "" : " [" + Net.note() + "]");

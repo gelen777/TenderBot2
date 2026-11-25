@@ -77,7 +77,11 @@ public class Net {
     }
 
     private static android.content.Context app;
-    static void init(android.content.Context c) { app = c.getApplicationContext(); }
+    static void init(android.content.Context c) {
+        app = c.getApplicationContext();
+        // куки для сайтов, где нужен вход гостем (tenders.kg)
+        if (java.net.CookieHandler.getDefault() == null) java.net.CookieHandler.setDefault(new java.net.CookieManager(null, java.net.CookiePolicy.ACCEPT_ALL));
+    }
 
     /** Вшитые сертификаты издателя портала (res/raw/portal_ca.pem): промежуточный R36 + корень R46 (из списка Mozilla). */
     private static List<X509Certificate> bundled() {
