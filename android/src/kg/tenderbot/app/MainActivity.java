@@ -415,6 +415,33 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void open(String url) {
             try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception ignored) { }
         }
+        @JavascriptInterface public void setup() {
+            runOnUiThread(new Runnable() { @Override public void run() { local = false; showingError = false; showSetup(null); } });
+        }
+        /** Запрос к открытому порталу закупок прямо с телефона (без компьютера). Ответ — в window.__cb(id, текст). */
+        @JavascriptInterface public void fetch(final String url, final String id) {
+            new Thread(new Runnable() { @Override public void run() {
+                String out;
+                try {
+                    String host = Uri.parse(url).getHost();
+                    if (host == null || !(host.equals("goszakupki.okmot.kg"))) throw new Exception("адрес не разрешён");
+                    java.net.HttpURLConnection con = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                    con.setConnectTimeout(10000);
+                    con.setReadTimeout(25000);
+                    con.setRequestProperty("Accept", "application/json");
+                    con.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) TenderBot");
+                    java.io.InputStream in = con.getResponseCode() < 400 ? con.getInputStream() : con.getErrorStream();
+                    java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                    byte[] b = new byte[8192];
+                    int n;
+                    while ((n = in.read(b)) > 0) bo.write(b, 0, n);
+                    in.close();
+                    out = bo.toString("UTF-8");
+                } catch (Exception e) { out = "{\"error\":\"" + String.valueOf(e.getMessage()).replace("\"", "'") + "\"}"; }
+                final String js = "window.__cb(" + org.json.JSONObject.quote(id) + "," + org.json.JSONObject.quote(out) + ")";
+                runOnUiThread(new Runnable() { @Override public void run() { if (web != null && local) web.evaluateJavascript(js, null); } });
+            } }).start();
+        }
         @JavascriptInterface public void retry() {
             runOnUiThread(new Runnable() { @Override public void run() { retried = false; showingError = false; connect(); } });
         }
@@ -473,7 +500,7 @@ public class MainActivity extends Activity {
     /** Компьютер недоступен. */
     private void showOffline() {
         if (showingError) return;
-        if (!Store.snapshot(this).isEmpty()) { showLocal(); return; }
+        if (Link.configured(this) || !Store.snapshot(this).isEmpty()) { showLocal(); return; }
         showingError = true;
         root.removeAllViews();
         LinearLayout box = new LinearLayout(this);

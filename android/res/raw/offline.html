@@ -5,7 +5,7 @@
 @media(prefers-color-scheme:dark){:root{--acc:#3fb08c;--acc2:#16332b;--bg:#0f1513;--card:#18211e;--ink:#e6ece9;--mut:#93a39c;--line:#26312d;--red:#ff8a80;--red2:#3a1d1b;--warn:#f0a54a;--warn2:#33281a}}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 -apple-system,Roboto,"Segoe UI",sans-serif}
 header{position:sticky;top:0;z-index:5;background:#17231f;color:#fff;padding:12px 14px 10px}
-header b{font-size:18px}header b span{color:#7fd6b8}.st{font-size:12.5px;color:#b8c7c1;margin-top:3px}
+header b{font-size:18px}header b span{color:#7fd6b8}.st{font-size:12.5px;color:#b8c7c1;margin-top:3px}.st i{font-style:normal;color:#ffcf7a;font-weight:700}
 .hb{display:flex;gap:8px;align-items:center;justify-content:space-between}
 button{font:inherit;cursor:pointer}
 .btn{background:var(--acc);color:#fff;border:0;border-radius:10px;padding:10px 14px;font-weight:600;min-height:42px}
@@ -35,7 +35,7 @@ textarea{width:100%;font:inherit;padding:10px 12px;border:1px solid var(--line);
 .toast.on{opacity:1}
 .more{display:block;margin:12px auto 0}
 </style></head><body>
-<header><div class="hb"><b>Tender<span>Bot</span> <span style="font-size:12px;color:#ffcf7a">· без компьютера</span></b><button class="btn w sm" onclick="TB.retry()">↻ Подключиться</button></div>
+<header><div class="hb"><b>Tender<span>Bot</span></b><span style="display:flex;gap:6px"><button class="btn w sm" onclick="TB.retry()">↻ Подключиться</button> <button class="btn sm" style="background:#24332e" title="Подключить заново: QR, код, адрес" onclick="TB.setup()">⚙</button></span></div>
 <div class="st" id="st"></div></header>
 <main id="main"></main>
 <nav id="nav"><button data-t="list"><i>🔍</i>Объявления</button><button data-t="fav"><i>⭐</i>Избранное</button><button data-t="finds"><i>🤖</i>Находки</button><button data-t="packs"><i>📁</i>Пакеты</button><button data-t="cmd"><i>📝</i>Указания</button></nav>
@@ -48,7 +48,7 @@ const fmt=x=>x?Number(x).toLocaleString('ru-RU',{maximumFractionDigits:2}):'';
 let D={tenders:[],fav:[],finds:[],packs:[]},Q=[],DONE=[],TAB='list',F={q:'',nogokz:false,sort:'new'},LIM=60;
 function load(){try{D=JSON.parse(TB.snapshot()||'{}')}catch(e){D={}}for(const k of['tenders','fav','finds','packs'])D[k]=D[k]||[];
   try{Q=JSON.parse(TB.queue()||'[]')}catch(e){Q=[]}try{DONE=JSON.parse(TB.done()||'[]')}catch(e){DONE=[]}
-  $('#st').innerHTML=(D.time?`Данные с компьютера от ${esc(D.time)}`:'Данных с компьютера ещё нет')+` · компьютер не на связи`+(Q.length?`<br>📤 Ждут отправки на компьютер: <b>${Q.length}</b> — отправятся сами, когда компьютер включится`:'')}
+  $('#st').innerHTML='<i>Без компьютера.</i> '+(D.time?`Данные с компьютера от ${esc(D.time)}`:'Копии данных с компьютера пока нет — появится после первого подключения')+` · компьютер не на связи`+(Q.length?`<br>📤 Ждут отправки на компьютер: <b>${Q.length}</b> — отправятся сами, когда компьютер включится`:'')}
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2400)}
 function add(a){TB.add(JSON.stringify(a));load();toast('Запомнил — выполнится на компьютере, когда он включится');render()}
 function favIds(){const s=new Set(D.fav.map(x=>x.id));for(const a of Q){if(a.type==='fav_add')s.add(a.tid);if(a.type==='fav_del')s.delete(a.tid)}return s}
@@ -84,9 +84,25 @@ function desc(a){return ({fav_add:'⭐ В избранное: ',fav_del:'Убр�
 function render2(){const L=CUR.filter(t=>match(t,F.q)&&(!F.nogokz||!(t.gokz&&['pct','sum'].includes(t.gokz.kind))));
   $('#lst').innerHTML=(F.q?`<div class="sub">Найдено в копии данных: ${L.length}</div>`:`<div class="sub">Открытых объявлений: ${L.length}</div>`)+L.slice(0,LIM).map((t,i)=>card(t,i,'flt')).join('')+
    (L.length>LIM?`<button class="btn g sm more" onclick="LIM+=60;render2()">Показать ещё</button>`:'')+
-   (F.q?`<div class="note">Нет нужного? <button class="btn sm" onclick="add({type:'search',q:F.q})">🔍 Поискать «${esc(F.q)}» на всех сайтах</button><br><span style="font-size:12.5px">Компьютер выполнит, как только включится.</span></div>`:'');
-  window.FLT=L}
-function open1(src,i){const t=(src==='flt'?window.FLT:CUR)[i];if(!t)return;const fv=favIds().has(t.id);window.T1=t;
+   `<div class="card" style="border-color:var(--acc)"><div class="n">🌐 Прямо с сайта — без компьютера</div><div class="sub" style="margin:3px 0 8px">Портал госзакупок goszakupki.okmot.kg (ЭГЗ) — телефон ищет сам, через свой интернет</div>
+     <button class="btn" style="width:100%" onclick="live(0)">${F.q?`🔍 Искать «${esc(F.q)}» на портале`:'🆕 Свежие объявления портала'}</button>
+     ${F.q?`<button class="btn g sm" style="width:100%;margin-top:8px" onclick="add({type:'search',q:F.q})">🖥 А на всех сайтах — поискать компьютеру, когда включится</button>`:''}</div><div id="live"></div>`;
+  window.FLT=L;if(LIVE.q===F.q&&LIVE.items.length)drawLive()}
+let LIVE={q:null,items:[],page:0,more:false},CB={},cbn=0;
+window.__cb=(id,txt)=>{const f=CB[id];delete CB[id];if(f)f(txt)};
+function get(url){return new Promise(res=>{const id='c'+(++cbn);CB[id]=res;TB.fetch(url,id)})}
+function dt(v){const m=/^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)/.exec(v||'');return m?`${m[3]}.${m[2]}.${m[1]} ${m[4]}:${m[5]}`:(v||'')}
+async function live(page){const q=F.q.trim();const box=$('#live');if(page===0){LIVE={q:F.q,items:[],page:0,more:false};box.innerHTML='<div class="sub" style="padding:10px">⏳ Ищу на портале…</div>'}
+  const B='https://goszakupki.okmot.kg/api/';
+  const url=q?`${B}public_search/search/published?first=${page}&rows=30&q=${encodeURIComponent(q)}`:`${B}public_tender/published?first=${page}&rows=30`;
+  let j;try{j=JSON.parse(await get(url))}catch(e){j={error:'портал ответил не так'}}
+  if(j.error||!j.content){box.innerHTML=`<div class="note">Не получилось: ${esc(j.error||'нет ответа')}. Проверьте интернет на телефоне.</div>`;return}
+  const rows=j.content.map(r=>({id:String(r.id),number:String(r.number||''),name:(r.name||'').trim(),org:(r.companyName||'').trim(),amount:r.amount??r.total,
+    deadline:dt(r.dateContest),published:dt(r.datePublished),source_name:'Портал ЭГЗ (с телефона)',url:'https://goszakupki.okmot.kg/public/order/view/'+r.id}));
+  LIVE.items=LIVE.items.concat(rows);LIVE.page=page;LIVE.more=!j.last&&rows.length===30;drawLive()}
+function drawLive(){$('#live').innerHTML=`<div class="sub" style="margin-top:10px">С портала: ${LIVE.items.length}${LIVE.more?'+':''}</div>`+LIVE.items.map((t,i)=>card(t,i,'live')).join('')+
+  (LIVE.more?`<button class="btn g sm more" onclick="live(LIVE.page+1)">Показать ещё</button>`:'')+(LIVE.items.length?'':'<div class="empty">На портале ничего не нашлось</div>')}
+function open1(src,i){const t=(src==='flt'?window.FLT:src==='live'?LIVE.items:CUR)[i];if(!t)return;const fv=favIds().has(t.id);window.T1=t;
   $('#shb').innerHTML=`<h3>${esc(t.name)}</h3><div class="sub">${esc(t.org||'')}</div><div class="kv">${t.number?`<span>Номер</span><span>${esc(t.number)}</span>`:''}${t.amount?`<span>Сумма</span><span><b>${fmt(t.amount)} сом</b></span>`:''}
     ${t.deadline?`<span>Подать до</span><span>${esc(t.deadline)}</span>`:''}${t.published?`<span>Опубликовано</span><span>${esc(t.published)}</span>`:''}${t.type?`<span>Вид</span><span>${esc(t.type)}</span>`:''}${t.source_name?`<span>Сайт</span><span>${esc(t.source_name)}</span>`:''}${gb(t)?`<span>Гарантия</span><span>${gb(t)}</span>`:''}</div>
     <div class="acts">${t.url?`<button class="btn" onclick="TB.open(T1.url)">🌐 Открыть на сайте</button>`:''}
