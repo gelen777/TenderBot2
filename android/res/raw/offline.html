@@ -61,6 +61,9 @@ function gb(t){let h='';const k=t.gokz,i=t.goik,base=+t.amount||0;
     else if(k.kind==='sum')h+=`<span class="b r">ГОКЗ ${fmt(k.sum)} сом</span>`}
   if(i){if(i.kind==='pct')h+=`<span class="b r">ГОИД ${i.pct}%</span>`;else if(i.kind==='sum')h+=`<span class="b r">ГОИД ${fmt(i.sum)} сом</span>`}
   return h}
+/* кнопка «Поиск» на клавиатуре телефона: прячем клавиатуру и ищем на портале (копия данных уже отфильтрована) */
+let _gs=0;function goSearch(){const now=Date.now();if(now-_gs<800)return;_gs=now;const q=$('#q');if(q){F.q=q.value;q.blur()}
+  if(!F.q.trim()){render2();return}live(0);setTimeout(()=>{const l=$('#live');if(l)l.scrollIntoView({behavior:'smooth',block:'start'})},150)}
 function noGokz(t){return !(t.gokz&&['pct','sum'].includes(t.gokz.kind))}
 /* ГОКЗ/ГОИД с портала ЭГЗ — по карточке объявления, как на компьютере */
 function guarFrom(j){const g={};const n=v=>+v||0;
@@ -88,7 +91,7 @@ let CUR=[];
 function render(){document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===TAB));let h='';
   if(TAB==='list'){let L=D.tenders.filter(t=>match(t,F.q)&&(!F.nogokz||noGokz(t)));
     if(F.sort==='dl')L=L.slice().sort((a,b)=>pd(a.deadline).localeCompare(pd(b.deadline)));if(F.sort==='sum')L=L.slice().sort((a,b)=>(b.amount||0)-(a.amount||0));
-    CUR=L;h=`<div class="q"><input id="q" type="search" placeholder="Поиск: уголь, бумага, ремонт…" value="${esc(F.q)}" oninput="F.q=this.value;LIM=60;render2()"></div>
+    CUR=L;h=`<div class="q"><form onsubmit="event.preventDefault();goSearch()" style="margin:0"><input id="q" type="search" enterkeyhint="search" placeholder="Поиск: уголь, бумага, ремонт…" value="${esc(F.q)}" oninput="F.q=this.value;LIM=60;render2()" onkeydown="if(event.key==='Enter'||event.keyCode===13){event.preventDefault();goSearch()}"></form></div>
     <div class="chips"><button class="chip ${F.sort==='new'?'on':''}" onclick="F.sort='new';render()">Сначала новые</button><button class="chip ${F.sort==='dl'?'on':''}" onclick="F.sort='dl';render()">По сроку</button><button class="chip ${F.sort==='sum'?'on':''}" onclick="F.sort='sum';render()">По сумме</button><button class="chip ${F.nogokz?'on':''}" onclick="F.nogokz=!F.nogokz;render()">Без ГОКЗ</button></div><div id="lst"></div>`;
     $('#main').innerHTML=h;render2();return}
   if(TAB==='fav'){const ids=favIds();const extra=Q.filter(a=>a.type==='fav_add'&&a.t&&!D.fav.some(f=>f.id===a.tid)).map(a=>({...a.t,id:a.tid}));
