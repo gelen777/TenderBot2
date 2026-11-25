@@ -173,8 +173,8 @@ async function egzLive(page){const my=LIVE,q=my.q.trim();my.busy++;drawLive();
   my.items=my.items.concat(rows);my.page=page;my.more=!j.last&&rows.length===30;drawLive();guarAll(rows,drawLive);
   if(page===0&&q)orgScan(q)}
 /* Tenders.kg: вход гостем (menu.php), поиск сначала новые; разбор как scraper.parse_tenderskg_html */
-let TK_READY=false;
-async function tkLive(q){const my=LIVE;my.busy++;drawLive();const base='https://www.tenders.kg/';let rows=[],err='';
+let TK_READY=false,TK_DIAG='';
+async function tkLive(q){TK_DIAG='';const my=LIVE;my.busy++;drawLive();const base='https://www.tenders.kg/';let rows=[],err='';
   try{if(!TK_READY){await get(base);await get(base+'menu.php');TK_READY=true}
     const urls=q?[`${base}Announcements_list.php?pagesize=100&orderby=dPublishDate&qs=${encodeURIComponent(q)}`,`${base}Announcements_list.php?pagesize=100&orderby=dPublishDate&f=(Category~contains~${encodeURIComponent(q)})`]
       :[`${base}Announcements_list.php?pagesize=100&orderby=dPublishDate`];
@@ -182,11 +182,14 @@ async function tkLive(q){const my=LIVE;my.busy++;drawLive();const base='https://
     for(const u of urls){let html=await get(u);
       if(/^\{"error"/.test(html)){err=JSON.parse(html).error;break}
       if(/name="password"/.test(html)&&!/gridRow/.test(html)){TK_READY=false;await get(base+'menu.php');html=await get(u)}
-      for(const r of tkParse(html,base))if(!seen.has(r.id)){seen.add(r.id);rows.push(r)}}
+      const got=tkParse(html,base);if(!got.length){const t=(/<title[^>]*>([^<]*)/i.exec(html)||[])[1]||'';TK_DIAG=`${html.length} байт, заголовок «${t.trim().slice(0,60)}»${/password/i.test(html)?', просит вход':''}`}
+      for(const r of got)if(!seen.has(r.id)){seen.add(r.id);rows.push(r)}}
   }catch(e){err=String(e)}
   my.busy--;if(LIVE!==my)return;
-  rows=rows.filter(r=>!isOpened(r)&&(!r.status||/при[её]м/i.test(r.status)));
+  const all=rows.length;rows=rows.filter(r=>!isOpened(r)&&(!r.status||/при[её]м/i.test(r.status)));
   if(err)my.err.push(`<b>Tenders.kg:</b> не получилось — ${esc(err)}.`);
+  else if(!all&&TK_DIAG)my.err.push(`<b>Tenders.kg:</b> сайт ответил страницей без списка объявлений. <a href="#" onclick="event.preventDefault();TB.open('${base}Announcements_list.php?orderby=dPublishDate&qs=${encodeURIComponent(q)}')">Открыть поиск в браузере</a><div class="sub" style="font-size:11px;word-break:break-word">Подробно: ${esc(TK_DIAG)}</div>`);
+  else if(all&&!rows.length)my.err.push(`<b>Tenders.kg:</b> нашлось ${all}, но все уже закрыты или вскрыты.`);
   my.src.tk=rows.length;my.items=my.items.concat(rows);drawLive()}
 function tkParse(html,base){const d=new DOMParser().parseFromString(html,'text/html');const out=[];
   d.querySelectorAll('td[data-field="Header"]').forEach(td=>{const tr=td.closest('tr'),a=td.querySelector('a[href*="Announcements_view.php?editid1="]');if(!tr||!a)return;
@@ -195,6 +198,9 @@ function tkParse(html,base){const d=new DOMParser().parseFromString(html,'text/h
     const dl=fv('Deadline'),m=/\d{2}\.\d{2}\.\d{4}(\s+\d{2}:\d{2})?/.exec(dl);
     out.push({id:'tk'+id,number:id,name:a.textContent.replace(/\s+/g,' ').trim().replace(/^№\s*\d+\.\s*/,''),org:fv('Organization'),type:fv('AnnouncementType'),
       deadline:m?m[0]:dl,published:fv('PublishDate'),status:fv('status'),source_name:'Tenders.kg (с телефона)',url:base+'Announcements_view.php?editid1='+id,gna:true})});
+  if(!out.length){const seen=new Set();d.querySelectorAll('a[href*="Announcements_view.php?editid1="]').forEach(a=>{const id=(/editid1=(\d+)/.exec(a.getAttribute('href'))||[])[1];const nm=a.textContent.replace(/\s+/g,' ').trim();
+    if(!id||seen.has(id)||nm.length<5)return;seen.add(id);const tr=a.closest('tr')||a.parentElement;const tx=(tr?tr.textContent:'').replace(/\s+/g,' ');const ds=tx.match(/\d{2}\.\d{2}\.\d{4}(\s+\d{2}:\d{2})?/g)||[];
+    out.push({id:'tk'+id,number:id,name:nm.replace(/^№\s*\d+\.\s*/,''),org:'',deadline:ds.length>1?ds[ds.length-1]:'',published:ds[0]||'',status:/при[её]м/i.test(tx)?'Приём заявок':'',source_name:'Tenders.kg (с телефона)',url:base+'Announcements_view.php?editid1='+id,gna:true})})}
   return out}
 function egzRow(r){return {id:String(r.id),number:String(r.number||''),name:(r.name||'').trim(),org:(r.companyName||'').trim(),amount:r.amount??r.total,
     deadline:dt(r.dateContest),published:dt(r.datePublished),source_name:'Портал ЭГЗ (с телефона)',url:'https://goszakupki.okmot.kg/public/order/view/'+r.id}}

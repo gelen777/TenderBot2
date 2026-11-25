@@ -447,8 +447,10 @@ public class MainActivity extends Activity {
                     java.net.HttpURLConnection con = Net.open(url);   // с докачкой промежуточного сертификата
                     con.setConnectTimeout(10000);
                     con.setReadTimeout(25000);
-                    con.setRequestProperty("Accept", "application/json");
-                    con.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) TenderBot");
+                    con.setRequestProperty("Accept", host.equals("goszakupki.okmot.kg") ? "application/json" : "text/html,application/xhtml+xml,*/*;q=0.8");   // tenders.kg — обычная страница
+                    con.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36");   // как программа на ПК: сайты отдают полную (не мобильную) страницу
+                    con.setRequestProperty("Accept-Language", "ru-RU,ru;q=0.9");
+                    con.setInstanceFollowRedirects(true);
                     java.io.InputStream in = con.getResponseCode() < 400 ? con.getInputStream() : con.getErrorStream();
                     java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
                     byte[] b = new byte[8192];
