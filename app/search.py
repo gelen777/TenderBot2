@@ -51,14 +51,40 @@ def stem(w: str) -> str:
     return w
 
 
-def tokens(text: str) -> list[str]:
-    return [w for w in norm(text).split() if w and w not in STOP]
+LAT = {"a": "а", "b": "б", "c": "к", "d": "д", "e": "е", "f": "ф", "g": "г", "h": "х", "i": "и", "j": "ж", "k": "к",
+       "l": "л", "m": "м", "n": "н", "o": "о", "p": "п", "q": "к", "r": "р", "s": "с", "t": "т", "u": "у", "v": "в",
+       "w": "в", "x": "кс", "y": "ы", "z": "з"}
+
+
+def translit(w: str) -> str:
+    """mbank → мбанк (название организации латиницей)."""
+    return "".join(LAT.get(ch, ch) for ch in w)
+
+
+def tokens(text: str, lat: bool = True) -> list[str]:
+    out = []
+    for w in norm(text).split():
+        if not w or w in STOP:
+            continue
+        out.append(w)
+        if lat and re.search(r"[a-z]", w):
+            out.append(translit(w))
+    return out
+
+
+def org_tokens(text: str) -> list[str]:
+    """Слова названия организации + склеенные соседние («М Банк» → «мбанк») + латиница по-русски."""
+    t = tokens(text)
+    raw = [w for w in norm(text).split() if w]
+    glued = [raw[i] + raw[i + 1] for i in range(len(raw) - 1)]
+    glued += [translit(g) for g in glued if re.search(r"[a-z]", g)]
+    return t + glued
 
 
 class Query:
     def __init__(self, text: str):
         self.raw = text.strip()
-        self.words = [w for w in tokens(text)]
+        self.words = [w for w in tokens(text, lat=False)]
         self.stems = [stem(w) for w in self.words]
 
     def __bool__(self):
@@ -89,7 +115,7 @@ def score(t: dict, q: Query) -> tuple[float, list[str], int]:
     """Возвращает (оценка, найденные слова, сколько слов запроса найдено)."""
     name, num = t.get("name", ""), str(t.get("number", ""))
     org = " ".join(filter(None, [t.get("org", ""), t.get("category", "")]))
-    ntoks, otoks = tokens(name), tokens(org)
+    ntoks, otoks = tokens(name), org_tokens(org)
     nst, ost = [stem(x) for x in ntoks], [stem(x) for x in otoks]
     total, hits, found = 0.0, [], 0
     for qw, qs in zip(q.words, q.stems):
@@ -99,6 +125,9 @@ def score(t: dict, q: Query) -> tuple[float, list[str], int]:
         sn = _word_score(qs, qw, ntoks, nst)
         so = _word_score(qs, qw, otoks, ost) * 0.6
         s = max(sn, so)
+        if not s and re.search(r"[a-z]", qw):        # mbank → мбанк
+            tq = translit(qw)
+            s = max(_word_score(stem(tq), tq, ntoks, nst), _word_score(stem(tq), tq, otoks, ost) * 0.6)
         if s > 0:
             total += s; hits.append(qw); found += 1
     if q.raw and norm(q.raw).strip() in norm(name):

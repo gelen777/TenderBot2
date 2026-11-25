@@ -317,7 +317,7 @@ mark{background:#fff1a8;color:inherit;border-radius:3px;padding:0 1px}
 #lots tr.off td{opacity:.45}#lots tr.lot td{border-bottom:0;padding-bottom:4px}#lots tr.lotinfo td{padding-top:0}
 #lots input[data-k=qty],#lots input[data-k=price],#lots input[data-k=planned]{font-variant-numeric:tabular-nums;padding-left:8px;padding-right:8px}
 #lots td{padding-left:6px;padding-right:6px}#lots tr.off td:first-child{opacity:1}
-tr.closed td{opacity:.62}tr.closed:hover td{opacity:1}
+tr.closed td{opacity:.45;filter:grayscale(.7)}tr.closed:hover td{opacity:1;filter:none}.fitem.opened{opacity:.45;filter:grayscale(.7)}.fitem.opened:hover{opacity:1;filter:none}.opb{display:inline-block;font-size:11px;font-weight:700;background:var(--soft2);color:var(--muted);border-radius:8px;padding:1px 7px;margin-right:6px;vertical-align:1px}
 .srcb{display:inline-block;background:var(--soft2);color:var(--ink);border-radius:4px;padding:0 6px;font-size:11px;font-weight:700;margin-right:4px}
 #srcChips .cnt{font-weight:400;opacity:.7}
 .toast{position:fixed;right:24px;bottom:24px;background:var(--ink);color:#fff;padding:12px 18px;border-radius:10px;font-weight:600;opacity:0;transform:translateY(10px);transition:.25s;z-index:50;pointer-events:none}
@@ -1233,10 +1233,13 @@ async function show(quiet){
   if(!r.items.length){if(!quiet)$('#res').innerHTML=`<tr><td colspan="7"><div class="empty">${r.total_cached?'<b>Ничего не найдено</b>Попробуйте другое слово или уберите категорию и фильтры. Если поиск на сайтах ещё идёт — результаты появятся сами.':'<b>База объявлений пуста</b>Нажмите «Найти» или «⟳ Обновить».'}</div></td></tr>`;return}
   $('#res').innerHTML=r.items.map(t=>rowHtml(t,false)).join('')+closedHtml;
 }
-function rowHtml(t,closed){
+/* срок подачи прошёл — конверты вскрыты: строка бледная, чтобы отличалась от открытых */
+function dlPassed(t){const m=/(\d\d)\.(\d\d)\.(\d{4})(?:\D+(\d\d):(\d\d))?/.exec((t&&t.deadline)||'');if(!m)return false;
+  return new Date(+m[3],m[2]-1,+m[1],m[4]?+m[4]:23,m[5]?+m[5]:59).getTime()<Date.now()}
+function rowHtml(t,closed){closed=closed||dlPassed(t);
     const tags=(t.category?t.category.split(', '):[]).filter(Boolean);
     return `<tr class="${closed?'closed':''}"><td><button class="star ${t.fav?'on':''}" title="${t.fav?'Убрать из избранного':'В избранное'}" onclick="toggleFav('${t.id}',this)">${t.fav?'★':'☆'}</button></td>
-      <td style="max-width:440px"><a class="tn" href="${t.url}" target="_blank" title="Открыть объявление на сайте">${HL(t.name,t.hl)}</a>
+      <td style="max-width:440px">${closed?'<span class="opb">вскрыт</span>':''}<a class="tn" href="${t.url}" target="_blank" title="Открыть объявление на сайте">${HL(t.name,t.hl)}</a>
       <div class="sub"><span class="srcb">${esc(t.source_name||'Госзакупки КР')}</span> № ${t.number} · опубликовано ${esc(t.published)}${t.region?' · '+esc(t.region):''}</div>
       ${t.site_category?`<div class="sub">Категория сайта: ${esc(t.site_category)}</div>`:''}${tags.map(x=>`<span class="tag">${esc(x)}</span>`).join('')}
       <div>${guarB(t,closed)}</div>
@@ -1266,8 +1269,8 @@ function renderFav(){
   items.forEach(t=>{let g=t.groups[by];(Array.isArray(g)?g:[g]).forEach(x=>(groups[x]=groups[x]||[]).push(t))});
   const order=Object.keys(groups).sort((a,b)=>(a==='Без категории'||a==='Приём закрыт')-(b==='Без категории'||b==='Приём закрыт')||groups[b].length-groups[a].length);
   $('#favList').innerHTML=order.map(g=>`<div class="grp"><h3>${esc(g)} <span class="cnt">${groups[g].length}</span></h3>${groups[g].map(t=>`
-    <div class="fitem"><button class="star on" title="Убрать из избранного" onclick="toggleFav('${t.id}')">★</button>
-      <div style="flex:1;min-width:0"><a class="tn" href="${t.url}" target="_blank">${esc(t.name)}</a>
+    <div class="fitem${dlPassed(t)?' opened':''}"><button class="star on" title="Убрать из избранного" onclick="toggleFav('${t.id}')">★</button>
+      <div style="flex:1;min-width:0">${dlPassed(t)?'<span class="opb">вскрыт</span>':''}<a class="tn" href="${t.url}" target="_blank">${esc(t.name)}</a>
         <div class="sub">№ ${t.number} · ${esc(t.org)} · ${esc(t.type||'')} · ${esc(t.method_ru||'')}</div>
         <div style="margin-top:4px">${t.groups.category.filter(c=>c!=='Без категории').map(c=>`<span class="tag">${esc(c)}</span>`).join('')}
           ${t.site_status?`<span class="tag" style="background:var(--soft2);color:var(--ink)">На сайте: ${esc(t.site_status)}</span>`:''}
@@ -2410,9 +2413,9 @@ function renderFinds(){
       <tbody>${list.slice(0,300).map(findRow).join('')}</tbody></table>${list.length>300?`<div class="sub" style="padding:10px 14px">Показаны первые 300 — уточните фильтр</div>`:''}</div>`}
   if(FINDS.total>FINDS.items.length)h+=`<div class="sub">Показано ${FINDS.items.length} из ${FINDS.total}</div>`;
   $('#fList').innerHTML=h}
-function findRow(t){
-  return `<tr class="${t.is_new?'isnew':''} ${t.closed?'closed':''}" id="fr-${esc(t.id)}"><td><button class="star ${t.fav?'on':''}" onclick="toggleFav('${t.id}',this)" title="В избранное">${t.fav?'★':'☆'}</button></td>
-    <td style="max-width:460px">${t.is_new?'<span class="newb">НОВОЕ</span>':''}<a class="tn" href="${t.url}" target="_blank" onclick="findsMark('seen',['${t.id}'],1)">${esc(t.name)}</a>
+function findRow(t){const op=t.closed||dlPassed(t);
+  return `<tr class="${t.is_new?'isnew':''} ${op?'closed':''}" id="fr-${esc(t.id)}"><td><button class="star ${t.fav?'on':''}" onclick="toggleFav('${t.id}',this)" title="В избранное">${t.fav?'★':'☆'}</button></td>
+    <td style="max-width:460px">${op?'<span class="opb">вскрыт</span>':''}${t.is_new?'<span class="newb">НОВОЕ</span>':''}<a class="tn" href="${t.url}" target="_blank" onclick="findsMark('seen',['${t.id}'],1)">${esc(t.name)}</a>
       <div class="sub"><span class="srcb">${esc(t.source_name)}</span> № ${esc(t.number||'')} · ${esc(t.type||'')}${t.region?' · '+esc(t.region):''}</div>
       ${(t.cat_list||[]).slice(0,3).map(x=>`<span class="tag">${esc(x)}</span>`).join('')}<div>${guarB(t,t.closed)}</div>${t.prepared?`<div class="done prepl" onclick="docsOf('${t.id}')">✓ Пакет подготовлен ${t.prepared.date} · 🗂 документы</div>`:''}</td>
     <td>${esc(t.org||'')}</td><td class="num">${t.amount?fmt(t.amount):'<span class="sub">не указана</span>'}</td>
