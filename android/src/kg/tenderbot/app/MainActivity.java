@@ -437,6 +437,27 @@ public class MainActivity extends Activity {
             if (onlineBase != null) runOnUiThread(new Runnable() { @Override public void run() { syncNow(); } });
         }
         @JavascriptInterface public boolean online() { return onlineBase != null; }
+        /** «⏹ Остановить поиск на компьютере» (только этот адрес). Ответ — в window.__cb(id, json). */
+        @JavascriptInterface public void pcStop(final String id) {
+            new Thread(new Runnable() { @Override public void run() {
+                String res = "{\"error\":\"нет связи с компьютером\"}";
+                try {
+                    String b = onlineBase, token = Link.prefs(getApplicationContext()).getString("token", "");
+                    if (b != null) {
+                        java.net.HttpURLConnection con = (java.net.HttpURLConnection) new java.net.URL(b + "/api/search/stop").openConnection();
+                        con.setConnectTimeout(8000); con.setReadTimeout(15000);
+                        con.setRequestMethod("POST"); con.setDoOutput(true);
+                        con.setRequestProperty("Cookie", "tbk=" + token);
+                        con.setRequestProperty("Content-Type", "application/json");
+                        con.getOutputStream().write("{}".getBytes("UTF-8"));
+                        res = con.getResponseCode() == 200 ? "{\"ok\":true}" : "{\"error\":\"код " + con.getResponseCode() + "\"}";
+                    }
+                } catch (Exception e) { res = "{\"error\":\"" + String.valueOf(e.getMessage()).replace("\"", "'") + "\"}"; }
+                final String js = "window.__cb(" + org.json.JSONObject.quote(id) + "," + org.json.JSONObject.quote(res) + ")";
+                runOnUiThread(new Runnable() { @Override public void run() { if (web != null && local) web.evaluateJavascript(js, null); } });
+                syncNow();
+            } }).start();
+        }
         /** «🖥 Полная программа» — экран программы с компьютера (как раньше); «Назад» возвращает телефонный вид. */
         @JavascriptInterface public void full() {
             runOnUiThread(new Runnable() { @Override public void run() { if (onlineBase != null) { fromLocal = true; openWeb(onlineBase, null); } } });

@@ -391,7 +391,7 @@ def _phone_links():
 
 _FREE_PATHS = ("/favicon.ico", "/manifest.json", "/icon.svg", "/TenderBot.apk", "/m/ping")
 _UNLOCK_OK = ("/api/lock", "/api/unlock", "/unlock", "/api/ping", "/icon.svg", "/api/notify", "/m/link",
-              "/api/phone/snapshot", "/api/phone/sync")
+              "/api/phone/snapshot", "/api/phone/sync", "/api/search/stop")
 
 
 @app.before_request

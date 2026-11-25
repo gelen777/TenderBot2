@@ -134,6 +134,7 @@ function render2(){const L=CUR.filter(t=>match(t,F.q)&&(!F.nogokz||noGokz(t)));
   $('#lst').innerHTML=updCard()+sitesCard()+
    `<div class="card" style="border-color:var(--acc)"><div class="n">🌐 Прямо с сайтов</div><div class="sub" style="margin:3px 0 8px">Портал ЭГЗ, Tenders.kg, Госзакупки КР и Муниципальные закупки — телефон ищет сам, через свой интернет (отмеченные в «Сайтах для поиска»)</div>
      <button class="btn" style="width:100%" onclick="live(0)">${F.q?`🔍 Искать «${esc(F.q)}» на сайтах`:'🆕 Свежие объявления'}</button>
+     ${D.searching&&isOn()?`<button class="btn g sm" style="width:100%;margin-top:8px" onclick="pcStop(this)">⏹ Остановить поиск на компьютере</button>`:''}
      ${F.q?`<button class="btn g sm" style="width:100%;margin-top:8px" onclick="add({type:'search',q:F.q})">🖥 А на всех сайтах — поискать компьютеру, когда включится</button>`:''}</div><div id="live"></div>`+
    (F.q?`<div class="sub" style="margin-top:12px">Найдено в копии данных: ${L.length}</div>`:`<div class="sub" style="margin-top:12px">Открытых объявлений в копии: ${L.length}</div>`)+L.slice(0,LIM).map((t,i)=>card(t,i,'flt')).join('')+
    (L.length>LIM?`<button class="btn g sm more" onclick="LIM+=60;render2()">Показать ещё</button>`:'');
@@ -287,6 +288,8 @@ function srcChips(){const c={};LIVE.items.forEach(t=>{if(t._src)c[t._src]=(c[t._
   return '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 4px">'+[['',`Все (${LIVE.items.length})`]].concat(keys.map(k=>[k,`${SRC_NAME[k]||k} (${c[k]})`])).map(([k,l])=>
     `<button class="chip ${(LIVE.only||'')===k?'on':''}" onclick="LIVE.only='${k}';drawLive()">${esc(l)}</button>`).join('')+'</div>'}
 /* «⏹ Стоп»: идущие запросы к сайтам продолжат вернуться, но их ответы уже не добавятся; найденное остаётся */
+function isOn(){try{return TB.online&&TB.online()}catch(e){return false}}
+function pcStop(el){el.textContent='⏹ Останавливаю…';const id='s'+(++cbn);CB[id]=t=>{let j={};try{j=JSON.parse(t)}catch(e){}el.textContent=j.ok?'⏹ Поиск на компьютере остановлен':'Не получилось: '+(j.error||'')};TB.pcStop(id)}
 function stopLive(){LIVE=Object.assign({},LIVE,{busy:0,org:LIVE.org===1?2:LIVE.org,stopped:true});drawLive()}
 function drawLive(){if(!$('#live'))return;const vis=LIVE.items.map((t,i)=>[t,i]).filter(([t])=>(!F.nogokz||noGokz(t))&&(!LIVE.only||t._src===LIVE.only)).sort((a,b)=>isOpened(a[0])-isOpened(b[0]));const wait=LIVE.items.filter(t=>t._chk||(!t.gokz&&egzId(t))).length;
   const by=[LIVE.src.egz!=null?`ЭГЗ: ${LIVE.src.egz}${LIVE.more?'+':''}`:'',LIVE.src.tk!=null?`Tenders.kg: ${LIVE.src.tk}`:'',LIVE.src['zakupki.gov.kg']!=null?`Госзакупки: ${LIVE.src['zakupki.gov.kg']}`:'',LIVE.src['zakupki.okmot.kg']!=null?`Муниц.: ${LIVE.src['zakupki.okmot.kg']}`:''].filter(Boolean).join(' · ');
