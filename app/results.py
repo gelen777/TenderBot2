@@ -215,6 +215,13 @@ def fetch_results(tender: dict, progress=None, headless=True) -> dict:
     url = tender.get("url", "")
     out = {"checked": datetime.now().strftime("%d.%m.%Y %H:%M"), "opening": None, "evaluation": None,
            "status": "", "error": "", "supported": True}
+    if tender.get("kind") == "egz" or "goszakupki.okmot.kg" in url:   # портал ЭГЗ: открытые данные, без браузера
+        import egz
+        r = egz.fetch_results(tender)
+        out.update(opening=r["opening"], evaluation=r["evaluation"], status=r["status"], error=r["error"])
+        if not r["opening"] and not r["evaluation"] and not r["error"]:
+            out["error"] = "Протокола вскрытия на портале пока нет."
+        return out
     if tender.get("kind") in ("tenderskg", "generic") or "tenders.kg" in url or "/popp/" not in url:
         out["supported"] = False
         out["error"] = "На этом сайте итоги публикуются не в стандартном виде — смотрите их на сайте."

@@ -30,7 +30,9 @@ METHOD_RU = {
     "SINGLE_SOURCE": "Прямое заключение",
     "LIMITED": "Ограниченный",
 }
-STATUS_RU = {"VERIFIED_PUBLISHED": "Приём заявок", "PUBLISHED": "Приём заявок"}
+STATUS_RU = {"VERIFIED_PUBLISHED": "Приём заявок", "PUBLISHED": "Приём заявок", "PROTOCOL_OPENED": "Вскрытие проведено",
+             "EVALUATION_COMPLETED": "Оценка завершена", "EVALUATION_COMPLATED": "Оценка завершена",
+             "CONTRACT_SIGNED": "Договор подписан", "CANCELLED": "Отменён", "CANCELED": "Отменён", "INCOMPLETE": "Не состоялся"}
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
     "Accept": "application/json, text/plain, */*",
@@ -261,3 +263,71 @@ def parse_detail(j: dict, comp: dict | None = None, tender: dict | None = None) 
         det["org_card"] = {"bik": str(comp.get("bic") or ""), "account": str(comp.get("checkingAccount") or ""),
                            "bank": (comp.get("bank") or {}).get("name", ""), "inn": str(comp.get("inn") or "")}
     return det
+
+
+# ---------------------------------------------------------- вскрытие и итоги (с 1.27.6)
+def parse_opening(subs) -> dict:
+    """/api/public_submission/getSubmissionsbyTenderId → протокол вскрытия в формате results.parse_opening."""
+    parts = []
+    for s in subs or []:
+        lots = []
+        for L in s.get("lots") or []:
+            d = L.get("lotDetail") or {}
+            price = L.get("totalAmount")
+            lots.append({"lot": d.get("number") or "", "lot_name": (d.get("name") or "").strip(),
+                         "price": float(price) if price not in (None, "") and not L.get("priceHidden") else 0.0})
+        prov = s.get("provision") or {}
+        g = "декларация" if (prov.get("attachments") and not prov.get("rate")) else (f"{prov.get('rate')}%" if prov.get("rate") else "")
+        parts.append({"n": len(parts) + 1, "name": (s.get("companyName") or s.get("creatorFullName") or "").strip(),
+                      "inn": str(s.get("companyInn") or ""), "lots": lots,
+                      "currency": "сом" if (s.get("currency") in (None, "", "KGS")) else str(s.get("currency")),
+                      "guarantee": g, "tax_debt": "", "social_debt": "", "status": s.get("status") or ""})
+    date = _dt((subs or [{}])[0].get("dateContest")) if subs else ""
+    return {"date": date, "participants": parts}
+
+
+def parse_evaluation(ev) -> dict:
+    """/api/public_evaluation/evaluationDetailByTenderId → итоги в формате results.parse_evaluation."""
+    lots = {}
+    for d in (ev or {}).get("evaluationDetails") or []:
+        k = d.get("lotNumber") or d.get("lotId") or ""
+        L = lots.setdefault(k, {"lot": k, "name": (d.get("lotName") or "").strip(), "winners": [], "price": 0.0,
+                                "cancel": "", "plan": float(d.get("amount") or 0)})
+        place = int(d.get("position") or 0)
+        win = place == 1 and d.get("took") is not False
+        L["winners"].append({"name": (d.get("companyName") or "").strip(), "place": place, "win": win,
+                             "mark": "Подтверждено" if win else (f"{place} место" if place else (d.get("note") or ""))})
+        if win:
+            L["price"] = float(d.get("submissionAmount") or 0)
+    for L in lots.values():
+        L["winners"].sort(key=lambda w: w["place"] or 99)
+    files = [{"name": f.get("fileName") or "протокол", "url": file_url(f["file"])}
+             for f in ((ev or {}).get("protocolOfProcedures") or []) if f.get("file")]
+    return {"published": "", "lots": list(lots.values()), "files": files}
+
+
+def fetch_results(tender: dict) -> dict:
+    tid = str(tender.get("id") or "").split(":")[-1]
+    if not re.fullmatch(r"[0-9a-f]{16,}", tid):
+        m = re.search(r"/view/([0-9a-f]{16,})", tender.get("url", ""))
+        tid = m.group(1) if m else ""
+    e = Egz()
+    out = {"opening": None, "evaluation": None, "status": "", "error": ""}
+    try:
+        subs = e.get(f"/api/public_submission/getSubmissionsbyTenderId?tenderId={tid}")
+        if isinstance(subs, list) and subs:
+            out["opening"] = parse_opening(subs)
+    except Exception as ex:
+        out["error"] = f"протокол вскрытия не прочитан: {ex}"
+    try:
+        ev = e.get(f"/api/public_evaluation/evaluationDetailByTenderId?id={tid}")
+        if ev and ev.get("evaluationDetails"):
+            out["evaluation"] = parse_evaluation(ev)
+    except Exception:
+        pass
+    try:
+        j = e.get(f"/api/public_tender/get/{tid}") or {}
+        out["status"] = STATUS_RU.get(j.get("status"), j.get("status") or "")
+    except Exception:
+        pass
+    return out

@@ -300,14 +300,26 @@ function drawLive(){if(!$('#live'))return;const vis=LIVE.items.map((t,i)=>[t,i])
 function open1(src,i){const t=(src==='flt'?window.FLT:src==='live'?LIVE.items:CUR)[i];if(!t)return;const fv=favIds().has(t.id);window.T1=t;
   $('#shb').innerHTML=`<h3>${esc(t.name)}</h3><div class="sub">${esc(t.org||'')}</div><div class="kv">${t.number?`<span>Номер</span><span>${esc(t.number)}</span>`:''}${t.amount?`<span>Сумма</span><span><b>${fmt(t.amount)} сом</b></span>`:''}
     ${t.deadline?`<span>Подать до</span><span>${esc(t.deadline)}</span>`:''}${t.published?`<span>Опубликовано</span><span>${esc(t.published)}</span>`:''}${t.type?`<span>Вид</span><span>${esc(t.type)}</span>`:''}${t.source_name?`<span>Сайт</span><span>${esc(t.source_name)}</span>`:''}<span>Гарантия</span><span id="gbx">${gb(t)}</span></div>
-    ${openingHtml(t)}${egzId(t)?'<div id="det"><div class="sub" style="margin:10px 0">⏳ Загружаю карточку с портала: лоты, требования, файлы…</div></div>':''}
+    <div id="opBox">${openingHtml(t)}</div>${egzId(t)?'<div id="det"><div class="sub" style="margin:10px 0">⏳ Загружаю карточку с портала: лоты, требования, файлы…</div></div>':''}
     <div class="acts">${t.url?`<button class="btn" onclick="TB.open(T1.url)">🌐 Открыть на сайте</button>`:''}
     <button class="btn g" onclick="add({type:'${fv?'fav_del':'fav_add'}',tid:T1.id,t:T1});closeSh()">${fv?'Убрать из избранного':'⭐ В избранное'}</button>
     <button class="btn g" onclick="askText('📄 Подготовить документы','Компьютер подготовит пакет документов по этому тендеру, когда включится. Что учесть? (цена, сроки — можно оставить пустым)','Например: цена 5 500 за единицу, срок поставки 10 дней',true,x=>{add({type:'prepare',tid:T1.id,t:Object.assign({},T1,{_lots:undefined}),lots:(T1._lots?lotState(T1).sel:undefined),text:x+lotsText(T1)});closeSh()})">📄 Подготовить документы (на компьютере)</button>
     <button class="btn g" onclick="askText('📝 Указание по тендеру','Ваша заметка или поручение по этому тендеру. Когда компьютер включится, она появится в программе в уведомлениях «📱 Указание с телефона» вместе с названием тендера.','Например: узнать цену у поставщика, позвонить заказчику до пятницы',false,x=>{add({type:'note',tid:T1.id,text:x+' — '+T1.name});closeSh()})">📝 Указание по тендеру</button>
-    <button class="btn g" onclick="closeSh()">Закрыть</button></div>`;$('#sh').classList.add('on');if(egzId(t))loadDet(t)}
+    <button class="btn g" onclick="closeSh()">Закрыть</button></div>`;$('#sh').classList.add('on');if(egzId(t)){loadDet(t);if(isOpened(t)&&!(D.openings||{})[t.id]&&!t._op)loadEgzOpening(t)}}
 /* вскрытие и итоги — из копии данных компьютера (он проверяет сайты сам), без захода на сайты */
-function opOf(t){return (D.openings||{})[t.id]}
+/* вскрытие и итоги портала ЭГЗ — прямо с телефона (открытые данные портала) */
+async function loadEgzOpening(t){const id=egzId(t),box=$('#opBox');if(box)box.innerHTML='<div class="sub" style="margin:10px 0">⏳ Загружаю протокол вскрытия с портала…</div>';
+  let subs=[],ev=null;try{subs=JSON.parse(await get('https://goszakupki.okmot.kg/api/public_submission/getSubmissionsbyTenderId?tenderId='+id))}catch(e){}
+  try{ev=JSON.parse(await get('https://goszakupki.okmot.kg/api/public_evaluation/evaluationDetailByTenderId?id='+id))}catch(e){}
+  if(!Array.isArray(subs))subs=[];
+  const o={checked:'только что, с портала',date:subs[0]?dt(subs[0].dateContest):'',error:subs.length?'':'Протокола вскрытия на портале пока нет.',
+    parts:subs.map(s=>({name:(s.companyName||s.creatorFullName||'').trim(),me:false,lots:(s.lots||[]).map(L=>({lot:(L.lotDetail||{}).number||'',price:L.priceHidden?0:(+L.totalAmount||0)}))})),
+    eval:[],summary:{},files:[]};
+  if(ev&&Array.isArray(ev.evaluationDetails)){const by={};ev.evaluationDetails.forEach(d=>{const k=d.lotNumber||d.lotId||'';const L=by[k]=by[k]||{lot:k,name:(d.lotName||'').trim(),price:0,cancel:'',winners:[]};
+      const place=+d.position||0,win=place===1&&d.took!==false;L.winners.push({name:(d.companyName||'').trim(),place,win,me:false});if(win)L.price=+d.submissionAmount||0});
+    o.eval=Object.values(by);o.files=(ev.protocolOfProcedures||[]).filter(f=>f.file).map(f=>({name:f.fileName||'протокол',url:'https://goszakupki.okmot.kg/api/file/c/'+f.file}))}
+  t._op=o;const b=$('#opBox');if(b&&window.T1===t)b.innerHTML=openingHtml(t)}
+function opOf(t){return (D.openings||{})[t.id]||t._op}
 function opQueued(t){return Q.some(a=>a.type==='opening'&&a.tid===t.id)}
 function openingHtml(t){const o=opOf(t);
   const ask=`<button class="btn g sm" style="width:100%;margin-top:8px" onclick="add({type:'opening',tid:T1.id,t:T1});closeSh()">🔎 ${o?'Проверить вскрытие ещё раз':'Узнать вскрытие и итоги'} (компьютер проверит сайт)</button>`;
@@ -322,8 +334,9 @@ function openingHtml(t){const o=opOf(t);
       h+=`<div class="sub" style="margin-top:8px;font-weight:700">Лот ${esc(lot)} · участников: ${arr.length}</div>`+arr.map((p,i)=>`<div style="display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid #eee;${p.me?'font-weight:700;color:var(--acc)':''}"><span>${i+1}. ${esc(p.name)}${p.me?' (вы)':''}</span><span style="white-space:nowrap">${p.price?fmt(p.price)+' сом':'—'}</span></div>`).join('')}}
   else if(!(o.eval&&o.eval.length))h+=`<div class="sub" style="margin-top:6px">${o.error?esc(o.error):'Протокола вскрытия на сайте пока нет.'}</div>`;
   if(o.eval&&o.eval.length){h+=`<div class="n" style="margin-top:12px">🏁 Итоги${o.published?' · '+esc(o.published):''}</div>`+o.eval.map(l=>{const w=l.winners.find(x=>x.win);
-    return `<div style="padding:5px 0;border-top:1px solid #eee"><div class="sub">Лот ${esc(l.lot)} ${esc(l.name||'')}</div>${w?`<div${w.me?' style="font-weight:700;color:var(--acc)"':''}>Победитель: ${esc(w.name)}${w.me?' (вы)':''}${l.price?' — '+fmt(l.price)+' сом':''}</div>`:`<div class="sub">${esc(l.cancel||'победитель не определён')}</div>`}</div>`}).join('')}
-  h+=`<div class="sub" style="margin-top:8px">Проверено компьютером: ${esc(o.checked||'')}</div>${opQueued(t)?'<div class="sub">Повторная проверка запрошена</div>':ask}</div>`;
+    return `<div style="padding:5px 0;border-top:1px solid #eee"><div class="sub">Лот ${esc(l.lot)} ${esc(l.name||'')}</div>${w?`<div${w.me?' style="font-weight:700;color:var(--acc)"':''}>Победитель: ${esc(w.name)}${w.me?' (вы)':''}${l.price?' — '+fmt(l.price)+' сом':''}</div>`:`<div class="sub">${esc(l.cancel||'победитель не определён')}</div>`}${l.winners.filter(x=>!x.win&&x.place).map(x=>`<div class="sub"${x.me?' style="font-weight:700;color:var(--acc)"':''}>${x.place}-е место: ${esc(x.name)}${x.me?' (вы)':''}</div>`).join('')}</div>`}).join('')}
+  if(o.files&&o.files.length)h+=o.files.map(f=>`<div style="margin-top:6px"><a href="#" onclick="event.preventDefault();dl(this,${esc(JSON.stringify(f.url))},${esc(JSON.stringify(f.name))})">📥 Протокол: ${esc(f.name)}</a></div>`).join('');
+  h+=`<div class="sub" style="margin-top:8px">${t._op&&!(D.openings||{})[t.id]?'Загружено':'Проверено компьютером'}: ${esc(o.checked||'')}</div>${opQueued(t)?'<div class="sub">Повторная проверка запрошена</div>':ask}</div>`;
   return h}
 /* карточка объявления с портала ЭГЗ — как на компьютере (egz.parse_detail): условия, лоты с товарами, требования, файлы */
 const DCACHE={};const METHOD_RU={REQUEST_FOR_QUOTATION:'Запрос котировок',TWO_PACKAGE_UNLIMITED:'Неограниченный двухпакетный',ONE_PACKAGE_UNLIMITED:'Неограниченный однопакетный',UNLIMITED:'Неограниченный',SIMPLIFIED:'Упрощённый',SINGLE_SOURCE:'Прямое заключение',LIMITED:'Ограниченный'};
