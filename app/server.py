@@ -3143,11 +3143,13 @@ def phone_snapshot():
         t = {**(f.get("t") or {}), "id": tid}
         finds.append({**_slim(t, gstore), "new": bool(f.get("new")), "found": f.get("found") or f.get("first", "")})
     hist = load(F_HISTORY, {})
+    cache_by = {x.get("id"): x for x in load(F_CACHE, [])}
     packs = []
     for tid, h in hist.items():
         gk, gi = _hist_guar(tid, h, gstore)
         packs.append({"id": tid, "number": h.get("number", ""), "name": h.get("name", ""), "org": h.get("org", ""),
-                      "deadline": h.get("deadline", ""), "date": h.get("date", ""), "gokz": gk, "goik": gi})
+                      "deadline": h.get("deadline", ""), "date": h.get("date", ""), "gokz": gk, "goik": gi,
+                      "url": h.get("url") or (cache_by.get(tid) or {}).get("url", "")})
     st = load(F_SETTINGS, {})
     return jsonify(t=time.time(), time=time.strftime("%d.%m.%Y %H:%M"), version=VERSION,
                    company=load(F_PROFILE, {}).get("company_name", ""),
