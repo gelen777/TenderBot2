@@ -91,10 +91,19 @@ class Query:
         return bool(self.words)
 
 
+def fleeting(w: str) -> str:
+    """Беглая гласная: уголь → угл (угля, углем), ремень → ремн, замок → замк. Нет — пустая строка."""
+    b = re.sub(r"[ое]([^аеиоуыэюяь])ь?$", r"\1", w)
+    return b if b != w and len(b) >= 3 else ""
+
+
 def _word_score(qs: str, qw: str, toks: list[str], stems_: list[str]) -> float:
     best = 0.0
     alts = [qs] + _syn(qs)
+    fl = fleeting(qw)
     for t, ts in zip(toks, stems_):
+        if fl and t.startswith(fl) and len(t) - len(fl) <= 3:   # «угля», но не «угловой»
+            best = max(best, 3.0)
         for i, a in enumerate(alts):
             k = 1.0 if i == 0 else 0.7
             if ts == a or t == qw:
@@ -154,7 +163,11 @@ def site_terms(text: str) -> list[str]:
     specific = [w for w in words if not any(stem(w).startswith(g) or g.startswith(stem(w)) for g in generic)] or words
     w = max(specific, key=len)
     s = stem(w)
-    return [s if len(s) >= 4 else w]
+    out = [s if len(s) >= 4 else w]
+    fl = fleeting(w)                 # сайт ищет подстроку: «угол» не найдёт «угля», поэтому спрашиваем и «угл»
+    if fl and fl not in out:
+        out.append(fl)
+    return out
 
 
 def highlight_terms(q: Query) -> list[str]:

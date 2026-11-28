@@ -1198,7 +1198,7 @@ async function find(){
   if($('#q').value.trim()) fetchSite('query');    // и дополнительно ищем на сайтах (старые и не попавшие в базу)
   else if(CAT&&CATS){const p=CAT.startsWith('p:')?CATS.presets.find(x=>'p:'+x.id===CAT):CATS.mine.find(x=>'u:'+x.name===CAT);
     if(p&&p.words&&p.words.length)fetchSite('query',p.words.filter(w=>w.length>=4).slice(0,5).join(', '))}
-  else{const st=await api('/api/status');if(st.cache_age_min==null||st.cache_age_min>60)fetchSite('refresh')}
+  else{const st=await api('/api/status');if(!st.running)fetchSite('refresh')}   // пустая строка — все свежие объявления со всех сайтов
 }
 let _autoRefreshed=false;
 async function openSearch(){loadSrc();await loadCatTiles();show();

@@ -70,7 +70,7 @@ function gb(t){let h='';const k=t.gokz,i=t.goik,base=+t.amount||0;
   return h}
 /* кнопка «Поиск» на клавиатуре телефона: прячем клавиатуру и ищем на портале (копия данных уже отфильтрована) */
 let _gs=0;function goSearch(){const now=Date.now();if(now-_gs<800)return;_gs=now;const q=$('#q');if(q){F.q=q.value;q.blur()}
-  if(!F.q.trim()){render2();return}live(0);setTimeout(()=>{const l=$('#live');if(l)l.scrollIntoView({behavior:'smooth',block:'start'})},150)}
+  if(!F.q.trim())render2();live(0);setTimeout(()=>{const l=$('#live');if(l)l.scrollIntoView({behavior:'smooth',block:'start'})},150)}
 function noGokz(t){return !(t.gokz&&['pct','sum'].includes(t.gokz.kind))}
 /* ГОКЗ/ГОИД с портала ЭГЗ — по карточке объявления, как на компьютере */
 function guarFrom(j){const g={};const n=v=>+v||0;
@@ -179,7 +179,7 @@ function siteOnKind(k){const S=sites();const x=S.find(v=>v.kind===k);return x?si
 /* поиск прямо с телефона на всех сайтах, которые телефон умеет читать сам: портал ЭГЗ и Tenders.kg */
 async function live(page){const q=F.q.trim();
   if(page===0){LIVE={q:F.q,items:[],page:0,more:false,busy:0,err:[],src:{}};
-    const jobs=[];if(siteOnKind('egz'))jobs.push(egzLive(0));if(siteOnKind('tenderskg'))jobs.push(tkLive(q));if(q)sites().filter(x=>x.kind==='popp'&&siteOn(x)).forEach(x=>{const h=hostOf(x.url);if(h==='zakupki.gov.kg'||h==='zakupki.okmot.kg')jobs.push(poppLive(h,x.name,q))});
+    const jobs=[];if(siteOnKind('egz'))jobs.push(egzLive(0));if(siteOnKind('tenderskg'))jobs.push(tkLive(q));sites().filter(x=>x.kind==='popp'&&siteOn(x)).forEach(x=>{const h=hostOf(x.url);if(h==='zakupki.gov.kg'||h==='zakupki.okmot.kg')jobs.push(poppLive(h,x.name,q))});
     if(!jobs.length){LIVE.err.push('Не отмечено ни одного сайта, который телефон читает сам (Портал ЭГЗ, Tenders.kg, Госзакупки КР, Муниципальные закупки). Нажмите «⚙ Выбрать».')}
     drawLive();await Promise.all(jobs);return}
   await egzLive(page)}
