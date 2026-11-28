@@ -1,6 +1,11 @@
-<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>TenderBot</title>
 <style>
+/* экран не должен уезжать вбок: ничего не шире экрана, длинные слова и адреса переносятся */
+html,body{max-width:100%;overflow-x:hidden;overscroll-behavior-x:none}
+.card,.sub,.n,.note,textarea,input{overflow-wrap:anywhere;max-width:100%;box-sizing:border-box}
+img,table,pre{max-width:100%}
+
 :root{--acc:#0f6e56;--acc2:#e3f1ec;--bg:#f3f5f2;--card:#fff;--ink:#17231f;--mut:#66756f;--line:#e2e7e3;--red:#b3261e;--red2:#fcebea;--warn:#a5520f;--warn2:#fdf3e7}
 @media(prefers-color-scheme:dark){:root{--acc:#3fb08c;--acc2:#16332b;--bg:#0f1513;--card:#18211e;--ink:#e6ece9;--mut:#93a39c;--line:#26312d;--red:#ff8a80;--red2:#3a1d1b;--warn:#f0a54a;--warn2:#33281a}}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 -apple-system,Roboto,"Segoe UI",sans-serif}
@@ -492,4 +497,7 @@ function closeSh(){$('#sh').classList.remove('on')}
 function sendCmd(){const v=$('#cmd').value.trim();if(!v){toast('Напишите указание');return}add({type:'note',text:v})}
 document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>{TAB=b.dataset.t;render()});
 load();render();
+
+/* если экран всё-таки сдвинулся вбок — вернуть */
+addEventListener('scroll',()=>{if(scrollX)scrollTo(0,scrollY)},{passive:true});
 </script></body></html>

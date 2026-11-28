@@ -716,7 +716,8 @@ paintLook(lookFromStore());
   <div class="card"><h2>Проверка итогов</h2>
     <label class="chk"><input type="checkbox" id="nWatch" onchange="saveNotif()"> Следить за вскрытием и итогами тендеров, на которые готовил пакет</label>
     <label class="chk pc-only"><input type="checkbox" id="nBg" onchange="saveNotif()"> Продолжать проверку, когда окно программы закрыто (программа работает в фоне, пока ждёт итоги)</label>
-    <label class="chk pc-only" id="nAutoRow"><input type="checkbox" id="nAuto" onchange="setAutostart(this.checked)"> Запускать проверку вместе с Windows (без окна) — чтобы итоги проверялись, даже если вы не открывали программу</label>
+    <label class="chk pc-only" id="nAutoRow"><input type="checkbox" id="nAuto" onchange="setAutostart(this.checked)"> Запускать TenderBot вместе с Windows (без окна) — автопоиск, итоги и связь с телефоном работают, даже если вы не открывали программу</label>
+    <label class="chk pc-only" id="nAwakeRow"><input type="checkbox" id="nAwake" onchange="api('/api/keep_awake',{on:this.checked}).then(r=>toast(r.on?'Компьютер не будет засыпать, пока работает TenderBot ✓':'Компьютер может засыпать как обычно'))"> Не давать компьютеру засыпать, пока работает TenderBot — телефон всегда на связи (экран при этом может гаснуть)</label>
     <div class="sub" style="margin-top:6px">Проверка идёт только после срока подачи заявок и до появления итогов (не дольше 45 дней). На сайт ничего не отправляется — программа только смотрит опубликованные протоколы.</div></div>
   <div class="g2">
     <div class="card"><h2>📱 Приложение на телефоне</h2>
@@ -2306,7 +2307,7 @@ async function winClose(id){$('#winbg').style.display='none';await api('/api/not
 async function loadNotif(){
   $('#nWatch').checked=S.watch_results!==false;$('#nBg').checked=S.bg_run!==false;
   $('#tgState').innerHTML=S.tg_connected?'<span class="dl ok">✓ Telegram подключён</span>':'<span class="sub">Не подключён</span>';$('#tgOff').style.display=S.tg_connected?'':'none';
-  try{const a=await api('/api/autostart');$('#nAuto').checked=a.on;$('#nAutoRow').style.display=a.windows?'':'none'}catch(e){}
+  try{const a=await api('/api/autostart');$('#nAuto').checked=a.on;$('#nAutoRow').style.display=a.windows?'':'none';$('#nAwake').checked=a.awake!==false;$('#nAwakeRow').style.display=a.windows?'':'none'}catch(e){}
   const r=await api('/api/notify');$('#notifList').innerHTML=r.items.slice().reverse().map(n=>`<div style="padding:6px 0;border-bottom:1px solid var(--line)"><b>${esc(n.title)}</b> <span class="sub">${esc(n.time)}</span><div>${esc(n.text)}</div></div>`).join('')||'Пока не было'}
 async function saveNotif(){S.watch_results=$('#nWatch').checked;S.bg_run=$('#nBg').checked;const {_filesOk,tg_connected,...body}=S;await api('/api/settings',body);toast('Сохранено ✓')}
 async function setAutostart(on){const r=await api('/api/autostart',{on});$('#nAuto').checked=!!r.on;toast(r.on?'Проверка будет запускаться вместе с Windows ✓':(on?'Не получилось: '+(r.err||r.error||''):'Автозапуск выключен'))}

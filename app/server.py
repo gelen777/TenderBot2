@@ -3375,7 +3375,35 @@ def autostart():
 @app.get("/api/autostart")
 def autostart_get():
     return jsonify(on=sys.platform.startswith("win") and os.path.exists(_startup_link()),
-                   windows=sys.platform.startswith("win"))
+                   windows=sys.platform.startswith("win"), awake=load(F_SETTINGS, {}).get("keep_awake", True))
+
+
+def _awake_apply():
+    """Пока программа работает — Windows не уходит в сон (экран гаснуть может), чтобы телефон всегда был на связи."""
+    if not sys.platform.startswith("win"):
+        return
+    try:
+        import ctypes
+        on = load(F_SETTINGS, {}).get("keep_awake", True)
+        ES_CONTINUOUS, ES_SYSTEM_REQUIRED, ES_AWAYMODE = 0x80000000, 0x00000001, 0x00000040
+        ctypes.windll.kernel32.SetThreadExecutionState(ES_CONTINUOUS | (ES_SYSTEM_REQUIRED | ES_AWAYMODE if on else 0))
+    except Exception:
+        pass
+
+
+def _awake_loop():
+    while True:
+        _awake_apply()
+        time.sleep(60)
+
+
+@app.post("/api/keep_awake")
+def keep_awake():
+    st = load(F_SETTINGS, {})
+    st["keep_awake"] = bool((request.json or {}).get("on"))
+    save(F_SETTINGS, st)
+    _awake_apply()
+    return jsonify(ok=True, on=st["keep_awake"])
 
 
 
@@ -4479,6 +4507,7 @@ def main():
     threading.Thread(target=results_loop, daemon=True).start()
     threading.Thread(target=_beacon_loop, daemon=True).start()
     threading.Thread(target=update_loop, daemon=True).start()
+    threading.Thread(target=_awake_loop, daemon=True).start()
     threading.Thread(target=license_loop, daemon=True).start()
     phone_access()
     try:
