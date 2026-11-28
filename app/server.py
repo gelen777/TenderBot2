@@ -3326,6 +3326,59 @@ def search_stop():
     return jsonify(ok=True, stopping=False)
 
 
+_prep_lock = threading.Lock()
+
+
+def _phone_prepare(a, txt=""):
+    """«Подготовить документы» с телефона: компьютер сам открывает объявление, берёт выбранные лоты
+    (цена = плановая сумма, как подставляет окно подготовки на ПК) и формирует пакет. Подписывает и подаёт — человек."""
+    tid = a.get("tid", "")
+    t0 = a.get("t") or {}
+    name = t0.get("name") or tid
+    c = app.test_client()
+    with _prep_lock:
+        try:
+            cache = load(F_CACHE, [])
+            if not any(x["id"] == tid for x in cache):
+                if not t0.get("url"):
+                    raise RuntimeError("объявления нет в базе компьютера")
+                cache.append({k: v for k, v in t0.items() if not k.startswith("_")} | {"id": tid})
+                save(F_CACHE, cache)
+            state["detail_log"] = f"📱 Готовлю документы: {name}"
+            r = c.get(f"/api/detail/{tid}")
+            t = r.get_json() or {}
+            if r.status_code != 200:
+                raise RuntimeError(t.get("error") or f"код {r.status_code}")
+            det = t.get("detail") or {}
+            want = {str(x).strip() for x in (a.get("lots") or []) if str(x).strip()}
+            lots = []
+            for i, l in enumerate(det.get("lots") or []):
+                num = str(l.get("number") or i + 1).strip()
+                if want and num not in want:
+                    continue
+                amt = float(l.get("amount") or 0)
+                lots.append({"number": num, "name": l.get("name", ""), "qty": l.get("qty") or 1, "unit": l.get("unit") or "шт",
+                             "price": amt, "planned": amt})
+            if not lots:
+                lots = [{"number": "1", "name": t.get("name", ""), "qty": 1, "unit": "компл.",
+                         "price": float(t.get("amount") or 0), "planned": float(t.get("amount") or 0)}]
+            r = c.post(f"/api/prepare/{tid}", json={"lots": lots, "gopp": t.get("gopp_prefill") or {}, "download": True})
+            j = r.get_json() or {}
+            if r.status_code != 200 or j.get("error"):
+                raise RuntimeError(j.get("error") or f"код {r.status_code}")
+            push_notice("phone", tid, "📱 Пакет документов готов (заказан с телефона)",
+                        f"{name}. Лотов: {len(lots)}. Цены поставлены плановые — проверьте и исправьте перед подачей."
+                        + (f" Указание: {txt}" if txt else ""))
+            notify(f"📱 Пакет документов готов: {name}")
+        except Exception as e:
+            traceback.print_exc()
+            push_notice("phone", tid, "📱 С телефона: подготовить документы — не получилось",
+                        f"{name}: {e}. Откройте тендер на компьютере и нажмите «Подготовить документы»." + (f" Указание: {txt}" if txt else ""))
+            notify(f"📱 Не удалось подготовить документы: {name} — {e}")
+        finally:
+            state["detail_log"] = ""
+
+
 @app.post("/api/phone/sync")
 def phone_sync():
     """Указания, сделанные на телефоне без компьютера: выполняем по порядку, каждое — один раз."""
@@ -3395,14 +3448,14 @@ def phone_sync():
                 txt = (a.get("text") or "").strip()[:1000]
                 if typ == "prepare":
                     t = a.get("t") or {}
-                    push_notice("phone", a.get("tid", ""), "📱 С телефона: подготовить документы",
-                                f"{t.get('name', '')} — {t.get('org', '')}" + (f". {txt}" if txt else ""))
                     fav = load(F_FAV, {})
                     if a.get("tid") and a["tid"] not in fav:
                         c.post(f"/api/fav/{a['tid']}", json={"note": "📱 подготовить документы"})
+                    threading.Thread(target=_phone_prepare, args=(a, txt), daemon=True).start()
+                    msg = "компьютер готовит пакет документов — он появится во вкладке «Пакеты»"
                 elif txt:
                     push_notice("phone", a.get("tid", ""), "📱 Указание с телефона", txt)
-                msg = "передано на компьютер"
+                msg = msg or "передано на компьютер"
         except Exception as e:
             msg = f"не получилось: {e}"
         done.append(aid)
