@@ -67,8 +67,25 @@ final class GitHubUpdate {
         return false;
     }
 
-    /** {version, apk:{name,url}, sums} последнего релиза. */
+    /** Основной способ: latest.json в репозитории (контрольная сумма внутри), файлы — в папке files/. */
+    static JSONObject manifest() throws Exception {
+        String raw = "https://raw.githubusercontent.com/" + REPO + "/main/";
+        JSONObject j = new JSONObject(new String(get(raw + "latest.json?t=" + (System.currentTimeMillis() / 300000), 200000), "UTF-8"));
+        JSONObject r = new JSONObject().put("version", ver(j.optString("version")));
+        JSONObject a = j.optJSONObject("apk");
+        if (a != null && a.optString("sha256").matches("[0-9a-fA-F]{64}"))
+            r.put("apk", new JSONObject().put("name", a.optString("name")).put("sha256", a.optString("sha256").toLowerCase())
+                    .put("url", raw + "files/" + java.net.URLEncoder.encode(a.optString("name"), "UTF-8").replace("+", "%20")));
+        return r;
+    }
+
+    /** {version, apk:{name,url,sha256?}, sums?} последней версии. */
     static JSONObject latest() throws Exception {
+        try { JSONObject m = manifest(); if (m.optString("version").length() > 0) return m; } catch (Exception ignored) { }
+        return release();
+    }
+
+    static JSONObject release() throws Exception {
         JSONObject j = new JSONObject(new String(get("https://api.github.com/repos/" + REPO + "/releases/latest", 2000000), "UTF-8"));
         JSONObject r = new JSONObject().put("version", ver(j.optString("tag_name", j.optString("name"))));
         JSONArray as = j.optJSONArray("assets");
@@ -86,9 +103,9 @@ final class GitHubUpdate {
         if (!newer(r.optString("version"), current)) throw new Exception("новой версии нет (на GitHub " + r.optString("version") + ")");
         JSONObject apk = r.optJSONObject("apk");
         if (apk == null) throw new Exception("в релизе нет файла приложения");
-        if (!r.has("sums")) throw new Exception("в релизе нет SHA256SUMS.txt — без проверки не ставлю");
-        String want = null;
-        for (String line : new String(get(r.getString("sums"), 100000), "UTF-8").split("\\r?\\n")) {
+        String want = apk.optString("sha256", null);
+        if (want == null && !r.has("sums")) throw new Exception("в релизе нет SHA256SUMS.txt — без проверки не ставлю");
+        if (want == null) for (String line : new String(get(r.getString("sums"), 100000), "UTF-8").split("\\r?\\n")) {
             String[] p = line.trim().split("\\s+\\*?", 2);
             if (p.length == 2 && p[1].trim().equals(apk.getString("name")) && p[0].matches("[0-9a-fA-F]{64}")) want = p[0].toLowerCase();
         }

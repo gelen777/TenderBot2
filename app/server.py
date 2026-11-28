@@ -3625,7 +3625,7 @@ def fb_mine():
 # (без кода): gelen777/TenderBot-releases. В каждом релизе: TenderBot_Setup_<версия>.exe, TenderBot_<версия>.apk
 # и SHA256SUMS.txt. Программа скачивает файл только с github.com и ставит его только при совпадении SHA-256.
 UPDATE_REPO = "gelen777/TenderBot-releases"
-_GH_HOSTS = ("github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com")
+_GH_HOSTS = ("github.com", "raw.githubusercontent.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com")
 
 
 def _upd_repo():
@@ -3633,8 +3633,35 @@ def _upd_repo():
     return r if re.fullmatch(r"[\w.-]+/[\w.-]+", r) else UPDATE_REPO
 
 
+def _gh_manifest():
+    """Основной способ (с 1.28.5): в открытом репозитории лежит latest.json и файлы в папке files/ —
+    {version, notes, exe:{name,sha256,size}, apk:{name,sha256,size}}. Контрольные суммы — в самом latest.json."""
+    repo = _upd_repo()
+    raw = f"https://raw.githubusercontent.com/{repo}/main/"
+    r = requests.get(raw + "latest.json", timeout=20, params={"t": int(time.time() // 300)},
+                     headers={"User-Agent": "TenderBot/" + VERSION, "Cache-Control": "no-cache"})
+    if r.status_code == 404:
+        return None
+    r.raise_for_status()
+    j = r.json()
+    ver = ".".join(str(x) for x in _ver_tuple(j.get("version", "")))
+    if not ver:
+        return None
+    f = lambda k: (j.get(k) and re.fullmatch(r"[0-9a-fA-F]{64}", j[k].get("sha256", "")) and
+                   {"name": j[k]["name"], "url": raw + "files/" + requests.utils.quote(j[k]["name"]),
+                    "size": j[k].get("size", 0), "sha256": j[k]["sha256"].lower()}) or None
+    return {"version": ver, "notes": (j.get("notes") or "").strip(), "page": f"https://github.com/{repo}",
+            "exe": f("exe"), "apk": f("apk"), "sums": None}
+
+
 def _gh_latest():
-    """Последний релиз на GitHub → {version, notes, exe, apk, sums, page} или None."""
+    """Последняя версия на GitHub: latest.json в репозитории, иначе — раздел Releases."""
+    try:
+        m = _gh_manifest()
+        if m:
+            return m
+    except Exception:
+        pass
     r = requests.get(f"https://api.github.com/repos/{_upd_repo()}/releases/latest", timeout=20,
                      headers={"Accept": "application/vnd.github+json", "User-Agent": "TenderBot/" + VERSION})
     if r.status_code == 404:
@@ -3671,6 +3698,16 @@ def _gh_fetch_verified(rel, kind, folder):
     asset = rel.get(kind)
     if not asset:
         raise RuntimeError("в релизе нет файла " + kind)
+    if asset.get("sha256"):
+        data = _gh_get(asset["url"])
+        if hashlib.sha256(data).hexdigest() != asset["sha256"]:
+            raise RuntimeError("файл с GitHub не совпал с контрольной суммой — не устанавливаю")
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, asset["name"])
+        with open(path + ".part", "wb") as f:
+            f.write(data)
+        os.replace(path + ".part", path)
+        return path
     if not rel.get("sums"):
         raise RuntimeError("в релизе нет SHA256SUMS.txt — без проверки ставить нельзя")
     sums = {}
@@ -3701,7 +3738,7 @@ def check_update(force=False):
         rel = _gh_latest()
         if rel and _ver_tuple(rel["version"]) > _ver_tuple(VERSION):
             data = {"newer": True, "source": "github", "version": rel["version"], "notes": rel["notes"],
-                    "url": rel["page"], "size": (rel.get("exe") or {}).get("size", 0), "can_install": bool(rel.get("exe") and rel.get("sums"))}
+                    "url": rel["page"], "size": (rel.get("exe") or {}).get("size", 0), "can_install": bool(rel.get("exe") and (rel.get("sums") or rel["exe"].get("sha256")))}
         _upd["gh"] = rel
         _upd["err"] = ""
     except Exception as e:
