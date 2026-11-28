@@ -755,7 +755,7 @@ def _all_keywords(settings, extra):
 def run_search(settings, query="", mode="refresh"):
     """mode=query — поиск по словам пользователя через поиск сайта;
     mode=refresh — свежие объявления + поиск сайта по словам активных категорий."""
-    state.update(running=True, error="", warn="", log="Запуск…", report={})
+    state.update(running=True, error="", warn="", log="Запуск…", report={}, query=query if mode == "query" else "")
     scraper.STOP.clear()
     try:
         terms = []
@@ -814,7 +814,39 @@ def run_search(settings, query="", mode="refresh"):
         state.update(error=msg, log="Ошибка поиска")
     finally:
         state["running"] = False
+        try:
+            _phone_search_done(query, mode)
+        except Exception:
+            traceback.print_exc()
         _run_queued()
+
+
+F_PSEARCH = os.path.join(DATA, "phone_search.json")
+
+
+def _phone_search_done(query, mode):
+    """Поиск, заказанный с телефона, закончился — запоминаем найденное, телефон покажет его во вкладке «Указания»."""
+    ps = load(F_PSEARCH, {})
+    if mode != "query" or not ps.get("q") or ps.get("done") or ps["q"].strip().lower() != (query or "").strip().lower():
+        return
+    q = search.Query(query)
+    now = datetime.now()
+    hits = []
+    for t in load(F_CACHE, []):
+        try:
+            if not _is_open(t, now):
+                continue
+        except Exception:
+            pass
+        sc, _ = search.matches(t, q)
+        if not sc:
+            sc, _ = search.matches({"name": t.get("org", "")}, q)
+        if sc:
+            hits.append((sc, t["id"]))
+    hits.sort(key=lambda x: -x[0])
+    ps.update(done=time.strftime("%d.%m.%Y %H:%M"), ids=[i for _, i in hits[:150]], log=state.get("log", ""), error=state.get("error", ""))
+    save(F_PSEARCH, ps)
+    notify(f"📱 Поиск с телефона «{ps['q']}» готов: найдено {len(hits)}")
 
 
 def _run_queued():
@@ -3158,6 +3190,15 @@ def _phone_sites():
     return out
 
 
+def _phone_psearch(gstore):
+    ps = load(F_PSEARCH, {})
+    if not ps.get("q"):
+        return None
+    by = {t["id"]: t for t in load(F_CACHE, [])}
+    items = [_slim(by[i], gstore) for i in ps.get("ids", []) if i in by]
+    return {"q": ps["q"], "asked": ps.get("asked", ""), "done": ps.get("done", ""), "error": ps.get("error", ""), "items": items}
+
+
 @app.get("/api/phone/snapshot")
 def phone_snapshot():
     """Всё, что телефон показывает, когда компьютер выключен: объявления, избранное, находки, пакеты."""
@@ -3194,6 +3235,7 @@ def phone_snapshot():
                    finds=finds[::-1], packs=packs[::-1],
                    cats=[c.get("name") for c in (st.get("categories") or []) if c.get("name")],
                    sites=_phone_sites(), openings=_phone_openings(), searching=bool(state.get("running")),
+                   search_log=state.get("log", "") if state.get("running") else "", psearch=_phone_psearch(gstore),
                    apk=(lambda b: {"version": b[1]} if b else None)(_apk_pick()))
 
 
@@ -3241,8 +3283,17 @@ def phone_sync():
             elif typ == "search":
                 q = (a.get("q") or "").strip()
                 if q:
-                    c.post("/api/search", json={"query": q, "mode": "query"})
-                    msg = f"поиск «{q}» запущен на компьютере"
+                    save(F_PSEARCH, {"q": q, "asked": time.strftime("%d.%m.%Y %H:%M"), "done": "", "ids": []})
+                    if state["running"]:
+                        state["_queued"] = (q, "query")
+                        msg = f"поиск «{q}»: компьютер сейчас занят другим поиском — начнёт сразу после него"
+                    else:
+                        state.update(running=True, query=q, log=f"📱 Поиск с телефона: «{q}»…")
+                        st = dict(DEFAULT_SETTINGS)
+                        st.update(load(F_SETTINGS, {}))
+                        threading.Thread(target=run_search, args=(st, q, "query"), daemon=True).start()
+                        msg = f"поиск «{q}» запущен на компьютере — результат придёт сюда, во вкладку «Указания»"
+                    notify(f"📱 С телефона: поиск «{q}»")
             elif typ == "site":
                 sid = a.get("sid", "")
                 if any(x.get("id") == sid for x in load(F_SITES, [])):

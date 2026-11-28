@@ -1218,6 +1218,9 @@ async function fetchSite(mode,words){
 }
 async function stopSearch(){const b=$('#btnStop');b.disabled=true;b.textContent='⏹ Останавливаю…';await api('/api/search/stop',{});poll()}
 function setStatus(t,kind){$('#status').innerHTML=kind?`<div class="note ${kind}" style="margin:0">${t}</div>`:esc(t)}
+/* поиск, запущенный с телефона или автопоиском: окно само показывает ход и результат */
+setInterval(async()=>{if(window._pollT&&ST&&ST.running)return;try{const st=await api('/api/status');
+  if(st.running&&!(ST&&ST.running)){ST=st;if(st.query&&$('#q')&&!$('#q').value)$('#q').value=st.query;$('#prog')&&($('#prog').style.display='');poll()}}catch(e){}},5000);
 async function poll(){
   const st=await api('/api/status');ST=st;
   if(st.error)setStatus(`<b>Не удалось загрузить объявления</b>${esc(st.error)}`,'err');
