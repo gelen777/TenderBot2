@@ -616,19 +616,27 @@ public class MainActivity extends Activity {
                 try {
                     android.content.SharedPreferences p = Link.prefs(getApplicationContext());
                     String base = p.getString("last_base", ""), token = p.getString("token", "");
-                    if (base.isEmpty() || token.isEmpty()) throw new Exception("нет связи с компьютером — обновление берётся с него");
-                    java.net.HttpURLConnection con = (java.net.HttpURLConnection) new java.net.URL(base + "/TenderBot.apk").openConnection();
-                    con.setConnectTimeout(10000);
-                    con.setReadTimeout(60000);
-                    con.setRequestProperty("Cookie", "tbk=" + token);
-                    if (con.getResponseCode() != 200) throw new Exception("компьютер не отдал файл (код " + con.getResponseCode() + ")");
                     java.io.File dir = getExternalCacheDir() != null ? getExternalCacheDir() : getCacheDir();
                     java.io.File f = new java.io.File(dir, "TenderBot_update.apk");
-                    java.io.InputStream in = con.getInputStream();
-                    java.io.FileOutputStream out = new java.io.FileOutputStream(f);
-                    byte[] b = new byte[16384]; int n;
-                    while ((n = in.read(b)) > 0) out.write(b, 0, n);
-                    out.close(); in.close();
+                    String pcErr = null;
+                    if (!base.isEmpty() && !token.isEmpty()) {
+                        try {
+                            java.net.HttpURLConnection con = (java.net.HttpURLConnection) new java.net.URL(base + "/TenderBot.apk").openConnection();
+                            con.setConnectTimeout(10000);
+                            con.setReadTimeout(60000);
+                            con.setRequestProperty("Cookie", "tbk=" + token);
+                            if (con.getResponseCode() != 200) throw new Exception("компьютер не отдал файл (код " + con.getResponseCode() + ")");
+                            java.io.InputStream in = con.getInputStream();
+                            java.io.FileOutputStream out = new java.io.FileOutputStream(f);
+                            byte[] b = new byte[16384]; int n;
+                            while ((n = in.read(b)) > 0) out.write(b, 0, n);
+                            out.close(); in.close();
+                        } catch (Exception e) { pcErr = e.getMessage(); }
+                    } else pcErr = "нет связи с компьютером";
+                    if (pcErr != null) {   // компьютера нет — берём с GitHub (с проверкой SHA-256)
+                        try { GitHubUpdate.download(appVersion(), f); }
+                        catch (Exception e) { throw new Exception(pcErr + "; GitHub: " + e.getMessage()); }
+                    }
                     f.setReadable(true, false);
                     Intent i = new Intent(Intent.ACTION_VIEW);
                     i.setDataAndType(Uri.fromFile(f), "application/vnd.android.package-archive");
@@ -637,6 +645,20 @@ public class MainActivity extends Activity {
                     res = "{\"ok\":true}";
                 } catch (Exception e) {
                     try { res = new org.json.JSONObject().put("error", String.valueOf(e.getMessage())).toString(); } catch (Exception x) { res = "{\"error\":\"ошибка\"}"; }
+                }
+                final String js = "window.__cb(" + org.json.JSONObject.quote(id) + "," + org.json.JSONObject.quote(res) + ")";
+                runOnUiThread(new Runnable() { @Override public void run() { if (web != null && local) web.evaluateJavascript(js, null); } });
+            } }).start();
+        }
+        /** Есть ли на GitHub версия новее установленной: {"version":"1.27.9","newer":true} или {"error":...}. */
+        @JavascriptInterface public void ghCheck(final String id) {
+            new Thread(new Runnable() { @Override public void run() {
+                String res;
+                try {
+                    org.json.JSONObject r = GitHubUpdate.latest();
+                    res = new org.json.JSONObject().put("version", r.optString("version")).put("newer", GitHubUpdate.newer(r.optString("version"), appVersion())).toString();
+                } catch (Exception e) {
+                    try { res = new org.json.JSONObject().put("error", String.valueOf(e.getMessage())).toString(); } catch (Exception x) { res = "{}"; }
                 }
                 final String js = "window.__cb(" + org.json.JSONObject.quote(id) + "," + org.json.JSONObject.quote(res) + ")";
                 runOnUiThread(new Runnable() { @Override public void run() { if (web != null && local) web.evaluateJavascript(js, null); } });

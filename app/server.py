@@ -3428,24 +3428,161 @@ def fb_mine():
     return jsonify(items=list(reversed(mine)))
 
 
+# ---------------------------------------------------------------- обновления через GitHub (с 1.27.9)
+# Код проекта в закрытом репозитории; готовые установщики публикуются в ОТКРЫТОМ репозитории только с релизами
+# (без кода): gelen777/TenderBot-releases. В каждом релизе: TenderBot_Setup_<версия>.exe, TenderBot_<версия>.apk
+# и SHA256SUMS.txt. Программа скачивает файл только с github.com и ставит его только при совпадении SHA-256.
+UPDATE_REPO = "gelen777/TenderBot-releases"
+_GH_HOSTS = ("github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com")
+
+
+def _upd_repo():
+    r = (load(F_SETTINGS, {}).get("update_repo") or UPDATE_REPO).strip().strip("/")
+    return r if re.fullmatch(r"[\w.-]+/[\w.-]+", r) else UPDATE_REPO
+
+
+def _gh_latest():
+    """Последний релиз на GitHub → {version, notes, exe, apk, sums, page} или None."""
+    r = requests.get(f"https://api.github.com/repos/{_upd_repo()}/releases/latest", timeout=20,
+                     headers={"Accept": "application/vnd.github+json", "User-Agent": "TenderBot/" + VERSION})
+    if r.status_code == 404:
+        return None
+    r.raise_for_status()
+    j = r.json()
+    ver = ".".join(str(x) for x in _ver_tuple(j.get("tag_name") or j.get("name") or ""))
+    if not ver:
+        return None
+    a = {x["name"]: x for x in j.get("assets") or []}
+    pick = lambda rx: next((v for k, v in a.items() if re.fullmatch(rx, k, re.I)), None)
+    exe, apk, sums = pick(r"TenderBot_Setup.*\.exe"), pick(r"TenderBot_\d.*\.apk"), pick(r"SHA256SUMS(\.txt)?")
+    return {"version": ver, "notes": (j.get("body") or "").strip(), "page": j.get("html_url", ""),
+            "exe": exe and {"name": exe["name"], "url": exe["browser_download_url"], "size": exe.get("size", 0)},
+            "apk": apk and {"name": apk["name"], "url": apk["browser_download_url"], "size": apk.get("size", 0)},
+            "sums": sums and sums["browser_download_url"]}
+
+
+def _gh_get(url, timeout=300):
+    from urllib.parse import urlparse
+    if urlparse(url).scheme != "https" or not any(urlparse(url).hostname == h or (urlparse(url).hostname or "").endswith("." + h) for h in _GH_HOSTS):
+        raise RuntimeError("адрес обновления не с GitHub")
+    r = requests.get(url, timeout=timeout, headers={"User-Agent": "TenderBot/" + VERSION}, allow_redirects=True)
+    from urllib.parse import urlparse as up
+    if not any((up(r.url).hostname or "") == h or (up(r.url).hostname or "").endswith("." + h) for h in _GH_HOSTS):
+        raise RuntimeError("GitHub перенаправил на чужой адрес")
+    r.raise_for_status()
+    return r.content
+
+
+def _gh_fetch_verified(rel, kind, folder):
+    """Скачивает exe/apk из релиза, сверяет SHA-256 с SHA256SUMS.txt; без совпадения файл не сохраняется."""
+    import hashlib
+    asset = rel.get(kind)
+    if not asset:
+        raise RuntimeError("в релизе нет файла " + kind)
+    if not rel.get("sums"):
+        raise RuntimeError("в релизе нет SHA256SUMS.txt — без проверки ставить нельзя")
+    sums = {}
+    for line in _gh_get(rel["sums"], 30).decode("utf-8", "replace").splitlines():
+        m = re.match(r"([0-9a-fA-F]{64})\s+\*?(.+)$", line.strip())
+        if m:
+            sums[m.group(2).strip()] = m.group(1).lower()
+    want = sums.get(asset["name"])
+    if not want:
+        raise RuntimeError("в SHA256SUMS.txt нет строки для " + asset["name"])
+    data = _gh_get(asset["url"])
+    if hashlib.sha256(data).hexdigest() != want:
+        raise RuntimeError("файл с GitHub не совпал с контрольной суммой — не устанавливаю")
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, asset["name"])
+    with open(path + ".part", "wb") as f:
+        f.write(data)
+    os.replace(path + ".part", path)
+    return path
+
+
 def check_update(force=False):
     if not force and time.time() - _upd["t"] < 6 * 3600:
         return _upd["data"]
-    url = _act_url()
     _upd["t"] = time.time()
-    if not url:
-        return None
+    data = None
     try:
-        j = requests.get(url + "/api/update", params={"v": VERSION}, timeout=20).json()
-        _upd["data"] = j if j.get("newer") else None
-    except Exception:
-        pass
-    return _upd["data"]
+        rel = _gh_latest()
+        if rel and _ver_tuple(rel["version"]) > _ver_tuple(VERSION):
+            data = {"newer": True, "source": "github", "version": rel["version"], "notes": rel["notes"],
+                    "url": rel["page"], "size": (rel.get("exe") or {}).get("size", 0), "can_install": bool(rel.get("exe") and rel.get("sums"))}
+        _upd["gh"] = rel
+        _upd["err"] = ""
+    except Exception as e:
+        _upd["err"] = f"GitHub не ответил: {e}"
+    url = _act_url()
+    if not data and url:   # запасной путь — свой сервер обновлений (если настроен)
+        try:
+            j = requests.get(url + "/api/update", params={"v": VERSION}, timeout=20).json()
+            data = j if j.get("newer") else None
+        except Exception:
+            pass
+    _upd["data"] = data
+    _phone_apk_from_github()
+    return data
+
+
+def _phone_apk_from_github():
+    """Есть на GitHub приложение новее, чем лежит на компьютере, — скачиваем его в «Загрузки» (с проверкой SHA-256),
+    тогда телефон при связи предложит «Обновить» (см. _apk_pick)."""
+    rel = _upd.get("gh")
+    try:
+        if not rel or not rel.get("apk"):
+            return
+        have = _apk_pick()
+        if have and have[0] >= _ver_tuple(rel["version"]):
+            return
+        dl = os.path.join(os.path.expanduser("~"), "Downloads")
+        p = _gh_fetch_verified(rel, "apk", dl)
+        want = os.path.join(dl, f"TenderBot_{rel['version']}.apk")
+        if p != want:
+            os.replace(p, want)
+        log(f"📱 С GitHub скачано приложение для телефона {rel['version']}")
+    except Exception as e:
+        _upd["apk_err"] = str(e)
+
+
+_inst = {"state": "", "msg": ""}
+
+
+@app.post("/api/update/install")
+def update_install():
+    """Кнопка «Скачать и установить»: качает установщик с GitHub, сверяет SHA-256 и открывает его.
+    Установку подтверждает пользователь (Windows / мастер установки); программа закроется сама."""
+    if _inst["state"] == "work":
+        return jsonify(ok=True, state="work")
+    rel = _upd.get("gh")
+    if not rel or _ver_tuple(rel["version"]) <= _ver_tuple(VERSION):
+        return jsonify(ok=False, error="Новой версии на GitHub нет"), 400
+
+    def work():
+        _inst.update(state="work", msg=f"Скачиваю версию {rel['version']} с GitHub…")
+        try:
+            p = _gh_fetch_verified(rel, "exe", os.path.join(DATA, "updates"))
+            _inst.update(state="run", msg="Проверено ✓ Открываю установщик — следуйте его шагам, программа закроется сама.")
+            if sys.platform.startswith("win"):
+                os.startfile(p)  # noqa
+            else:
+                _inst.update(state="done", msg="Файл скачан и проверен: " + p)
+        except Exception as e:
+            _inst.update(state="error", msg=f"Не получилось: {e}")
+    threading.Thread(target=work, daemon=True).start()
+    return jsonify(ok=True, state="work")
+
+
+@app.get("/api/update/install")
+def update_install_status():
+    return jsonify(**_inst)
 
 
 @app.get("/api/update")
 def api_update():
-    return jsonify(update=check_update(force=request.args.get("force") == "1"), version=VERSION)
+    return jsonify(update=check_update(force=request.args.get("force") == "1"), version=VERSION,
+                   repo=_upd_repo(), error=_upd.get("err", ""))
 
 
 def update_loop():

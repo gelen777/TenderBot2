@@ -157,9 +157,15 @@ function siteGo(i){const x=sites()[i],q=F.q.trim();
 function vt(v){return (v||'').split(/\D+/).filter(Boolean).slice(0,3).map(Number)}
 function newer(a,b){const x=vt(a),y=vt(b);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)>(y[i]||0)}return false}
 let UPD='';
-function updCard(){let me='';try{me=TB.appVersion?TB.appVersion():''}catch(e){}const pc=D.apk&&D.apk.version;
+let GH=null;
+function ghCheck(){if(!TB.ghCheck)return;let last=0;try{last=+localStorage.getItem('tb_ghchk')||0}catch(e){}
+  if(Date.now()-last<6*3600e3){try{GH=JSON.parse(localStorage.getItem('tb_gh')||'null')}catch(e){}return}
+  const id='g'+(++cbn);CB[id]=txt=>{let j={};try{j=JSON.parse(txt)}catch(e){}if(j.version){GH=j;try{localStorage.setItem('tb_gh',txt);localStorage.setItem('tb_ghchk',Date.now())}catch(e){}render2safe()}};TB.ghCheck(id)}
+setTimeout(ghCheck,3000);
+function updCard(){let me='';try{me=TB.appVersion?TB.appVersion():''}catch(e){}let pc=D.apk&&D.apk.version,src='pc';
+  if(GH&&GH.version&&me&&newer(GH.version,me)&&(!pc||newer(GH.version,pc))){pc=GH.version;src='gh'}
   if(!pc||!me||!newer(pc,me))return '';
-  return `<div class="card" style="border-color:var(--acc);display:flex;gap:10px;align-items:center"><div style="flex:1"><div class="n">⬆ Есть новая версия ${esc(pc)}</div><div class="sub">У вас ${esc(me)}. Файл возьмётся с вашего компьютера, Android попросит подтвердить установку.${UPD?' '+UPD:''}</div></div>
+  return `<div class="card" style="border-color:var(--acc);display:flex;gap:10px;align-items:center"><div style="flex:1"><div class="n">⬆ Есть новая версия ${esc(pc)}</div><div class="sub">У вас ${esc(me)}. ${src==='gh'?'Файл скачается с GitHub и проверится по контрольной сумме':'Файл возьмётся с вашего компьютера (если его нет на связи — с GitHub)'}, Android попросит подтвердить установку.${UPD?' '+UPD:''}</div></div>
     <button class="btn sm" onclick="doUpdate()">Обновить</button></div>`}
 function doUpdate(){UPD='⏳ скачиваю…';render2safe();const id='u'+(++cbn);CB[id]=txt=>{let j={};try{j=JSON.parse(txt)}catch(e){}UPD=j.error?'Не получилось: '+esc(j.error):'Откроется установка — нажмите «Установить».';render2safe()};TB.update(id)}
 function sitesCard(){const S=sites(),q=F.q.trim(),n=S.filter(siteOn).length;

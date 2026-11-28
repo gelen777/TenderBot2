@@ -276,7 +276,11 @@ body:not(.solo) .solo-only{display:none!important}
   .fwrap td{display:block;border:0;padding:0;background:none!important}.fwrap td:nth-child(1){grid-row:1/span 4}.fwrap td:nth-child(2),.fwrap td:nth-child(3),.fwrap td:nth-child(7){grid-column:2/4;max-width:none}
   .fwrap td:nth-child(7) .btn{white-space:normal}}
 .reswrap{container-type:inline-size;overflow-x:auto}
-#res td:nth-child(7){width:1%}#res td:nth-child(7) .btn{white-space:nowrap}
+#res td:nth-child(7){width:1%}#res td:nth-child(7) .btn{white-space:normal;line-height:1.25;min-width:118px;max-width:150px;text-align:center}
+/* кнопка «Подготовить документы» всегда видна у правого края, даже если таблица шире окна */
+#res td:nth-child(7){position:sticky;right:0;background:var(--card);box-shadow:-10px 0 10px -8px rgba(0,0,0,.12)}
+#res td:nth-child(2),#res td:nth-child(3){overflow-wrap:anywhere}
+.reswrap table{min-width:0}
 @container (max-width:980px){
   #p-search th:nth-child(4),#res td:nth-child(4){display:none}
   #res td:nth-child(3){max-width:170px}
@@ -1949,7 +1953,12 @@ async function fbList(){const r=await api('/api/feedback/mine');
 function renderUpd(u){const bar=$('#updBar');if(!u||!u.newer){bar.style.display='none';return}
   const mb=u.size?` · ${(u.size/1048576).toFixed(0)} МБ`:'';
   bar.innerHTML=`<div>🆕 <b>Доступна новая версия ${esc(u.version)}</b>${u.notes?` — ${esc(u.notes.split('\n')[0].slice(0,140))}`:''}<div class="sub">Скачайте и запустите установщик — он поставит новую версию поверх, ваши данные сохранятся${mb}.</div></div>
-    <a class="btn sm" href="${esc(u.url)}" target="_blank">Скачать обновление</a>`;bar.style.display='flex'}
+    ${u.can_install?`<button class="btn sm" id="updGo" onclick="updInstall()">⬇ Скачать и установить</button>`:`<a class="btn sm" href="${esc(u.url)}" target="_blank">Скачать обновление</a>`}`;bar.style.display='flex'}
+async function updInstall(){const b=$('#updGo');if(b){b.disabled=true;b.textContent='⏳ Скачиваю…'}
+  try{const r=await api('/api/update/install',{});if(!r.ok){toast(r.error||'Не получилось');if(b){b.disabled=false;b.textContent='⬇ Скачать и установить'}return}}catch(e){toast(String(e));return}
+  const t=setInterval(async()=>{let s={};try{s=await api('/api/update/install')}catch(e){}
+    const sub=$('#updBar .sub');if(sub&&s.msg)sub.textContent=s.msg;
+    if(s.state&&s.state!=='work'){clearInterval(t);if(b){b.disabled=s.state!=='error';b.textContent=s.state==='error'?'⬇ Повторить':'✓ Установщик открыт'}}},1500)}
 
 
 
@@ -2035,7 +2044,7 @@ async function loadSettingsPage(){applyLook();
   const st=await api('/api/status');const l=st.lic||{};$('#licTile').textContent=l.state==='free'?'сейчас бесплатно':(licBadge(l)||'оплата картой');
   $('#aboutBox').innerHTML=`Версия <b>${esc(st.version||'')}</b> · папка данных: <code>${esc(st.root||'')}</code>`;
   try{const b=await api('/api/backup/info');$('#bkDocsSize').textContent=b.docs_mb!=null?`(${b.docs_mb} МБ)`:''}catch(e){}}
-async function checkUpd(){const r=await api('/api/update?force=1');if(r.update&&r.update.newer){ST.update=r.update;renderUpd(r.update);toast('Есть новая версия '+r.update.version)}else toast('У вас последняя версия ✓')}
+async function checkUpd(){const r=await api('/api/update?force=1');if(r.update&&r.update.newer){ST.update=r.update;renderUpd(r.update);toast('Есть новая версия '+r.update.version)}else toast(r.error?('Проверить не удалось: '+r.error):'У вас последняя версия ✓ (GitHub: '+(r.repo||'')+')')}
 
 
 /* ---------- резервная копия ---------- */
