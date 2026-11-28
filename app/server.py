@@ -2530,6 +2530,32 @@ def search_sources(for_search=True):
     return out
 
 
+def _site_storage(site_id, url=""):
+    """localStorage сайта из окна «Войти / открыть» (там Портал ЭГЗ хранит вход) — только для адреса этого сайта."""
+    try:
+        d = crypto.secure_load(os.path.join(PROFILES, site_id, "tb_session.json"), {})
+        if not d or time.time() - d.get("t", 0) >= 7 * 86400:
+            return []
+        from urllib.parse import urlparse
+        host = (urlparse(url).hostname or "").removeprefix("www.")
+        out = []
+        for o in d.get("origins") or []:
+            oh = (urlparse(o.get("origin", "")).hostname or "").removeprefix("www.")
+            if host and (oh == host or oh.endswith("." + host) or host.endswith("." + oh)) and o.get("localStorage"):
+                out.append({"origin": o["origin"], "items": [[i.get("name"), i.get("value")] for i in o["localStorage"] if i.get("name")]})
+        return out
+    except Exception:
+        return []
+
+
+def _site_login_time(site_id):
+    try:
+        d = crypto.secure_load(os.path.join(PROFILES, site_id, "tb_session.json"), {})
+        return time.strftime("%d.%m.%Y %H:%M", time.localtime(d["t"])) if d.get("t") else ""
+    except Exception:
+        return ""
+
+
 def _site_cookies(site_id):
     """Сохранённый вход на сайт (из окна «Войти / открыть») — чтобы искать и под вашим аккаунтом."""
     try:
@@ -3115,9 +3141,20 @@ def _phone_sites():
         # и сразу убирает из файла копии; пароли не передаются
         ck = [{k: c.get(k) for k in ("name", "value", "domain", "path", "secure") if c.get(k) is not None}
               for c in _site_cookies(x.get("id")) if c.get("name")]
+        # обычная сессия программы (вход логином/паролем через requests, напр. tenders.kg) — тоже на телефон
+        from urllib.parse import urlparse
+        host = (urlparse(url).hostname or "").removeprefix("www.")
+        if host and (x.get("login") or x.get("password_enc")):
+            have = {(c.get("name"), c.get("domain")) for c in ck}
+            for c in session.cookies:
+                d = (c.domain or "").lstrip(".").removeprefix("www.")
+                if d and (d == host or d.endswith("." + host) or host.endswith("." + d)) and (c.name, c.domain) not in have:
+                    ck.append({"name": c.name, "value": c.value, "domain": c.domain, "path": c.path or "/", "secure": bool(c.secure)})
+        st = _site_storage(x.get("id"), url)
         out.append({"id": x.get("id"), "name": x.get("name") or url, "url": url, "kind": kind,
                     "on": x.get("search", True) is not False, "q": q, "login_url": x.get("login_url") or url,
-                    "has_login": bool(x.get("login") or x.get("password_enc") or ck), "cookies": ck})
+                    "has_login": bool(x.get("login") or x.get("password_enc") or ck or st), "cookies": ck, "storage": st,
+                    "login_t": _site_login_time(x.get("id")) if (ck or st) else ""})
     return out
 
 

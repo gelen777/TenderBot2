@@ -125,6 +125,7 @@ public class Store {
             }
             String snap = http(base + "/api/phone/snapshot", token, null);
             JSONObject js = new JSONObject(snap);           // проверяем, что пришёл целый ответ
+            ctx = c.getApplicationContext();
             snap = takeLogins(js).toString();               // входы на сайты — в браузер приложения, из файла убираем
             write(c, "snapshot.json", snap);
             p.edit().putString("last_base", base).apply();   // откуда брать обновление приложения
@@ -136,6 +137,7 @@ public class Store {
     }
 
     /** Вход на сайты с компьютера (куки сессии) → в хранилище браузера приложения; в файле копии их не оставляем. */
+    static android.content.Context ctx;
     static JSONObject takeLogins(JSONObject js) {
         JSONArray sites = js.optJSONArray("sites");
         if (sites == null) return js;
@@ -159,6 +161,20 @@ public class Store {
                     s.put("pc_login", true);
                 } catch (Throwable ignored) { }
             }
+            JSONArray st = s.optJSONArray("storage");   // вход Портала ЭГЗ (localStorage) — в настройки приложения, в браузере подставится сам
+            if (st != null && st.length() > 0 && ctx != null) {
+                try {
+                    android.content.SharedPreferences pr = ctx.getSharedPreferences("tb_ls", android.content.Context.MODE_PRIVATE);
+                    android.content.SharedPreferences.Editor ed = pr.edit();
+                    for (int k = 0; k < st.length(); k++) {
+                        JSONObject o = st.getJSONObject(k);
+                        ed.putString(o.optString("origin"), o.optJSONArray("items").toString());
+                    }
+                    ed.apply();
+                    s.put("pc_login", true);
+                } catch (Throwable ignored) { }
+            }
+            s.remove("storage");
             s.remove("cookies");     // в файле копии входов не храним
         }
         try { if (cm != null) cm.flush(); } catch (Throwable ignored) { }

@@ -149,14 +149,16 @@ function siteToggle(i){const x=sites()[i],on=!siteOn(x);
   if(on!==(x.on!==false))TB.add(JSON.stringify({type:'site',sid:x.id,on:on,name:x.name}));
   load();toast(on?`«${x.name}» — искать`:`«${x.name}» — не искать`);render()}
 function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
-function loginState(x){const t=lsGet('tb_login_'+x.id);return x.pc_login?'вход с компьютера ✓':t?'входили с телефона '+t:''}
+function loginState(x){const t=lsGet('tb_login_'+x.id);return x.pc_login?'вход с компьютера ✓'+(x.login_t?' '+x.login_t:''):t?'входили с телефона '+t:''}
 function siteLogin(i){const x=sites()[i];try{localStorage.setItem('tb_login_'+x.id,new Date().toLocaleDateString('ru-RU'))}catch(e){}TB.login(x.login_url||x.url)}
 function siteGo(i){const x=sites()[i],q=F.q.trim();
-  TB.open(q&&x.q?x.q.replace('{q}',encodeURIComponent(q)):x.url)}
+  openSite(q&&x.q?x.q.replace('{q}',encodeURIComponent(q)):x.url)}
 /* обновление приложения: новая версия лежит на компьютере (в папке программы или в «Загрузках») */
 function vt(v){return (v||'').split(/\D+/).filter(Boolean).slice(0,3).map(Number)}
 function newer(a,b){const x=vt(a),y=vt(b);for(let i=0;i<3;i++){if((x[i]||0)!==(y[i]||0))return (x[i]||0)>(y[i]||0)}return false}
 let UPD='';
+/* сайты закупок открываются внутри приложения — со входом, перенесённым с компьютера; кнопка 🌐 там — в обычный браузер */
+function openSite(u){try{if(TB.view){TB.view(u);return}}catch(e){}TB.open(u)}
 let GH=null;
 function ghCheck(){if(!TB.ghCheck)return;let last=0;try{last=+localStorage.getItem('tb_ghchk')||0}catch(e){}
   if(Date.now()-last<6*3600e3){try{GH=JSON.parse(localStorage.getItem('tb_gh')||'null')}catch(e){}return}
@@ -195,7 +197,7 @@ async function egzLive(page){const my=LIVE,q=my.q.trim();my.busy++;drawLive();
   let j;try{j=JSON.parse(await get(url))}catch(e){j={error:'портал ответил не так'}}
   my.busy--;if(LIVE!==my)return;
   if(j.error||!j.content){const cert=/cert|trust|ssl|handshake/i.test(j.error||'');
-    my.err.push(`<b>Портал ЭГЗ:</b> ${cert?'телефон не смог проверить сертификат сайта.':'не получилось — '+esc(j.error||'нет ответа')+'.'} <a href="#" onclick="event.preventDefault();TB.open('https://goszakupki.okmot.kg/public/home')">Открыть в браузере</a><div class="sub" style="font-size:11px;word-break:break-word">Подробно: ${esc(j.error||'')}</div>`);drawLive();return}
+    my.err.push(`<b>Портал ЭГЗ:</b> ${cert?'телефон не смог проверить сертификат сайта.':'не получилось — '+esc(j.error||'нет ответа')+'.'} <a href="#" onclick="event.preventDefault();openSite('https://goszakupki.okmot.kg/public/home')">Открыть в браузере</a><div class="sub" style="font-size:11px;word-break:break-word">Подробно: ${esc(j.error||'')}</div>`);drawLive();return}
   const rows=j.content.map(egzRow);my.src.egz=(my.src.egz||0)+rows.length;
   my.items=my.items.concat(rows);my.page=page;my.more=!j.last&&rows.length===30;drawLive();guarAll(rows,drawLive);
   if(page===0&&q)orgScan(q)}
@@ -217,7 +219,7 @@ async function tkLive(q){TK_DIAG='';const my=LIVE;my.busy++;drawLive();const bas
   else if(!all&&TK_DIAG){const li=/вход/.test(TK_DIAG);const i=sites().findIndex(x=>x.kind==='tenderskg');
     my.err.push(`<b>Tenders.kg:</b> ${li?'сайт не пускает без входа. Войдите один раз своим логином — дальше телефон будет искать под вашим аккаунтом.':'сайт ответил страницей без списка объявлений.'}
       ${li&&i>=0?`<button class="btn sm" style="width:100%;margin-top:8px" onclick="siteLogin(${i})">🔑 Войти в Tenders.kg</button>`:''}
-      <a href="#" onclick="event.preventDefault();TB.open('${base}Announcements_list.php?orderby=dPublishDate&qs=${encodeURIComponent(q)}')">Открыть поиск в браузере</a><div class="sub" style="font-size:11px;word-break:break-word">Подробно: ${esc(TK_DIAG)}</div>`)}
+      <a href="#" onclick="event.preventDefault();openSite('${base}Announcements_list.php?orderby=dPublishDate&qs=${encodeURIComponent(q)}')">Открыть поиск в браузере</a><div class="sub" style="font-size:11px;word-break:break-word">Подробно: ${esc(TK_DIAG)}</div>`)}
   else if(all&&!rows.length)my.err.push(`<b>Tenders.kg:</b> нашлось ${all}, но все уже закрыты или вскрыты.`);
   my.src.tk=rows.length;my.items=my.items.concat(rows);drawLive()}
 function hostOf(u){try{return new URL(u).host.replace(/^www\./,'')}catch(e){return ''}}
@@ -241,7 +243,7 @@ async function poppLive(host,name,q){const my=LIVE;my.busy++;drawLive();
   let html='';try{html=await poppCall(host,script,collect)}catch(e){html=JSON.stringify({error:String(e)})}
   my.busy--;if(LIVE!==my)return;
   if(/^\{"error"/.test(html)){let e='';try{e=JSON.parse(html).error}catch(x){e=html}
-    my.err.push(`<b>${esc(name)}:</b> не получилось — ${esc(e)}. <a href="#" onclick="event.preventDefault();TB.open('https://${host}/popp/view/order/list.xhtml')">Открыть сайт</a>`);drawLive();return}
+    my.err.push(`<b>${esc(name)}:</b> не получилось — ${esc(e)}. <a href="#" onclick="event.preventDefault();openSite('https://${host}/popp/view/order/list.xhtml')">Открыть сайт</a>`);drawLive();return}
   const seen=new Set(my.items.map(t=>t.id));const rows=[];
   html.split('<!--tbpage-->').forEach(h=>poppParse(h,host,name).forEach(r=>{if(!seen.has(r.id)){seen.add(r.id);rows.push(r)}}));
   my.src[host]=rows.length;my.items=my.items.concat(rows);if(!rows.length&&html.length<2000)my.err.push(`<b>${esc(name)}:</b> сайт ответил пустой страницей.`);drawLive()}
@@ -307,7 +309,7 @@ function open1(src,i){const t=(src==='flt'?window.FLT:src==='live'?LIVE.items:CU
   $('#shb').innerHTML=`<h3>${esc(t.name)}</h3><div class="sub">${esc(t.org||'')}</div><div class="kv">${t.number?`<span>Номер</span><span>${esc(t.number)}</span>`:''}${t.amount?`<span>Сумма</span><span><b>${fmt(t.amount)} сом</b></span>`:''}
     ${t.deadline?`<span>Подать до</span><span>${esc(t.deadline)}</span>`:''}${t.published?`<span>Опубликовано</span><span>${esc(t.published)}</span>`:''}${t.type?`<span>Вид</span><span>${esc(t.type)}</span>`:''}${t.source_name?`<span>Сайт</span><span>${esc(t.source_name)}</span>`:''}<span>Гарантия</span><span id="gbx">${gb(t)}</span></div>
     <div id="opBox">${openingHtml(t)}</div>${egzId(t)?'<div id="det"><div class="sub" style="margin:10px 0">⏳ Загружаю карточку с портала: лоты, требования, файлы…</div></div>':''}
-    <div class="acts">${t.url?`<button class="btn" onclick="TB.open(T1.url)">🌐 Открыть на сайте</button>`:''}
+    <div class="acts">${t.url?`<button class="btn" onclick="openSite(T1.url)">🌐 Открыть на сайте</button>`:''}
     <button class="btn g" onclick="add({type:'${fv?'fav_del':'fav_add'}',tid:T1.id,t:T1});closeSh()">${fv?'Убрать из избранного':'⭐ В избранное'}</button>
     <button class="btn g" onclick="askText('📄 Подготовить документы','Компьютер подготовит пакет документов по этому тендеру, когда включится. Что учесть? (цена, сроки — можно оставить пустым)','Например: цена 5 500 за единицу, срок поставки 10 дней',true,x=>{add({type:'prepare',tid:T1.id,t:Object.assign({},T1,{_lots:undefined}),lots:(T1._lots?lotState(T1).sel:undefined),text:x+lotsText(T1)});closeSh()})">📄 Подготовить документы (на компьютере)</button>
     <button class="btn g" onclick="askText('📝 Указание по тендеру','Ваша заметка или поручение по этому тендеру. Когда компьютер включится, она появится в программе в уведомлениях «📱 Указание с телефона» вместе с названием тендера.','Например: узнать цену у поставщика, позвонить заказчику до пятницы',false,x=>{add({type:'note',tid:T1.id,text:x+' — '+T1.name});closeSh()})">📝 Указание по тендеру</button>
@@ -411,13 +413,13 @@ function drawLots(t){const b=$('#lotsBox');if(!b)return;const st=window._lotSt&&
 function lotsText(t){if(!t||!t._lots)return '';const st=lotState(t);const sel=t._lots.filter(l=>st.sel.includes(l.num));if(!sel.length||sel.length===t._lots.length)return sel.length?'':'';
   return ' Лоты: '+sel.map(l=>l.num).join(', ')+' (на '+fmt(Math.round(sel.reduce((a,l)=>a+l.amount,0)))+' сом).'}
 /* скачать файл объявления в «Загрузки/TenderBot» и открыть */
-function dl(el,url,name){if(!TB.download){TB.open(url);return}const old=el.innerHTML;el.innerHTML='⏳ скачиваю…';const id='d'+(++cbn);
+function dl(el,url,name){if(!TB.download){openSite(url);return}const old=el.innerHTML;el.innerHTML='⏳ скачиваю…';const id='d'+(++cbn);
   CB[id]=txt=>{let j={};try{j=JSON.parse(txt)}catch(e){}el.innerHTML=j.ok?'✅ '+esc(j.name)+' — в «Загрузки/TenderBot»':old+' <span style="color:var(--red)">— не скачалось: '+esc(j.error||'')+'</span>'};TB.download(url,name,id)}
 function openPack(i){const p=D.packs[i];if(!p)return;const t=Object.assign({},(D.tenders||[]).find(x=>x.id===p.id)||(D.fav||[]).find(x=>x.id===p.id)||{},p);
   if(!t.url&&/^\d{14,15}$/.test(t.number||''))t.url='';window.T1=t;
   $('#shb').innerHTML=`<h3>${esc(t.name||'')}</h3><div class="sub">${esc(t.org||'')}</div><div class="kv">${t.number?`<span>Номер</span><span>${esc(t.number)}</span>`:''}${t.deadline?`<span>Подать до</span><span>${esc(t.deadline)}</span>`:''}${p.date?`<span>Пакет готов</span><span>${esc(p.date)}</span>`:''}${p.gokz&&!p.gokz.decl&&p.gokz.sum?`<span>ГОКЗ</span><span>${fmt(p.gokz.sum)} сом</span>`:''}</div>
     <div id="opBox">${openingHtml(t)}</div>
-    <div class="acts">${t.url?`<button class="btn" onclick="TB.open(T1.url)">🌐 Открыть на сайте</button>`:''}<button class="btn g" onclick="closeSh()">Закрыть</button></div>`;
+    <div class="acts">${t.url?`<button class="btn" onclick="openSite(T1.url)">🌐 Открыть на сайте</button>`:''}<button class="btn g" onclick="closeSh()">Закрыть</button></div>`;
   $("#sh").classList.add("on");loadResults(t,false)}
 /* вскрытие и итоги прямо с сайта: ЭГЗ — открытые данные, Госзакупки КР / Муниципальные (popp) — невидимый браузер телефона */
 function poppHost(t){const h=hostOf(t.url||'');return /(^|\.)zakupki\.gov\.kg$|(^|\.)zakupki\.okmot\.kg$/.test(h)&&/\/popp\//.test(t.url||'')?h.replace(/^www\./,''):''}
@@ -476,10 +478,10 @@ async function loadPoppOpening(t){const host=poppHost(t),box=$('#opBox');if(!hos
   let raw='';try{raw=await poppCall(host,script,"return ''")}catch(e){raw=JSON.stringify({error:String(e)})}
   let r={};try{r=JSON.parse(raw)}catch(e){r={error:raw.slice(0,200)}}
   if(window.T1!==t)return;const b=$('#opBox');
-  if(r.error){if(b)b.innerHTML=(prev?openingHtml(t):'')+`<div class="note err" style="margin:8px 0">Сайт не отдал протокол: ${esc(r.error)}. <a href="#" onclick="event.preventDefault();TB.open(T1.url)">Открыть на сайте</a></div>`;return}
+  if(r.error){if(b)b.innerHTML=(prev?openingHtml(t):'')+`<div class="note err" style="margin:8px 0">Сайт не отдал протокол: ${esc(r.error)}. <a href="#" onclick="event.preventDefault();openSite(T1.url)">Открыть на сайте</a></div>`;return}
   const op=r.op?poppOpening(r.op):{date:'',parts:[]},ev=r.ev?poppEval(r.ev):{published:'',lots:[]};
   const ST={EVALUATION_COMPLATED:'Оценка завершена',EVALUATION_COMPLETED:'Оценка завершена',CONTRACT_SIGNED:'Договор подписан',PROTOCOL_OPENED:'Вскрытие проведено',INCOMPLETE:'Не состоялся',CANCELLED:'Отменён',CANCELED:'Отменён',VERIFIED_PUBLISHED:'Приём заявок'};
-  if(!op.parts.length&&!ev.lots.length){if(b)b.innerHTML=(prev?openingHtml(t):'')+`<div class="note" style="margin:8px 0">${r.st?'Статус на сайте: <b>'+esc(ST[r.st]||r.st)+'</b>. ':''}Протокола вскрытия на сайте пока нет${r.op===null&&r.len?' (ссылки «Протокол вскрытия» в объявлении нет)':''}. <a href="#" onclick="event.preventDefault();TB.open(T1.url)">Открыть на сайте</a></div>`;return}
+  if(!op.parts.length&&!ev.lots.length){if(b)b.innerHTML=(prev?openingHtml(t):'')+`<div class="note" style="margin:8px 0">${r.st?'Статус на сайте: <b>'+esc(ST[r.st]||r.st)+'</b>. ':''}Протокола вскрытия на сайте пока нет${r.op===null&&r.len?' (ссылки «Протокол вскрытия» в объявлении нет)':''}. <a href="#" onclick="event.preventDefault();openSite(T1.url)">Открыть на сайте</a></div>`;return}
   t._op=markMe(t,{checked:'только что, с сайта'+(r.st?' · '+(ST[r.st]||r.st):''),date:op.date,parts:op.parts,eval:ev.lots,published:ev.published,files:[],error:''});
   if(b)b.innerHTML=openingHtml(t)}
 function showOp(id){const i=D.packs.findIndex(x=>x.id===id);if(i>=0)return openPack(i);const p=D.packs.find(x=>x.id===id)||{id};window.T1=p;$('#shb').innerHTML=`<h3>${esc(p.name||'')}</h3><div class="sub">${esc(p.org||'')}</div>${openingHtml(p)}<div class="acts"><button class="btn g" onclick="closeSh()">Закрыть</button></div>`;$('#sh').classList.add('on')}

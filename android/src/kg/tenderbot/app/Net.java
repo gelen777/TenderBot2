@@ -190,4 +190,19 @@ public class Net {
         if (con instanceof HttpsURLConnection) ((HttpsURLConnection) con).setSSLSocketFactory(context().getSocketFactory());
         return con;
     }
+
+    /** Ошибка сертификата в WebView: пропускаем только «издатель неизвестен» (код 3), если сертификат сайта
+     *  проходит обычную проверку со вшитыми корнями (Sectigo R46, HARICA) и выдан на этот адрес. Иначе — отказ. */
+    static boolean webSslOk(android.net.http.SslError e) {
+        try {
+            java.security.cert.X509Certificate x = null;
+            if (android.os.Build.VERSION.SDK_INT >= 29) x = (java.security.cert.X509Certificate) e.getCertificate().getClass().getMethod("getX509Certificate").invoke(e.getCertificate());
+            if (x == null) {
+                byte[] b = android.net.http.SslCertificate.saveState(e.getCertificate()).getByteArray("x509-certificate");
+                if (b != null) x = (java.security.cert.X509Certificate) java.security.cert.CertificateFactory.getInstance("X.509").generateCertificate(new java.io.ByteArrayInputStream(b));
+            }
+            String host = android.net.Uri.parse(e.getUrl()).getHost();
+            return e.getPrimaryError() == android.net.http.SslError.SSL_UNTRUSTED && verifyLeaf(x, host);
+        } catch (Throwable t) { return false; }
+    }
 }

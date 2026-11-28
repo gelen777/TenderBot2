@@ -463,6 +463,10 @@ public class MainActivity extends Activity {
             runOnUiThread(new Runnable() { @Override public void run() { if (onlineBase != null) { fromLocal = true; openWeb(onlineBase, null); } } });
         }
         @JavascriptInterface public void remove(String id) { Store.remove(getApplicationContext(), id); }
+        /** Открыть сайт закупок внутри приложения — со входом, перенесённым с компьютера (куки + localStorage). */
+        @JavascriptInterface public void view(final String url) {
+            runOnUiThread(new Runnable() { @Override public void run() { showSite(url, false); } });
+        }
         @JavascriptInterface public void open(String url) {
             try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception ignored) { }
         }
@@ -702,7 +706,31 @@ public class MainActivity extends Activity {
     private boolean inLogin = false;
 
     /** Окно входа на сайт внутри приложения (куки общие с невидимым поиском). */
-    private void showLogin(String url) {
+    private void showLogin(String url) { showSite(url, true); }
+
+    private String siteUrl = "";
+
+    /** Подставляет вход Портала ЭГЗ (localStorage с компьютера) для этого адреса; true — что-то подставили, нужна перезагрузка. */
+    private boolean injectLs(WebView w, String url) {
+        try {
+            Uri u = Uri.parse(url);
+            String origin = u.getScheme() + "://" + u.getHost();
+            android.content.SharedPreferences pr = getSharedPreferences("tb_ls", MODE_PRIVATE);
+            String items = pr.getString(origin, null);
+            if (items == null) return false;
+            String done = "tb_ls_done_" + origin;
+            if (w.getTag() != null && w.getTag().equals(done)) return false;
+            w.setTag(done);
+            w.evaluateJavascript("(function(a){try{for(var i=0;i<a.length;i++){if(localStorage.getItem(a[i][0])!==a[i][1])localStorage.setItem(a[i][0],a[i][1])}}catch(e){}})(" + items + ")", null);
+            return true;
+        } catch (Throwable t) { return false; }
+    }
+
+    private boolean siteLogin = true;
+
+    private void showSite(String url, final boolean login) {
+        siteUrl = url;
+        siteLogin = login;
         inLogin = true;
         local = false;
         root.removeAllViews();
@@ -718,18 +746,53 @@ public class MainActivity extends Activity {
         done.setAllCaps(false);
         done.setTextColor(Color.WHITE);
         done.setBackground(rounded(0xFF2E9B78, 10));
-        TextView hint = text("Войдите на сайт своим логином и паролем, затем нажмите «Готово». Вход запомнится для поиска с телефона.", 13, 0xFFCFD9D5, false);
+        if (!login) done.setText("← Назад");
+        TextView hint = text(login ? "Войдите на сайт своим логином и паролем, затем нажмите «Готово». Вход запомнится для поиска с телефона."
+                : "Сайт открыт в приложении — с вашим входом с компьютера.", 13, 0xFFCFD9D5, false);
         LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(0, -2, 1);
         hp.rightMargin = dp(10);
-        bar.addView(hint, hp);
-        bar.addView(done, new LinearLayout.LayoutParams(-2, dp(42)));
+        if (!login) {
+            bar.addView(done, new LinearLayout.LayoutParams(-2, dp(42)));
+            LinearLayout.LayoutParams hp2 = new LinearLayout.LayoutParams(0, -2, 1);
+            hp2.leftMargin = dp(10); hp2.rightMargin = dp(10);
+            bar.addView(hint, hp2);
+            Button ext = new Button(this);
+            ext.setText("🌐");
+            ext.setTextColor(Color.WHITE);
+            ext.setBackground(rounded(0x33FFFFFF, 10));
+            ext.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) {
+                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(web != null && web.getUrl() != null ? web.getUrl() : siteUrl))); } catch (Exception ignored) { }
+            } });
+            bar.addView(ext, new LinearLayout.LayoutParams(dp(48), dp(42)));
+        } else {
+            bar.addView(hint, hp);
+            bar.addView(done, new LinearLayout.LayoutParams(-2, dp(42)));
+        }
         box.addView(bar, new LinearLayout.LayoutParams(-1, -2));
         final WebView w = new WebView(this);
         w.getSettings().setJavaScriptEnabled(true);
         w.getSettings().setDomStorageEnabled(true);
         w.getSettings().setUserAgentString("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36");
         android.webkit.CookieManager.getInstance().setAcceptCookie(true);
-        w.setWebViewClient(new WebViewClient());
+        w.getSettings().setLoadWithOverviewMode(true);
+        w.getSettings().setUseWideViewPort(true);
+        w.getSettings().setBuiltInZoomControls(true);
+        w.getSettings().setDisplayZoomControls(false);
+        w.setWebViewClient(new WebViewClient() {
+            @Override public void onPageFinished(WebView v, String u) {
+                if (injectLs(v, u)) v.reload();   // вход с компьютера подставлен — открываем страницу уже «в кабинете»
+            }
+            @Override public void onReceivedSslError(WebView v, android.webkit.SslErrorHandler hd, android.net.http.SslError e) {
+                if (Net.webSslOk(e)) hd.proceed(); else hd.cancel();
+            }
+        });
+        w.setDownloadListener(new android.webkit.DownloadListener() {
+            @Override public void onDownloadStart(String u, String ua, String cd, String mime, long len) {
+                String fn = URLUtil.guessFileName(u, cd, mime);
+                new Bridge().download(u, fn, "");
+                Toast.makeText(MainActivity.this, "Скачиваю: " + fn, Toast.LENGTH_SHORT).show();
+            }
+        });
         box.addView(w, new LinearLayout.LayoutParams(-1, 0, 1));
         root.addView(box, new FrameLayout.LayoutParams(-1, -1));
         web = w;
@@ -741,7 +804,7 @@ public class MainActivity extends Activity {
         inLogin = false;
         android.webkit.CookieManager.getInstance().flush();
         if (tkPortal != null) tkPortal = null;   // новый вход — поиск откроет сайт заново
-        Toast.makeText(this, "Вход сохранён", Toast.LENGTH_SHORT).show();
+        if (siteLogin) Toast.makeText(this, "Вход сохранён", Toast.LENGTH_SHORT).show();
         showLocal();
     }
 

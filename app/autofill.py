@@ -218,7 +218,12 @@ class BrowserWorker(threading.Thread):
     def _save_cookies(self, s):
         try:
             import crypto
-            crypto.secure_save(self._cookie_file(s.site["id"]), {"t": time.time(), "cookies": s.context.cookies()})
+            origins = []
+            try:   # вход на новых сайтах (Портал ЭГЗ) хранится не в куки, а в localStorage — его тоже запоминаем
+                origins = s.context.storage_state().get("origins", [])
+            except Exception:
+                pass
+            crypto.secure_save(self._cookie_file(s.site["id"]), {"t": time.time(), "cookies": s.context.cookies(), "origins": origins})
         except Exception:
             traceback.print_exc()
 
