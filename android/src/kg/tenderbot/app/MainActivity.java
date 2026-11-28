@@ -437,7 +437,38 @@ public class MainActivity extends Activity {
             if (onlineBase != null) runOnUiThread(new Runnable() { @Override public void run() { syncNow(); } });
         }
         @JavascriptInterface public boolean online() { return onlineBase != null; }
+        @JavascriptInterface public String pcBase() { return onlineBase == null ? "" : onlineBase; }
         /** «⏹ Остановить поиск на компьютере» (только этот адрес). Ответ — в window.__cb(id, json). */
+        /** Документы пакетов на компьютере: GET/POST только к /api/docs/… Ответ — в window.__cb(id, текст). */
+        @JavascriptInterface public void pc(final String method, final String path, final String body, final String id) {
+            new Thread(new Runnable() { @Override public void run() {
+                String res;
+                try {
+                    String b = onlineBase, token = Link.prefs(getApplicationContext()).getString("token", "");
+                    if (b == null) throw new Exception("компьютер не на связи");
+                    if (path == null || !path.startsWith("/api/docs/") || path.contains("..")) throw new Exception("адрес не разрешён");
+                    java.net.HttpURLConnection con = Net.open(b + path);
+                    con.setConnectTimeout(10000); con.setReadTimeout(120000);
+                    con.setRequestProperty("Cookie", "tbk=" + token);
+                    if ("POST".equals(method)) {
+                        con.setRequestMethod("POST"); con.setDoOutput(true);
+                        con.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                        java.io.OutputStream os = con.getOutputStream(); os.write((body == null ? "{}" : body).getBytes("UTF-8")); os.close();
+                    }
+                    int code = con.getResponseCode();
+                    java.io.InputStream in = code < 400 ? con.getInputStream() : con.getErrorStream();
+                    java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                    byte[] buf = new byte[16384]; int n;
+                    while (in != null && (n = in.read(buf)) > 0) bo.write(buf, 0, n);
+                    res = bo.toString("UTF-8");
+                    if (code >= 400 && !res.trim().startsWith("{")) res = new org.json.JSONObject().put("error", "компьютер ответил кодом " + code).toString();
+                } catch (Exception e) {
+                    try { res = new org.json.JSONObject().put("error", String.valueOf(e.getMessage())).toString(); } catch (Exception x) { res = "{\"error\":\"ошибка\"}"; }
+                }
+                final String js = "window.__cb(" + org.json.JSONObject.quote(id) + "," + org.json.JSONObject.quote(res) + ")";
+                runOnUiThread(new Runnable() { @Override public void run() { if (web != null && local) web.evaluateJavascript(js, null); } });
+            } }).start();
+        }
         @JavascriptInterface public void pcStop(final String id) {
             new Thread(new Runnable() { @Override public void run() {
                 String res = "{\"error\":\"нет связи с компьютером\"}";
@@ -549,14 +580,17 @@ public class MainActivity extends Activity {
                 String res;
                 try {
                     String host = Uri.parse(url).getHost();
-                    if (host == null || !(host.equals("goszakupki.okmot.kg") || host.endsWith("tenders.kg") || host.endsWith("zakupki.gov.kg") || host.endsWith("zakupki.okmot.kg")))
+                    String pcBase = onlineBase;
+                    boolean fromPc = pcBase != null && url.startsWith(pcBase + "/api/docs/") && !url.contains("..");   // документ пакета с вашего компьютера
+                    if (!fromPc && (host == null || !(host.equals("goszakupki.okmot.kg") || host.endsWith("tenders.kg") || host.endsWith("zakupki.gov.kg") || host.endsWith("zakupki.okmot.kg"))))
                         throw new Exception("адрес не разрешён");
                     java.net.HttpURLConnection con = Net.open(url);
+                    if (fromPc) con.setRequestProperty("Cookie", "tbk=" + Link.prefs(getApplicationContext()).getString("token", ""));
                     con.setConnectTimeout(15000);
                     con.setReadTimeout(60000);
                     con.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36");
                     String ck = null;
-                    try { ck = CookieManager.getInstance().getCookie(url); } catch (Throwable ignored) { }
+                    if (!fromPc) try { ck = CookieManager.getInstance().getCookie(url); } catch (Throwable ignored) { }
                     if (ck != null) con.setRequestProperty("Cookie", ck);
                     if (con.getResponseCode() >= 400) throw new Exception("сайт ответил кодом " + con.getResponseCode());
                     String mime = con.getContentType();
@@ -824,6 +858,18 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, String url) {
                 try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception ignored) { }
+                return true;
+            }
+        });
+        web.setWebChromeClient(new WebChromeClient() {   // «Добавить / заменить документ» — выбор файла на телефоне
+            @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams params) {
+                if (fileCallback != null) fileCallback.onReceiveValue(null);
+                fileCallback = cb;
+                Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType("*/*");
+                try { startActivityForResult(Intent.createChooser(i, "Выберите файл"), FILE_REQ); }
+                catch (Exception e) { fileCallback = null; return false; }
                 return true;
             }
         });

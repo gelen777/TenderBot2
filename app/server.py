@@ -1727,6 +1727,82 @@ def tender_doc_file(tid):
     return send_file(pth, as_attachment=True, download_name=os.path.basename(pth))
 
 
+def _pack_path(tid, rel):
+    h = load(F_HISTORY, {}).get(tid) or {}
+    folder = h.get("folder", "")
+    if not folder or not _in_output(folder) or not os.path.isdir(folder):
+        raise ValueError("Папка пакета не найдена на компьютере")
+    base = os.path.abspath(folder)
+    pth = os.path.abspath(os.path.join(base, rel or ""))
+    if pth != base and not pth.startswith(base + os.sep):
+        raise ValueError("Недопустимый путь")
+    return base, pth
+
+
+def _to_trash(pth):
+    os.makedirs(TRASH, exist_ok=True)
+    dst = os.path.join(TRASH, time.strftime("%Y%m%d_%H%M%S_") + os.path.basename(pth))
+    shutil.move(pth, dst)
+    try:
+        os.utime(dst)   # 30 дней в корзине считаем с момента удаления
+    except OSError:
+        pass
+    return dst
+
+
+@app.post("/api/docs/<tid>/upload")
+def tender_doc_upload(tid):
+    """С телефона: добавить файл в пакет или заменить исправленным. Старая версия уходит в корзину программы (30 дней)."""
+    import base64
+    b = request.json or {}
+    name = re.sub(r'[\\/:*?"<>|\r\n]', "_", (b.get("name") or "").strip()).strip(" .")[:150]
+    if not name:
+        return jsonify(error="Нет имени файла"), 400
+    try:
+        data = base64.b64decode(b.get("data") or "", validate=False)
+    except Exception:
+        return jsonify(error="Файл повреждён при передаче"), 400
+    if not data or len(data) > 40 * 1024 * 1024:
+        return jsonify(error="Файл пустой или больше 40 МБ"), 400
+    try:
+        if b.get("replace"):
+            base, pth = _pack_path(tid, b["replace"])
+            if not os.path.isfile(pth):
+                return jsonify(error="Заменяемый файл не найден"), 404
+            if os.path.splitext(name)[1].lower() == os.path.splitext(pth)[1].lower():
+                target = pth                      # то же расширение — кладём под прежним именем
+            else:
+                target = os.path.join(os.path.dirname(pth), name)
+            _to_trash(pth)
+        else:
+            base, d = _pack_path(tid, b.get("dir") or "")
+            os.makedirs(d, exist_ok=True)
+            target = os.path.join(d, name)
+            stem, ext = os.path.splitext(target)
+            i = 2
+            while os.path.exists(target):
+                target = f"{stem} ({i}){ext}"
+                i += 1
+    except ValueError as e:
+        return jsonify(error=str(e)), 400
+    with open(target, "wb") as f:
+        f.write(data)
+    notify(f"📱 С телефона {'заменён' if b.get('replace') else 'добавлен'} документ: {os.path.basename(target)}")
+    return jsonify(ok=True, name=os.path.basename(target), rel=os.path.relpath(target, base).replace(os.sep, "/"))
+
+
+@app.post("/api/docs/<tid>/delete")
+def tender_doc_delete(tid):
+    try:
+        base, pth = _pack_path(tid, (request.json or {}).get("rel", ""))
+    except ValueError as e:
+        return jsonify(error=str(e)), 400
+    if pth == base or not os.path.isfile(pth):
+        return jsonify(error="Файл не найден"), 404
+    _to_trash(pth)
+    return jsonify(ok=True)
+
+
 @app.get("/api/folders")
 def app_folders():
     """Папки программы на этом компьютере."""

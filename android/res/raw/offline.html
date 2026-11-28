@@ -429,9 +429,39 @@ function openPack(i){const p=D.packs[i];if(!p)return;const t=Object.assign({},(D
   if(!t.url&&/^\d{14,15}$/.test(t.number||''))t.url='';window.T1=t;
   $('#shb').innerHTML=`<h3>${esc(t.name||'')}</h3><div class="sub">${esc(t.org||'')}</div><div class="kv">${t.number?`<span>Номер</span><span>${esc(t.number)}</span>`:''}${t.deadline?`<span>Подать до</span><span>${esc(t.deadline)}</span>`:''}${p.date?`<span>Пакет готов</span><span>${esc(p.date)}</span>`:''}${p.gokz&&!p.gokz.decl&&p.gokz.sum?`<span>ГОКЗ</span><span>${fmt(p.gokz.sum)} сом</span>`:''}</div>
     <div id="opBox">${openingHtml(t)}</div>
+    <div id="docBox" style="margin-top:12px"></div>
     <div class="acts">${t.url?`<button class="btn" onclick="openSite(T1.url)">🌐 Открыть на сайте</button>`:''}<button class="btn g" onclick="closeSh()">Закрыть</button></div>`;
-  $("#sh").classList.add("on");loadResults(t,false)}
+  $("#sh").classList.add("on");loadResults(t,false);loadDocs(t)}
 /* вскрытие и итоги прямо с сайта: ЭГЗ — открытые данные, Госзакупки КР / Муниципальные (popp) — невидимый браузер телефона */
+/* документы пакета на компьютере: посмотреть, скачать, заменить исправленным, добавить, убрать */
+function pcCall(method,path,body){return new Promise(res=>{if(!TB.pc)return res({error:'обновите приложение'});const id='p'+(++cbn);CB[id]=txt=>{let j={};try{j=JSON.parse(txt)}catch(e){j={error:'ответ не понятен'}}res(j)};TB.pc(method,path,body?JSON.stringify(body):'',id)})}
+const fsz=n=>n>1048576?(n/1048576).toFixed(1)+' МБ':Math.max(1,Math.round(n/1024))+' КБ';
+const ficon=n=>/\.docx?$/i.test(n)?'📝':/\.xlsx?$/i.test(n)?'📊':/\.pdf$/i.test(n)?'📕':/\.zip$/i.test(n)?'🗜':/\.(jpe?g|png)$/i.test(n)?'🖼':'📄';
+async function loadDocs(t){const b=$('#docBox');if(!b)return;
+  if(!isOn()){b.innerHTML='<div class="note">📄 Документы пакета лежат на компьютере. Когда он на связи, здесь можно их открыть, заменить исправленными и добавить новые.</div>';return}
+  b.innerHTML='<div class="sub">⏳ Загружаю список документов с компьютера…</div>';
+  const r=await pcCall('GET','/api/docs/'+encodeURIComponent(t.id));if(window.T1!==t)return;
+  if(r.error){b.innerHTML=`<div class="note err">Документы не загрузились: ${esc(r.error)}</div>`;return}
+  if(!r.prepared||!r.folder){b.innerHTML=`<div class="note">${r.folder_missing?'Папка пакета на компьютере не найдена (перемещена или удалена).':'Документы по этому тендеру ещё не готовили.'}</div>`;return}
+  window.DOCS=r;
+  const secs=r.sections.length?r.sections:[{dir:'',title:'📄 Ваши документы для подачи',files:[]}];
+  b.innerHTML=`<h3 style="margin:4px 0 6px;font-size:16px">📄 Документы пакета (${r.total})</h3><div class="sub" style="margin-bottom:6px">Нажмите на файл — откроется на телефоне. Исправили — «Заменить» и выберите исправленный файл: на компьютере он встанет на место старого (старый — в корзину программы на 30 дней).</div>`+
+    secs.map(sc=>`<div class="card" style="padding:10px 12px"><div class="m" style="margin:0;justify-content:space-between"><b>${esc(sc.title)}</b><button class="btn g sm" onclick="docAdd('${esc(sc.dir)}')">＋ Добавить</button></div>`+
+      (sc.files.length?sc.files.map(f=>`<div style="padding:8px 0;border-top:1px solid #eee">
+        <a href="#" onclick="event.preventDefault();docGet(this,${esc(JSON.stringify(f.rel))},${esc(JSON.stringify(f.name))})">${ficon(f.name)} ${esc(f.name)}</a>
+        <div class="sub">${fsz(f.size)} · ${esc(f.time)}</div>
+        <div class="m" style="margin-top:4px;gap:6px"><button class="btn g sm" onclick="docRep(${esc(JSON.stringify(f.rel))})">✏ Заменить</button><button class="btn g sm" onclick="docDel(${esc(JSON.stringify(f.rel))},${esc(JSON.stringify(f.name))})">🗑 Убрать</button></div></div>`).join(''):'<div class="sub" style="padding:6px 0">пусто</div>')+`</div>`).join('')+
+    `<div id="docMsg" class="sub"></div>`}
+function docGet(el,rel,name){const base=TB.pcBase?TB.pcBase():'';if(!base){toast('Компьютер не на связи');return}
+  dl(el,base+'/api/docs/'+encodeURIComponent(T1.id)+'/file?rel='+encodeURIComponent(rel),name)}
+function pickFile(){return new Promise(res=>{const i=document.createElement('input');i.type='file';i.onchange=()=>{const f=i.files&&i.files[0];if(!f)return res(null);
+  if(f.size>40*1048576){toast('Файл больше 40 МБ');return res(null)}const r=new FileReader();r.onload=()=>res({name:f.name,data:String(r.result).split(',')[1]||''});r.readAsDataURL(f)};i.click()})}
+async function docSend(body,what){const m=$('#docMsg');if(m)m.textContent='⏳ Отправляю на компьютер…';const r=await pcCall('POST','/api/docs/'+encodeURIComponent(T1.id)+'/upload',body);
+  if(r.error){toast('Не получилось: '+r.error);if(m)m.textContent='❌ '+r.error;return}toast(what+': '+r.name);loadDocs(T1)}
+async function docAdd(dir){const f=await pickFile();if(f)docSend({dir,name:f.name,data:f.data},'Добавлено')}
+async function docRep(rel){const f=await pickFile();if(f)docSend({replace:rel,name:f.name,data:f.data},'Заменено')}
+function docDel(rel,name){askText('Убрать документ?','«'+name+'» уйдёт в корзину программы на компьютере (хранится 30 дней). Напишите «да», чтобы подтвердить.','да',false,async v=>{
+  if(!/^д/i.test((v||'').trim()))return;const r=await pcCall('POST','/api/docs/'+encodeURIComponent(T1.id)+'/delete',{rel});if(r.error)toast('Не получилось: '+r.error);else{toast('Убрано');loadDocs(T1)}})}
 function poppHost(t){const h=hostOf(t.url||'');return /(^|\.)zakupki\.gov\.kg$|(^|\.)zakupki\.okmot\.kg$/.test(h)&&/\/popp\//.test(t.url||'')?h.replace(/^www\./,''):''}
 function loadResults(t,force){if(!isOpened(t)&&!force){const b=$('#opBox');if(b&&!opOf(t))b.innerHTML='<div class="note" style="margin:10px 0">Вскрытие ещё не прошло — конверты вскроют после '+esc(t.deadline||'срока подачи')+'. Тогда здесь будут участники, цены и победитель.</div>';return}if((t._op&&t._op._fresh)||RES[t.id])return;
   if(egzId(t))return loadEgzOpening(t);if(poppHost(t))return loadPoppOpening(t);
