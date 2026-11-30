@@ -214,7 +214,7 @@ function siteOnKind(k){const S=sites();const x=S.find(v=>v.kind===k);return x?si
 /* поиск прямо с телефона на всех сайтах, которые телефон умеет читать сам: портал ЭГЗ и Tenders.kg */
 async function live(page){const q=F.q.trim();
   if(page===0){LIVE={q:F.q,items:[],page:0,more:false,busy:0,err:[],src:{}};
-    const jobs=[];if(siteOnKind('egz'))jobs.push(egzLive(0));if(siteOnKind('tenderskg'))jobs.push(tkLive(q));sites().filter(x=>x.kind==='popp'&&siteOn(x)).forEach(x=>{const h=hostOf(x.url);if(h==='zakupki.gov.kg'||h==='zakupki.okmot.kg')jobs.push(poppLive(h,x.name,q))});
+    const jobs=[];if(siteOnKind('egz'))jobs.push(egzLive(0));if(siteOnKind('tenderskg'))jobs.push(tkLive(q));if(sites().some(x=>x.kind==='bico'&&siteOn(x)))jobs.push(bicoLive(q));sites().filter(x=>x.kind==='popp'&&siteOn(x)).forEach(x=>{const h=hostOf(x.url);if(h==='zakupki.gov.kg'||h==='zakupki.okmot.kg')jobs.push(poppLive(h,x.name,q))});
     if(!jobs.length){LIVE.err.push('Не отмечено ни одного сайта, который телефон читает сам (Портал ЭГЗ, Tenders.kg, Госзакупки КР, Муниципальные закупки). Нажмите «⚙ Выбрать».')}
     drawLive();await Promise.all(jobs);return}
   await egzLive(page)}
@@ -228,6 +228,21 @@ async function egzLive(page){const my=LIVE,q=my.q.trim();my.busy++;drawLive();
   const rows=j.content.map(egzRow);my.src.egz=(my.src.egz||0)+rows.length;
   my.items=my.items.concat(rows);my.page=page;my.more=!j.last&&rows.length===30;drawLive();guarAll(rows,drawLive);
   if(page===0&&q)orgScan(q)}
+/* Бикотендер (bicotender.ru): только Кыргызстан (region_id 11), только активные; разбор как app/bicotender.py */
+function bicoParse(html){const d=new DOMParser().parseFromString(html,'text/html');const out=[];const sl=t=>(t||'').replace(/(\s*\/\s*)+/g,' / ').replace(/^[\s\/]+|[\s\/]+$/g,'');
+  d.querySelectorAll('tr').forEach(tr=>{const a=tr.querySelector('a.mark-link')||[...tr.querySelectorAll('a')].find(x=>/tender\d+\.html/.test(x.getAttribute('href')||''));if(!a)return;
+    const m=/tender(\d{6,})\.html/.exec(a.getAttribute('href')||'');if(!m)return;const td=k=>[...tr.querySelectorAll('td')].find(x=>new RegExp(k).test(x.getAttribute('data-title')||''));
+    const reg=td('Регион'),per=td('Период'),pr=td('цена|Цена'),ty=td('Тип'),ind=td('Отрасл');const rt=reg?sl(reg.textContent.replace(/\s+/g,' ').replace(/^\s*Закупки/,'')):'';if(reg&&!/Кирги|Кыргыз/.test(rt))return;
+    const dates=((per||tr).textContent.match(/\d\d\.\d\d\.\d{4}/g)||[]);const pt=pr?pr.textContent:'';
+    out.push({id:'bico:'+m[1],number:m[1],name:a.textContent.replace(/\s+/g,' ').trim(),org:'',amount:+(pt.split('KGS')[0].replace(/[^\d,]/g,'').replace(',','.'))||0,
+      published:dates.length>1?dates[0]:'',deadline:dates[dates.length-1]||'',region:rt,category:ind?sl(ind.textContent.replace(/\s+/g,' ')):'',method_ru:ty?ty.textContent.replace(/#\d+/,'').replace(/\s+/g,' ').trim():'',
+      url:new URL(a.getAttribute('href'),'https://www.bicotender.ru/').href,_src:'bico',status:/срок истек/.test(per?per.textContent:'')?'Срок истёк':'Приём заявок'})});return out}
+async function bicoLive(q){const my=LIVE;my.busy++;drawLive();let rows=[],err='';const seen=new Set();
+  try{for(let p=1;p<=3;p++){const html=await get(`https://www.bicotender.ru/tender/search/?keywords=${encodeURIComponent(q)}&region_id[]=11&status_id[]=3&submit=1&page=${p}`);
+    if(/^\{"error"/.test(html)){err=JSON.parse(html).error;break}const got=bicoParse(html).filter(r=>!seen.has(r.id));got.forEach(r=>seen.add(r.id));rows=rows.concat(got);if(got.length<20)break}}catch(e){err=String(e)}
+  my.busy--;if(LIVE!==my)return;rows=rows.filter(r=>r.status==='Приём заявок');
+  if(err)my.err.push(`<b>Бикотендер:</b> не получилось — ${esc(err)}.`);
+  my.src.bico=(my.src.bico||0)+rows.length;my.items=my.items.concat(rows);drawLive()}
 /* Tenders.kg: вход гостем (menu.php), поиск сначала новые; разбор как scraper.parse_tenderskg_html */
 let TK_READY=false,TK_DIAG='';
 async function tkLive(q){TK_DIAG='';const my=LIVE;my.busy++;drawLive();const base='https://www.tenders.kg/';let rows=[],err='';
@@ -318,7 +333,7 @@ async function orgScan(q){const my=LIVE;my.org=1;my.orgPg=0;drawLive();const see
   await Promise.all([worker(),worker(),worker(),worker()]);
   if(LIVE===my){my.org=2;drawLive()}}
 /* по какому сайту смотреть найденное: «Все · Портал ЭГЗ · Tenders.kg · …» */
-const SRC_NAME={egz:'Портал ЭГЗ',tk:'Tenders.kg','zakupki.gov.kg':'Госзакупки КР','zakupki.okmot.kg':'Муниципальные'};
+const SRC_NAME={egz:'Портал ЭГЗ',tk:'Tenders.kg',bico:'Бикотендер','zakupki.gov.kg':'Госзакупки КР','zakupki.okmot.kg':'Муниципальные'};
 function srcChips(){const c={};LIVE.items.forEach(t=>{if(t._src)c[t._src]=(c[t._src]||0)+1});const keys=Object.keys(c);if(keys.length<2&&!LIVE.only)return '';
   return '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 4px">'+[['',`Все (${LIVE.items.length})`]].concat(keys.map(k=>[k,`${SRC_NAME[k]||k} (${c[k]})`])).map(([k,l])=>
     `<button class="chip ${(LIVE.only||'')===k?'on':''}" onclick="LIVE.only='${k}';drawLive()">${esc(l)}</button>`).join('')+'</div>'}
@@ -327,7 +342,7 @@ function isOn(){try{return TB.online&&TB.online()}catch(e){return false}}
 function pcStop(el){el.textContent='⏹ Останавливаю…';const id='s'+(++cbn);CB[id]=t=>{let j={};try{j=JSON.parse(t)}catch(e){}el.textContent=j.ok?'⏹ Поиск на компьютере остановлен':'Не получилось: '+(j.error||'')};TB.pcStop(id)}
 function stopLive(){LIVE=Object.assign({},LIVE,{busy:0,org:LIVE.org===1?2:LIVE.org,stopped:true});drawLive()}
 function drawLive(){if(!$('#live'))return;const vis=LIVE.items.map((t,i)=>[t,i]).filter(([t])=>(!F.nogokz||noGokz(t))&&(!LIVE.only||t._src===LIVE.only)).sort((a,b)=>isOpened(a[0])-isOpened(b[0]));const wait=LIVE.items.filter(t=>t._chk||(!t.gokz&&egzId(t))).length;
-  const by=[LIVE.src.egz!=null?`ЭГЗ: ${LIVE.src.egz}${LIVE.more?'+':''}`:'',LIVE.src.tk!=null?`Tenders.kg: ${LIVE.src.tk}`:'',LIVE.src['zakupki.gov.kg']!=null?`Госзакупки: ${LIVE.src['zakupki.gov.kg']}`:'',LIVE.src['zakupki.okmot.kg']!=null?`Муниц.: ${LIVE.src['zakupki.okmot.kg']}`:''].filter(Boolean).join(' · ');
+  const by=[LIVE.src.egz!=null?`ЭГЗ: ${LIVE.src.egz}${LIVE.more?'+':''}`:'',LIVE.src.tk!=null?`Tenders.kg: ${LIVE.src.tk}`:'',LIVE.src['zakupki.gov.kg']!=null?`Госзакупки: ${LIVE.src['zakupki.gov.kg']}`:'',LIVE.src['zakupki.okmot.kg']!=null?`Муниц.: ${LIVE.src['zakupki.okmot.kg']}`:'',LIVE.src.bico!=null?`Бикотендер: ${LIVE.src.bico}`:''].filter(Boolean).join(' · ');
   const ne=(LIVE.err||[]).length;
   $('#live').innerHTML=`<div class="sub" style="margin-top:10px;display:flex;gap:8px;align-items:flex-start"><span style="flex:1">С сайтов: ${LIVE.items.length}${by?' ('+by+')':''}${LIVE.busy?' · ⏳ ищу…':''}${F.nogokz?` · без ГОКЗ: ${vis.length}`:''}${wait?` · проверяю ГОКЗ: ${wait}`:''}${LIVE.org===1?` · ⏳ просматриваю все открытые объявления портала… (${(LIVE.orgPg||0)*100})`:''}${LIVE.stopped?' · ⏹ остановлено':''}</span>${LIVE.busy||LIVE.org===1?`<button class="chip" style="flex:0 0 auto;padding:2px 10px;font-size:12px" onclick="stopLive()">⏹ Стоп</button>`:''}${ne?`<button class="chip" style="flex:0 0 auto;padding:2px 9px;font-size:12px;color:var(--warn,#b45309)" onclick="LIVE.showErr=!LIVE.showErr;drawLive()" title="Сайты, которые не ответили">⚠ ${ne}${LIVE.showErr?' ▲':''}</button>`:''}</div>`+
   srcChips()+(LIVE.showErr?(LIVE.err||[]).map(e=>`<div class="note" style="margin:6px 0;font-size:13px">${e}</div>`).join(''):'')+vis.map(([t,i])=>card(t,i,'live')).join('')+

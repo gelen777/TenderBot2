@@ -262,6 +262,8 @@ def detect_kind(url: str) -> str:
         return "popp"
     if on("tenders.kg"):
         return "tenderskg"
+    if on("bicotender.ru"):        # российский агрегатор — берём только Кыргызстан
+        return "bico"
     return "generic"
 
 
@@ -444,7 +446,7 @@ def fetch_all(sources, pages=10, keywords=None, progress=None, headless=True, kw
             if tag not in fb:
                 fb.append(tag)
 
-    need_browser = any((s.get("kind") or detect_kind(s.get("url", ""))) in ("popp", "generic", "egz") for s in sources)
+    need_browser = any((s.get("kind") or detect_kind(s.get("url", ""))) in ("popp", "generic", "egz", "bico") for s in sources)
     with sync_playwright() as p:
         browser = launch_browser(p, headless) if need_browser else None
         page = None
@@ -466,6 +468,8 @@ def fetch_all(sources, pages=10, keywords=None, progress=None, headless=True, kw
                     _popp_collect(page, src, pages, keywords or [], kw_pages, latest, say, add, debug_dir)
                 elif kind == "egz":
                     _egz_collect(page, src, keywords or [], latest, pages, kw_pages, say, add)
+                elif kind == "bico":
+                    _bico_collect(page, src, keywords or [], latest, kw_pages, say, add)
                 elif kind == "tenderskg":
                     tk = TendersKg(src.get("url") or "https://www.tenders.kg/", src.get("cookies"))
                     if tk.account:
@@ -651,6 +655,21 @@ def _egz_collect(page, src, keywords, latest, pages, kw_pages, say, add):
             say(f"{name}: просмотр заказчиков прерван ({str(ex)[:80]})")
 
 
+def _bico_collect(page, src, keywords, latest, kw_pages, say, add):
+    import bicotender
+    name = src.get("name") or "Бикотендер"
+    b = bicotender.Bico(src.get("cookies"), page)
+    if latest:
+        say(f"{name}: свежие объявления Кыргызстана…")
+        for r in b.latest():
+            if r["status"] == "Приём заявок":
+                add(r, src)
+    for kw in keywords:
+        say(f"{name}: поиск «{kw}» (только Кыргызстан)…")
+        for r in b.search(kw, pages=max(2, kw_pages)):
+            add(r, src, kw)
+
+
 def _universal_collect(page, src, keywords, latest, pages, say, add, report):
     """Любой сайт: программа сама изучает его (раздел с тендерами, лента, поиск) и разбирает список."""
     import universal
@@ -783,6 +802,9 @@ def fetch_detail(tender: dict, session: requests.Session | None = None) -> dict:
         return egz.Egz().detail(tender)
     if tender.get("kind") == "tenderskg" or "tenders.kg" in url:
         return TendersKg(_origin(url) + "/").detail(tender)
+    if tender.get("kind") == "bico" or "bicotender.ru" in url:
+        import bicotender
+        return bicotender.Bico().detail(tender)
     if tender.get("kind") == "generic":
         return generic_detail(tender, session)
     s = session or requests.Session()
@@ -1259,7 +1281,7 @@ def fetch_detail_full(tender: dict, progress=None, headless=True, save_dir=None)
     url = tender.get("url", "")
     if tender.get("kind") == "egz" or "goszakupki.okmot.kg" in url:
         return _egz_detail_full(tender, progress or (lambda m: None), save_dir)
-    if tender.get("kind") in ("tenderskg", "generic") or "tenders.kg" in url:
+    if tender.get("kind") in ("tenderskg", "generic", "bico") or "tenders.kg" in url or "bicotender.ru" in url:
         return fetch_detail(tender)
 
     def say(m):

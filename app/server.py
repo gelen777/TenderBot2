@@ -2600,6 +2600,9 @@ DEFAULT_SITES = [
     {"id": "egz", "name": "Портал ЭГЗ (goszakupki.okmot.kg)", "url": "https://goszakupki.okmot.kg/public/home",
      "login_url": "https://goszakupki.okmot.kg/auth/login", "mode": "manual",
      "keepalive": "10", "login": "", "rules": "", "search": True, "kind": "egz", "src": "egz"},
+    {"id": "bico", "name": "Бикотендер (только Кыргызстан)", "url": "https://www.bicotender.ru/",
+     "login_url": "https://www.bicotender.ru/login/", "mode": "manual",
+     "keepalive": "10", "login": "", "rules": "", "search": True, "kind": "bico", "src": "bico"},
 ]
 
 
@@ -2613,12 +2616,12 @@ def _migrate_sites():
         k = scraper.detect_kind(x.get("url", ""))
         if x.get("kind") != k:          # тип сайта пересчитываем (была ошибка: goszakupki.okmot.kg считался старым порталом)
             x["kind"] = k
-            if k in ("generic", "egz") and x.get("url"):
+            if k in ("generic", "egz", "bico") and x.get("url"):
                 x["search"] = True
                 x.pop("learn", None)
             changed = True
         if "search" not in x:
-            x["search"] = x["kind"] in ("popp", "tenderskg", "egz")
+            x["search"] = x["kind"] in ("popp", "tenderskg", "egz", "bico")
             changed = True
         if scraper.detect_kind(x.get("url", "")) == "egz" and x.get("kind") != "egz":
             x["kind"], x["learn"] = "egz", None     # раньше шёл как «любой сайт» и упирался во вход /supplier
@@ -2656,7 +2659,7 @@ def search_sources(for_search=True):
                     continue                 # изучен, но объявлений не нашлось — не тратим время на каждом поиске
                 d.update(learn=lp, list_url=x.get("list_url", ""), cookies=_site_cookies(x["id"]),
                          site_id=x["id"])
-            elif kind == "tenderskg":
+            elif kind in ("tenderskg", "bico"):
                 d["cookies"] = _site_cookies(x["id"])
             out.append(d)
     return out

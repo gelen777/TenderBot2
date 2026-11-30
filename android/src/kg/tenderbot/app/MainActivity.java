@@ -509,8 +509,9 @@ public class MainActivity extends Activity {
             new Thread(new Runnable() { @Override public void run() {
                 String out;
                 String host = Uri.parse(url).getHost();
-                if (host == null || !(host.equals("goszakupki.okmot.kg") || host.equals("www.tenders.kg") || host.equals("tenders.kg"))) return;   // только сайты закупок, которые телефон читает сам
-                if (!host.equals("goszakupki.okmot.kg")) {   // tenders.kg — через невидимый браузер: он сам входит гостем и хранит куки
+                boolean bico = host != null && (host.equals("www.bicotender.ru") || host.equals("bicotender.ru"));
+                if (host == null || !(bico || host.equals("goszakupki.okmot.kg") || host.equals("www.tenders.kg") || host.equals("tenders.kg"))) return;   // только сайты закупок, которые телефон читает сам
+                if (!bico && !host.equals("goszakupki.okmot.kg")) {   // tenders.kg — через невидимый браузер: он сам входит гостем и хранит куки
                     runOnUiThread(new Runnable() { @Override public void run() {
                         if (tkPortal == null) tkPortal = new Portal(MainActivity.this, "https://www.tenders.kg/", "https://www.tenders.kg/menu.php");
                         tkPortal.get(url.replace("://tenders.kg/", "://www.tenders.kg/"), new Portal.Done() { @Override public void done(String text) {
