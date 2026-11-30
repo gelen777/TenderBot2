@@ -1803,6 +1803,30 @@ def tender_doc_delete(tid):
     return jsonify(ok=True)
 
 
+# ------------------------------------------------ поиск по участникам (Портал ЭГЗ), с 1.28.7
+F_PARTS_CACHE = os.path.join(DATA, "egz_participants.json")
+F_PARTS_RES = os.path.join(DATA, "egz_participants_result.json")
+
+
+@app.get("/api/participants")
+def participants_get():
+    import participants
+    j = participants.JOB
+    res = j.get("result") or load(F_PARTS_RES, None)
+    return jsonify(running=j["running"], msg=j["msg"], done=j["done"], total=j["total"], error=j["error"], q=j["q"],
+                   presets=[{"id": k, "label": v[0]} for k, v in participants.PRESETS.items()], result=res)
+
+
+@app.post("/api/participants")
+def participants_start():
+    import participants
+    q = ((request.json or {}).get("q") or "").strip()
+    if not q:
+        return jsonify(error="Напишите, кого искать среди участников"), 400
+    ok = participants.start(q, F_PARTS_CACHE, F_PARTS_RES)
+    return jsonify(ok=ok, busy=not ok)
+
+
 @app.get("/api/folders")
 def app_folders():
     """Папки программы на этом компьютере."""

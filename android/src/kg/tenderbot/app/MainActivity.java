@@ -446,7 +446,7 @@ public class MainActivity extends Activity {
                 try {
                     String b = onlineBase, token = Link.prefs(getApplicationContext()).getString("token", "");
                     if (b == null) throw new Exception("компьютер не на связи");
-                    if (path == null || !path.startsWith("/api/docs/") || path.contains("..")) throw new Exception("адрес не разрешён");
+                    if (path == null || !(path.startsWith("/api/docs/") || path.equals("/api/participants")) || path.contains("..")) throw new Exception("адрес не разрешён");
                     java.net.HttpURLConnection con = Net.open(b + path);
                     con.setConnectTimeout(10000); con.setReadTimeout(120000);
                     con.setRequestProperty("Cookie", "tbk=" + token);

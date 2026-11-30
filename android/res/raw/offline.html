@@ -107,7 +107,19 @@ function match(t,q){if(!q)return true;const h=t._h||(t._h=hay(t));return q.toLow
 /* срок подачи прошёл → конверты вскрыты: показываем бледно, чтобы отличались от открытых */
 function dlTime(s){const m=/(\d\d)\.(\d\d)\.(\d{4})(?:\D+(\d\d):(\d\d))?/.exec(s||'');return m?new Date(+m[3],m[2]-1,+m[1],m[4]?+m[4]:23,m[5]?+m[5]:59).getTime():0}
 function isOpened(t){const d=dlTime(t.deadline);return d>0&&d<Date.now()}
-function psBlock(){const P=D.psearch;if(!P||!P.q)return '';
+let PT_T=null,PT_F='';
+async function ptGo(q){q=(q||'').trim();if(!q)return;if(!isOn()){toast('Нужен компьютер на связи — он читает участников на портале');return}
+  const r=await pcCall('POST','/api/participants',{q});if(r.error){toast(r.error);return}ptLoad()}
+async function ptLoad(){if(!isOn()||!$('#ptSt'))return;const r=await pcCall('GET','/api/participants');const st=$('#ptSt');if(!st)return;
+  st.textContent=r.running?'⏳ '+r.msg+' (первый раз — 10–30 минут, потом быстро)':(r.error?'❌ '+r.error:(r.msg||''));
+  clearTimeout(PT_T);if(r.running)PT_T=setTimeout(ptLoad,4000);window.PTR=r.result;ptDraw()}
+function ptDraw(){const R=window.PTR,b=$('#ptRes');if(!b||!R)return;const f=PT_F,it=R.items.filter(t=>!f||t.matched.includes(f));const sh=n=>n.replace(/Общество с ограниченной ответственностью/i,'ОсОО');
+  b.innerHTML=`<h3 style="margin:14px 4px 6px;font-size:15px">${esc(R.label)}: ${R.found} тендеров <span class="sub">(${esc(R.time)})</span></h3>
+   <div class="card" style="padding:10px"><div class="sub" style="margin-bottom:6px">Компании — нажмите, чтобы оставить только её:</div><div style="display:flex;flex-wrap:wrap;gap:6px">${f?`<button class="btn sm" onclick="PT_F='';ptDraw()">✕ Все</button>`:''}${R.firms.slice(0,40).map(([n,c])=>`<button class="btn ${f===n?'':'g'} sm" onclick='PT_F=${esc(JSON.stringify(n))};ptDraw()'>${esc(sh(n))} · ${c}</button>`).join('')}</div></div>
+   ${it.slice(0,80).map(t=>`<div class="card" onclick="openSite(${esc(JSON.stringify(t.url))})"><div class="n">${esc(t.name)}</div><div class="sub">${esc(t.org)} · ${esc(t.date||'')} · <b>${esc(t.status||'')}</b> · ${fmt(t.amount)} сом</div>
+     ${t.parts.map((p,i)=>`<div class="sub" style="${t.matched.includes(p.n)?'font-weight:700;color:var(--acc)':''}">${i+1}. ${esc(sh(p.n))} — ${p.p?fmt(p.p)+' сом':'цена скрыта'}</div>`).join('')}</div>`).join('')}
+   ${it.length>80?`<div class="sub">и ещё ${it.length-80} — в «Полной программе», раздел «Кто участвует»</div>`:''}`}
+function psBlock(){setTimeout(()=>{if(window.PTR)ptDraw();else if(!window._ptAsked){window._ptAsked=1;ptLoad()}},30);const P=D.psearch;if(!P||!P.q)return '';
   if(!P.done)return `<div class="card" style="border-color:var(--acc)"><div class="n">🔎 Компьютер ищет «${esc(P.q)}»…</div><div class="sub">${esc(D.search_log||('заказано '+(P.asked||'')))}. Результат появится здесь — обновляется раз в минуту.</div></div>`;
   const it=P.items||[];return `<h3 style="margin:16px 4px 4px;font-size:15px">🔎 Найдено компьютером по «${esc(P.q)}»: ${it.length} <span class="sub">(${esc(P.done)})</span></h3>`+
     (P.error?`<div class="note err">${esc(P.error)}</div>`:'')+(it.length?it.slice(0,60).map((t,i)=>card(t,i,'ps')).join('')+(it.length>60?`<div class="sub">и ещё ${it.length-60} — откройте «Полная программа»</div>`:''):'<div class="sub" style="margin:4px">Открытых объявлений по этому запросу не нашлось.</div>')}
@@ -134,6 +146,11 @@ function render(){document.querySelectorAll('#nav button').forEach(b=>b.classLis
     <div class="card"><div class="n">Найти на сайтах закупок (через компьютер)</div><div class="sub" style="margin:4px 0 8px">${isOn()?'Компьютер на связи — начнёт искать сразу.':'Компьютер поищет на всех сайтах сам, как только включится.'} Найденное появится здесь.</div>
       <div class="q"><input id="sq" type="text" placeholder="что искать"><button class="btn" onclick="const v=$('#sq').value.trim();if(v){add({type:'search',q:v});$('#sq').value='';toast&&toast(isOn()?'Отправлено на компьютер':'Отправится, когда компьютер включится')}">Искать</button></div></div>
     ${psBlock()}
+    <div class="card"><div class="n">👥 Кто участвует в тендерах</div><div class="sub" style="margin:4px 0 8px">Где подавали заявки нужные компании (Портал ЭГЗ): цены, кто выиграл. Ищет компьютер.</div>
+      <button class="btn" style="width:100%;margin-bottom:8px" onclick="ptGo('builders')">🏗 Строительные компании</button>
+      <div class="q"><input id="ptq" type="text" placeholder="название или слово: строй, Кенешбек…"><button class="btn g" onclick="ptGo($('#ptq').value)">Искать</button></div>
+      <div id="ptSt" class="sub" style="margin-top:6px"></div></div>
+    <div id="ptRes"></div>
     <h3 style="margin:16px 4px 4px;font-size:15px">Ждут отправки (${Q.length})</h3>`+(Q.length?Q.map(a=>`<div class="card"><div class="m" style="margin:0;justify-content:space-between"><span>${esc(desc(a))}</span><button class="btn g sm" onclick="TB.remove('${esc(a.id)}');load();render()">✕</button></div><div class="sub">${esc(a.at||'')}</div></div>`).join(''):'<div class="sub" style="padding:0 4px">Нет</div>')+
     (DONE.length?`<h3 style="margin:16px 4px 4px;font-size:15px">Уже выполнено на компьютере</h3>`+DONE.slice().reverse().slice(0,20).map(r=>`<div class="card"><div>${esc(r.msg)}</div><div class="sub">${esc(r.at||'')}</div></div>`).join(''):'')}
   $('#main').innerHTML=h}

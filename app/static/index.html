@@ -439,6 +439,7 @@ paintLook(lookFromStore());
     <button data-p="wiz" id="nv-wiz" class="dsk"><span class="ic">🪄</span><span class="t">Мастер документов<small>заполнит любой документ</small></span></button>
     <button data-p="rq" id="nv-rq" class="dsk"><span class="ic">🏦</span><span class="t">Реквизиты заказчиков</span></button>
     <button data-p="auto" id="nv-auto" class="dsk"><span class="ic">🤖</span><span class="t">Автопоиск <small id="autoBadge"></small></span></button>
+    <button data-p="parts" id="nv-parts" class="dsk"><span class="ic">👥</span><span class="t">Кто участвует<small>например, строительные</small></span></button>
     <button data-p="res" id="nv-res"><span class="ic">🏁</span><span class="t">Вскрытие и итоги <small id="resCount"></small></span></button>
     <button data-p="more" id="nv-more" class="mob-only"><span class="ic">☰</span><span class="t">Ещё</span></button>
     <div class="nav-h">Прочее</div>
@@ -698,6 +699,16 @@ paintLook(lookFromStore());
 </section>
 
 <!-- =================== ВСКРЫТИЕ И ИТОГИ =================== -->
+<section class="page" id="p-parts">
+  <h2>👥 Кто участвует в тендерах</h2>
+  <p class="sub">Ищет среди участников вскрытых и завершённых тендеров Портала ЭГЗ (goszakupki.okmot.kg): где подавали заявки нужные компании, с какими ценами и кто выиграл. Первый поиск занимает 10–30 минут (читаются все тендеры), дальше — за минуту.</p>
+  <div class="card"><div class="row" style="gap:8px;flex-wrap:wrap">
+    <button class="btn" onclick="partsGo('builders')">🏗 Строительные компании</button>
+    <input type="text" id="partsQ" placeholder="или название / слово: строй, Кенешбек, ИНН…" style="flex:1;min-width:220px" onkeydown="if(event.key==='Enter')partsGo($('#partsQ').value)">
+    <button class="btn g" onclick="partsGo($('#partsQ').value)">Искать среди участников</button></div>
+    <div id="partsSt" class="sub" style="margin-top:8px"></div></div>
+  <div id="partsRes"></div>
+</section>
 <section class="page" id="p-res">
   <div class="ph"><h1 class="h1row">Вскрытие и итоги <button class="btn ghost sm del" onclick="cleanupOld(['track'])">🧹 Удалить старые</button></h1>
     <p>Тендеры, на которые вы готовили пакет (и те, что вы отметили сами). После срока подачи программа сама каждые 30 минут смотрит
@@ -1104,9 +1115,23 @@ function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clea
 /* ---------- навигация ---------- */
 const PARENT={finds:'auto',notif:'settings',sec:'settings',phone:'settings',license:'settings',fb:'settings'};
 function go(p){$$('.nav button').forEach(b=>b.classList.toggle('on',b.dataset.p===(PARENT[p]||p)));$$('.page').forEach(x=>x.classList.toggle('on',x.id==='p-'+p));
-  $('main').scrollTop=0; if(p==='files')loadFiles(); if(p==='sites')loadSites(); if(p==='fav')loadFav(); if(p==='phone')loadPhone(); if(p==='packs')loadHist(); if(p==='res')loadRes(); if(p==='notif')loadNotif(); if(p==='license')loadLicense(); if(p==='rq')rqSaved(); if(p==='fb')fbList(); if(p==='sec')loadSec(); if(p==='search')openSearch(); if(p==='settings'){loadSettingsPage();loadFolders();loadDD();loadAi()} if(p==='auto'){if(!CATS)api('/api/categories').then(c=>{CATS=c;loadAuto()}).catch(()=>loadAuto());else loadAuto()} if(p==='finds')loadFinds(); if(p==='wiz')loadWiz()}
+  $('main').scrollTop=0; if(p==='files')loadFiles(); if(p==='sites')loadSites(); if(p==='fav')loadFav(); if(p==='phone')loadPhone(); if(p==='packs')loadHist(); if(p==='res')loadRes(); if(p==='parts')partsLoad(); if(p==='notif')loadNotif(); if(p==='license')loadLicense(); if(p==='rq')rqSaved(); if(p==='fb')fbList(); if(p==='sec')loadSec(); if(p==='search')openSearch(); if(p==='settings'){loadSettingsPage();loadFolders();loadDD();loadAi()} if(p==='auto'){if(!CATS)api('/api/categories').then(c=>{CATS=c;loadAuto()}).catch(()=>loadAuto());else loadAuto()} if(p==='finds')loadFinds(); if(p==='wiz')loadWiz()}
 $$('.nav button').forEach(b=>b.onclick=()=>go(b.dataset.p));
 
+/* ---- кто участвует (Портал ЭГЗ) ---- */
+let PARTS_T=null,PARTS_F='';
+async function partsGo(q){q=(q||'').trim();if(!q){toast('Напишите, кого искать');return}const r=await api('/api/participants',{q});if(r.error){toast(r.error);return}if(r.busy)toast('Поиск уже идёт');partsLoad()}
+async function partsLoad(){const r=await api('/api/participants');$('#partsSt').textContent=r.running?('⏳ '+r.msg):(r.error?'❌ '+r.error:(r.msg||''));
+  if(r.running){clearTimeout(PARTS_T);PARTS_T=setTimeout(partsLoad,2500)}partsDraw(r.result)}
+function partsDraw(R){const box=$('#partsRes');if(!R){box.innerHTML='';return}window.PR=R;const f=PARTS_F;
+  const it=R.items.filter(t=>!f||t.matched.includes(f));
+  box.innerHTML=`<h3>${esc(R.label)}: ${R.found} тендеров <span class="sub">(просмотрено ${R.checked}, ${esc(R.time)})</span></h3>
+   <div class="card"><b>Компании (${R.firms.length})</b> <span class="sub">— нажмите, чтобы оставить только её тендеры</span><div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:6px">
+   ${f?`<button class="btn sm" onclick="PARTS_F='';partsDraw(PR)">✕ Все компании</button>`:''}${R.firms.slice(0,80).map(([n,c])=>`<button class="btn ${f===n?'':'g'} sm" onclick='PARTS_F=${esc(JSON.stringify(n))};partsDraw(PR)'>${esc(n.replace(/Общество с ограниченной ответственностью/i,'ОсОО'))} · ${c}</button>`).join('')}</div></div>
+   ${it.slice(0,300).map(t=>`<div class="card"><div class="row" style="justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:nowrap"><div><b>${esc(t.name)}</b><div class="sub">${esc(t.org)} · № ${esc(t.number)} · ${esc(t.type||'')} · вскрытие ${esc(t.date||'')} · <b>${esc(t.status||'')}</b></div></div>
+     <div style="text-align:right;white-space:nowrap"><b>${fmt(t.amount)} сом</b><div><a href="${esc(t.url)}" target="_blank">открыть ↗</a></div></div></div>
+     <table style="width:100%;margin-top:6px;font-size:13px">${t.parts.map((p,i)=>`<tr style="${t.matched.includes(p.n)?'font-weight:700;color:var(--acc)':''}"><td style="width:24px">${i+1}</td><td>${esc(p.n)}${p.inn?' <span class="sub">ИНН '+esc(p.inn)+'</span>':''}</td><td class="num" style="text-align:right;white-space:nowrap">${p.p?fmt(p.p)+' сом':'цена скрыта'}</td></tr>`).join('')}</table></div>`).join('')}
+   ${it.length>300?`<div class="sub">Показаны первые 300 из ${it.length}.</div>`:''}`}
 function marks(){
   const req=['company_name','inn','director_name','phone','legal_address'];
   $('#nv-profile').classList.toggle('ok',req.every(k=>P[k]));
