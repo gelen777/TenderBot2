@@ -3865,6 +3865,18 @@ def errors_clear():
     return jsonify(ok=True)
 
 
+@app.get("/api/errors/file")
+def errors_file():
+    """Журнал ошибок текстовым файлом (UTF-8 с BOM — Блокнот откроет кириллицу)."""
+    from urllib.parse import quote as _qq
+    name = time.strftime("TenderBot_журнал_%Y-%m-%d_%H-%M.txt")
+    body = "\ufeff" + f"Версия TenderBot: {VERSION}\n\n" + errlog.as_text()
+    r = make_response(body.encode("utf-8"))
+    r.headers["Content-Type"] = "text/plain; charset=utf-8"
+    r.headers["Content-Disposition"] = "attachment; filename=TenderBot_errors.txt; filename*=UTF-8''" + _qq(name)
+    return r
+
+
 @app.get("/api/errors/text")
 def errors_text():
     return jsonify(text=f"Версия TenderBot: {VERSION}\n\n" + errlog.as_text())
@@ -3947,7 +3959,8 @@ def fb_mine():
 # (без кода): gelen777/TenderBot-releases. В каждом релизе: TenderBot_Setup_<версия>.exe, TenderBot_<версия>.apk
 # и SHA256SUMS.txt. Программа скачивает файл только с github.com и ставит его только при совпадении SHA-256.
 UPDATE_REPO = "gelen777/TenderBot-releases"
-_GH_HOSTS = ("github.com", "raw.githubusercontent.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com")
+_GH_HOSTS = ("github.com", "raw.githubusercontent.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com",
+             "cdn.jsdelivr.net")   # зеркало того же репозитория; файл всё равно сверяется с SHA-256
 
 
 def _upd_repo():
@@ -3959,9 +3972,16 @@ def _gh_manifest():
     """Основной способ (с 1.28.5): в открытом репозитории лежит latest.json и файлы в папке files/ —
     {version, notes, exe:{name,sha256,size}, apk:{name,sha256,size}}. Контрольные суммы — в самом latest.json."""
     repo = _upd_repo()
-    raw = f"https://raw.githubusercontent.com/{repo}/main/"
-    r = requests.get(raw + "latest.json", timeout=20, params={"t": int(time.time() // 300)},
-                     headers={"User-Agent": "TenderBot/" + VERSION, "Cache-Control": "no-cache"})
+    r = None
+    for raw in (f"https://raw.githubusercontent.com/{repo}/main/", f"https://cdn.jsdelivr.net/gh/{repo}@main/"):
+        try:
+            r = requests.get(raw + "latest.json", timeout=20, params={"t": int(time.time() // 300)},
+                             headers={"User-Agent": "TenderBot/" + VERSION, "Cache-Control": "no-cache"})
+            if r.status_code == 200:
+                break
+        except requests.RequestException:
+            if raw.startswith("https://cdn."):
+                raise
     if r.status_code == 404:
         return None
     r.raise_for_status()

@@ -25,6 +25,7 @@ import requests
 LIST_URLS = [
     "https://raw.githubusercontent.com/gelen777/TenderBot-releases/main/accounts.json",
     "https://github.com/gelen777/TenderBot-releases/raw/main/accounts.json",
+    "https://cdn.jsdelivr.net/gh/gelen777/TenderBot-releases@main/accounts.json",   # зеркало; список подписан — подделать нельзя
 ]
 OFFLINE_DAYS = 7
 REFRESH_SEC = 3600

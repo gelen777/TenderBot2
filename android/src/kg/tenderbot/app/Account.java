@@ -152,7 +152,7 @@ final class Account {
         if (!force && now - lastTry < 60_000) return false;
         lastTry = now;
         try {
-            String text = new String(GitHubUpdate.get(URL + "?t=" + now, 2_000_000), "UTF-8");
+            String text = new String(GitHubUpdate.repoFile("accounts.json?t=" + now, 2_000_000), "UTF-8");   // подпись проверяется ниже — зеркало подделать не может
             JSONObject doc = valid(text);
             if (doc == null) { lastError = "подпись списка аккаунтов не сходится"; return false; }
             JSONObject old = valid(p(c).getString("doc", ""));

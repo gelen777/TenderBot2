@@ -200,6 +200,13 @@ function elogTime(t){const d=new Date(t),p=n=>String(n).padStart(2,'0');return `
 function elogText(){let v='';try{v=TB.appVersion?TB.appVersion():''}catch(e){}const a=elogAll().slice().reverse();
   return `Журнал ошибок TenderBot (телефон) ${v}\n`+(window.CHK?'\nПроверка: '+CHK.map(c=>(c.ok===true?'✓ ':c.ok===false?'✗ ':'· ')+c.n+' — '+nohtml(c.m)).join('\n  ')+'\n':'')+
     (a.length?a.map(x=>`\n[${elogTime(x.t)}] ${x.w}${x.n>1?' ×'+x.n:''}\n  ${x.ti}\n  ${x.d}`).join(''):'\nОшибок нет')}
+function elogClear(){const n=elogAll().length;if(!n&&!CHK){toast('Журнал и так пустой');return}
+  if(!confirm(`Очистить журнал ошибок телефона${n?` (${n} зап.)`:''}? Ошибки на компьютере останутся.`))return;sdel(ELOG_K);CHK=null;PCERR=null;errSheet();toast('Журнал очищен')}
+function elogFile(btn){const d=new Date(),p=n=>String(n).padStart(2,'0');const name=`TenderBot_журнал_${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}.txt`;
+  const txt=elogText()+(PCERR&&PCERR.length?'\n\nНа компьютере:'+PCERR.map(x=>`\n[${x.when}] ${x.where}\n  ${x.title}${x.fix?'\n  '+x.fix:''}`).join(''):'');
+  if(!window.TB||!TB.saveText){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+txt],{type:'text/plain'}));a.download=name;a.click();return}
+  if(btn){btn.disabled=true}const id='t'+(++cbn);CB[id]=r=>{let j={};try{j=JSON.parse(r)}catch(e){}if(btn)btn.disabled=false;
+    toast(j.ok?`Сохранено: ${j.where}/${j.name}`:'Не получилось сохранить: '+(j.error||''))};TB.saveText(name,txt,id)}
 function copyText(t){try{if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(()=>toast('Скопировано'),()=>copyOld(t));return}}catch(e){}copyOld(t)}
 function copyOld(t){const x=document.createElement('textarea');x.value=t;x.style.position='fixed';x.style.opacity='0';document.body.appendChild(x);x.select();let ok=false;try{ok=document.execCommand('copy')}catch(e){}x.remove();toast(ok?'Скопировано':'Не получилось скопировать')}
 let CHK=null,PCERR=null;
@@ -207,14 +214,15 @@ function errSheet(){SETOPEN=false;elogSeen();const a=elogAll().slice().reverse()
   const chk=CHK?`<div class="card" style="padding:4px 14px">${CHK.map(c=>`<div class="chk"><span class="ck ${c.ok===true?'ok':c.ok===false?'no':'wt'}">${c.ok===true?'✓':c.ok===false?'!':'…'}</span><div><b>${esc(c.n)}</b><div class="sub">${c.m}</div></div></div>`).join('')}</div>`:'';
   const pc=PCERR?`<div class="sect"><b>На компьютере</b><span>${PCERR.length}</span></div>`+(PCERR.length?PCERR.slice(0,8).map(x=>`<div class="card el"><div class="top"><span>${esc(x.where||x.src||'')}</span><span>${esc(x.when||'')}</span></div><div class="n">${esc(x.title||'')}</div>${x.fix?`<div class="sub">${esc(x.fix)}</div>`:''}</div>`).join(''):'<div class="sub" style="padding:4px 2px">Ошибок нет</div>'):'';
   $('#shb').innerHTML=`<div class="grab" onclick="closeSh()"></div><h3>Журнал ошибок</h3><div class="sub">Что пошло не так на телефоне — и что делать. Пароли, ИНН, номера счетов и телефонов в журнал не попадают.</div>
-   <div class="acts"><button class="btn" id="chkBtn" onclick="selfTest()">${ic('sync')}Проверить работу</button></div>${chk}${pc}
+   <div class="acts"><button class="btn" id="chkBtn" onclick="selfTest()">${ic('sync')}Проверить работу</button>
+   <div class="acts2"><button class="btn g" onclick="copyText(elogText())">${ic('doc')}Скопировать</button><button class="btn g" onclick="elogFile(this)">${ic('inbox')}Скачать файлом</button><button class="btn g" onclick="elogClear()">${ic('x')}Очистить</button></div></div>${chk}${pc}
    <div class="sect"><b>На телефоне</b><span>${a.length}</span></div>`+(a.length?a.map(x=>`<details class="card el ${x.lv}"><summary><div class="top"><span>${esc(x.w)}${x.n>1?` · ×${x.n}`:''}</span><span>${elogTime(x.t)}</span></div><div class="n">${esc(x.ti)}</div><div class="sub">${esc(x.fx)}</div></summary><pre>${esc(x.d)}</pre></details>`).join(''):`<div class="empty">${ic('star')}Ошибок нет.</div>`)+
-   `<div class="acts2" style="grid-template-columns:1fr 1fr;margin-top:14px"><button class="btn g" onclick="copyText(elogText())">${ic('doc')}Скопировать</button><button class="btn g" onclick="sdel(ELOG_K);CHK=null;errSheet();toast('Журнал очищен')">${ic('x')}Очистить</button></div>`;
+   `<div style="height:8px"></div>`;
   $('#sh').classList.add('on')}
 /* самопроверка: аккаунт, данные, компьютер, каждый сайт, обновления */
 function withTimeout(p,ms){return Promise.race([p,new Promise(r=>setTimeout(()=>r('{"error":"не дождался ответа за '+ms/1000+' с"}'),ms))])}
 async function selfTest(){const b=$('#chkBtn');if(b){b.disabled=true;b.innerHTML='Проверяю…'}
-  const add_=(n,ok,m,raw)=>{CHK.push({n,ok,m});if(ok===false){const h=elogHuman(raw||m);elog('Проверка · '+n,nohtml(raw||m),raw?h[0]:'Не работает: '+n,raw?h[1]:nohtml(m),'warn')}};CHK=[];
+  const add_=(n,ok,m,raw)=>{CHK.push({n,ok,m,raw})};CHK=[];
   try{const a=JSON.parse(TB.accStatus?TB.accStatus():'{}');add_('Аккаунт',!!a.ok,a.ok?`вход: ${esc(a.login||'')}, без интернета ещё ${esc(a.days_left??'—')} дн.`:esc(a.error||'не выполнен вход'))}catch(e){add_('Аккаунт',false,'не удалось узнать: '+esc(e.message))}
   add_('Копия данных с компьютера',D.time?true:null,D.time?`от ${esc(D.time)}: объявлений ${D.tenders.length}, избранное ${D.fav.length}, пакетов ${D.packs.length}`:'пока нет — телефон ещё ни разу не связывался с компьютером. На компьютере: обновите программу до последней версии и войдите в тот же аккаунт — телефон найдёт его сам.');
   if(isOn()){const r=await withTimeout(pcCall('GET','/api/errors'),15000);const ok=r&&!r.error&&Array.isArray(r.items);
@@ -229,8 +237,16 @@ async function selfTest(){const b=$('#chkBtn');if(b){b.disabled=true;b.innerHTML
     let er='';if(/^\s*\{\s*"error"/.test(t)){try{er=JSON.parse(t).error}catch(e){er='ошибка'}}
     const ok=!er&&good(t);add_('Сайт · '+n,ok,ok?`отвечает (${((Date.now()-t0)/1000).toFixed(1)} с)`:(er?(h=>`${h[0]}. ${h[1]}`)(elogHuman(er)):'ответ не похож на страницу сайта — возможно, сайт изменился'),er||'');errSheet()}));
   if(TB.ghCheck){const r=await withTimeout(new Promise(res=>{const id='g'+(++cbn);CB[id]=txt=>{let j={};try{j=JSON.parse(txt)}catch(e){j={error:'ответ не понятен'}}res(j)};TB.ghCheck(id)}),20000);
-    const j=typeof r==='string'?JSON.parse(r):r;add_('Проверка обновлений',!j.error,j.error?esc(j.error):(j.newer?`есть новая версия ${esc(j.version)}`:`установлена последняя (${esc(j.version||'')})`))}
-  const bad=CHK.filter(c=>c.ok===false).length;toast(bad?`Проверка: есть проблемы (${bad})`:'Проверка: всё работает');errSheet()}
+    const j=typeof r==='string'?JSON.parse(r):r;add_('Проверка обновлений',!j.error,j.error?esc(j.error)+(/resolve host|No address/.test(j.error)?' — телефон не нашёл адрес GitHub (нет интернета или оператор его не открывает). Обновление теперь берётся и с зеркала jsDelivr.':''):(j.newer?`есть новая версия ${esc(j.version)}`:`установлена последняя (${esc(j.version||'')})`),j.error||'')}
+  // если не открылось почти ничего из интернета — это связь телефона, а не сайты: одна понятная запись вместо пяти
+  const NETRE=/resolve host|UnknownHost|No address associated|timed? ?out|timeout|не ответил|долго не отвечал|failed to connect|Network is unreachable|ECONN|ENETUNREACH|connection (reset|refused|abort)/i;
+  const net=CHK.filter(c=>c.ok===false&&c.raw&&NETRE.test(c.raw)),online=CHK.filter(c=>/^Сайт|^Проверка обновлений/.test(c.n)&&c.ok===true).length;
+  const noNet=net.length>=3&&online===0;
+  if(noNet){CHK.unshift({n:'Интернет на телефоне',ok:false,m:'ни один сайт не открылся — похоже, интернет на телефоне пропал или очень медленный. Проверьте Wi-Fi или мобильные данные и нажмите «Проверить работу» ещё раз.'});
+    elog('Проверка · Интернет',net.map(c=>c.n+': '+c.raw).join(' | '),'Нет интернета на телефоне',`Не открылось: ${net.map(c=>c.n.replace('Сайт · ','')).join(', ')}. Проверьте Wi-Fi или мобильные данные и повторите проверку.`,'warn')}
+  for(const c of CHK){if(c.ok!==false||c.n==='Интернет на телефоне'||(noNet&&net.includes(c)))continue;
+    const h=elogHuman(c.raw||c.m);elog('Проверка · '+c.n,nohtml(c.raw||c.m),c.raw?h[0]:'Не работает: '+c.n,c.raw?h[1]:nohtml(c.m),'warn')}
+  const bad=CHK.filter(c=>c.ok===false).length;toast(noNet?'Нет интернета на телефоне':bad?`Проверка: есть проблемы (${bad})`:'Проверка: всё работает');errSheet()}
 
 /* ===== Настройки приложения (хранятся на телефоне) ===== */
 const ACCENTS={green:['Зелёный','#0f6e56','#e3f1eb','#5fd0a8','#1b3a30'],blue:['Синий','#1f5fbf','#e4ecfa','#7fb0ff','#1a2b4a'],violet:['Фиолетовый','#6a3fb5','#eee7f8','#b99cf0','#2c2145'],

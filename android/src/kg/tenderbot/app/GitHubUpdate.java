@@ -26,13 +26,13 @@ final class GitHubUpdate {
         try {
             String h = new URL(url).getHost();
             return url.startsWith("https://") && h != null && (h.equals("github.com") || h.equals("api.github.com")
-                    || h.endsWith(".github.com") || h.endsWith(".githubusercontent.com"));
+                    || h.endsWith(".github.com") || h.endsWith(".githubusercontent.com") || h.equals("cdn.jsdelivr.net"));
         } catch (Exception e) { return false; }
     }
 
     static byte[] get(String url, int max) throws Exception {
         for (int hop = 0; hop < 5; hop++) {
-            if (!ghHost(url)) throw new Exception("адрес не с GitHub");
+            if (!ghHost(url)) throw new Exception("адрес не с GitHub");   // cdn.jsdelivr.net — зеркало того же репозитория
             HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
             c.setInstanceFollowRedirects(false);
             c.setConnectTimeout(15000);
@@ -68,8 +68,28 @@ final class GitHubUpdate {
     }
 
     /** Основной способ: latest.json в репозитории (контрольная сумма внутри), файлы — в папке files/. */
+    /** Где лежат файлы репозитория: GitHub и зеркало jsDelivr (если GitHub не открывается у оператора).
+     *  Подменить файл через зеркало нельзя: APK сверяется с SHA-256, а Android не поставит APK с чужой подписью. */
+    static final String[] BASES = {"https://raw.githubusercontent.com/" + REPO + "/main/", "https://cdn.jsdelivr.net/gh/" + REPO + "@main/"};
+
+    /** Файл репозитория: сначала GitHub, при сбое — зеркало. */
+    static byte[] repoFile(String path, int max) throws Exception {
+        Exception first = null;
+        for (String b : BASES) {
+            try { return get(b + path, max); } catch (Exception e) { if (first == null) first = e; }
+        }
+        throw first;
+    }
+
     static JSONObject manifest() throws Exception {
-        String raw = "https://raw.githubusercontent.com/" + REPO + "/main/";
+        Exception first = null;
+        for (String b : BASES) {
+            try { return manifest(b); } catch (Exception e) { if (first == null) first = e; }
+        }
+        throw first;
+    }
+
+    static JSONObject manifest(String raw) throws Exception {
         JSONObject j = new JSONObject(new String(get(raw + "latest.json?t=" + (System.currentTimeMillis() / 300000), 200000), "UTF-8"));
         JSONObject r = new JSONObject().put("version", ver(j.optString("version")));
         JSONObject a = j.optJSONObject("apk");

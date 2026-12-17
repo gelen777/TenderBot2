@@ -699,7 +699,7 @@ paintLook(lookFromStore());
 <!-- =================== ЖУРНАЛ ОШИБОК =================== -->
 <section class="page" id="p-errors">
   <div class="ph"><h1 class="h1row">Журнал ошибок <span class="row" style="gap:8px;flex-wrap:wrap;justify-content:flex-end">
-      <button class="btn ghost sm" onclick="errCopy()">Скопировать для поддержки</button><button class="btn sm" onclick="go('fb')">Отправить разработчику</button></span></h1>
+      <button class="btn ghost sm" onclick="errCopy()">Скопировать для поддержки</button><a class="btn ghost sm" href="/api/errors/file" download>⬇ Скачать файлом</a><button class="btn sm" onclick="go('fb')">Отправить разработчику</button></span></h1>
     <p>Что пошло не так и что с этим делать. Пароли, ИНН, номера счетов и телефоны в журнал не записываются.</p></div>
   <div class="ekpis" id="errKpis"></div>
   <div class="elay">

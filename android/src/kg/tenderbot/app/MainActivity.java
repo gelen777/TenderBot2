@@ -102,6 +102,15 @@ public class MainActivity extends Activity {
     /** Выбираем путь: Wi-Fi или интернет. */
     private void connect() {
         if (!Account.ok(this)) { showLocal(); return; }
+        if (!"pc".equals(prefs.getString("view", "phone"))) {
+            // телефонный вид: экран открывается сразу, компьютер ищем в фоне — без заставки «Подключаюсь…»
+            if (web == null || !local) showLocal();
+            new Thread(new Runnable() { @Override public void run() {
+                final String b = Link.pick(getApplicationContext());
+                if (b != null) runOnUiThread(new Runnable() { @Override public void run() { if (local && !isFinishing()) goOnline(b); } });
+            } }).start();
+            return;
+        }
         showWait("Подключаюсь к компьютеру…");
         new Thread(new Runnable() { @Override public void run() {
             final String b = Link.pick(getApplicationContext());
@@ -578,6 +587,44 @@ public class MainActivity extends Activity {
         }
         /** Файл объявления (инструкция, проект договора) — скачиваем сами (сертификаты портала знает только приложение)
          *  в «Загрузки/TenderBot» и сразу открываем. Ответ — в window.__cb(id, {ok, name} | {error}). */
+        /** Сохранить текст (журнал ошибок) файлом в «Загрузки/TenderBot». Ответ — в window.__cb(id, {ok, name, where} | {error}). */
+        @JavascriptInterface public void saveText(final String name, final String text, final String id) {
+            new Thread(new Runnable() { @Override public void run() {
+                String res;
+                try {
+                    String fn = (name == null || name.trim().isEmpty() ? "TenderBot.txt" : name.trim()).replaceAll("[\\\\/:*?\"<>|]", "_");
+                    if (!fn.toLowerCase().endsWith(".txt")) fn += ".txt";
+                    byte[] data = ("\uFEFF" + (text == null ? "" : text)).getBytes("UTF-8");   // BOM — чтобы Блокнот на ПК открыл кириллицу
+                    String where;
+                    if (Build.VERSION.SDK_INT >= 29) {
+                        android.content.ContentValues v = new android.content.ContentValues();
+                        v.put("_display_name", fn);
+                        v.put("mime_type", "text/plain");
+                        v.put("relative_path", "Download/TenderBot");
+                        Uri u = getContentResolver().insert(Uri.parse("content://media/external/downloads"), v);
+                        if (u == null) throw new Exception("не удалось создать файл в «Загрузках»");
+                        java.io.OutputStream out = getContentResolver().openOutputStream(u);
+                        out.write(data); out.close();
+                        where = "Загрузки/TenderBot";
+                    } else {
+                        java.io.File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                        if (checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                            dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+                        dir = new java.io.File(dir, "TenderBot");
+                        dir.mkdirs();
+                        java.io.File f = new java.io.File(dir, fn);
+                        java.io.FileOutputStream out = new java.io.FileOutputStream(f);
+                        out.write(data); out.close();
+                        where = f.getParent();
+                    }
+                    res = new org.json.JSONObject().put("ok", true).put("name", fn).put("where", where).toString();
+                } catch (Exception e) {
+                    try { res = new org.json.JSONObject().put("error", String.valueOf(e.getMessage())).toString(); } catch (Exception x) { res = "{\"error\":\"ошибка\"}"; }
+                }
+                final String js = "window.__cb(" + org.json.JSONObject.quote(id) + "," + org.json.JSONObject.quote(res) + ")";
+                runOnUiThread(new Runnable() { @Override public void run() { if (web != null && local) web.evaluateJavascript(js, null); } });
+            } }).start();
+        }
         @JavascriptInterface public void download(final String url, final String name, final String id) {
             new Thread(new Runnable() { @Override public void run() {
                 String res;
@@ -915,10 +962,13 @@ public class MainActivity extends Activity {
     private void goOnline(final String b) {
         if ("pc".equals(prefs.getString("view", "phone"))) { openWeb(b, null); return; }
         onlineBase = b;
-        showWait("Получаю данные с компьютера…");
+        if (web == null || !local) showLocal();   // экран не закрываем: данные с компьютера подтянутся в фоне
         new Thread(new Runnable() { @Override public void run() {
             Store.sync(getApplicationContext(), b);
-            runOnUiThread(new Runnable() { @Override public void run() { showLocal(); offerUpdate(); } });
+            runOnUiThread(new Runnable() { @Override public void run() {
+                if (web != null && local) web.evaluateJavascript("window.refreshData&&refreshData()", null);
+                offerUpdate();
+            } });
         } }).start();
     }
 
@@ -948,7 +998,6 @@ public class MainActivity extends Activity {
                 runOnUiThread(new Runnable() { @Override public void run() {
                     if (!local) return;
                     if (b != null) {
-                        Toast.makeText(MainActivity.this, "💻 Компьютер снова на связи", Toast.LENGTH_SHORT).show();
                         goOnline(b);
                     } else watchForPc();
                 } });
