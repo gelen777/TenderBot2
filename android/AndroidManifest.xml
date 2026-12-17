@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="kg.tenderbot.app" android:versionCode="75" android:versionName="1.29.9">
+    package="kg.tenderbot.app" android:versionCode="76" android:versionName="1.29.10">
     <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="23" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
@@ -29,6 +29,8 @@
                 <data android:scheme="http" android:host="*" android:pathPrefix="/m/connect" />
             </intent-filter>
         </activity>
+        <provider android:name=".ApkProvider" android:authorities="kg.tenderbot.app.apk"
+            android:exported="false" android:grantUriPermissions="true" />
         <receiver android:name=".Poller" android:exported="false">
             <intent-filter>
                 <action android:name="kg.tenderbot.app.POLL" />

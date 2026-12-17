@@ -25,9 +25,16 @@ final class Installer {
 
     private static final String ACTION = "kg.tenderbot.app.INSTALL_STATUS";
 
-    static void install(final Activity a, File apk, final Done cb) {
+    private static volatile boolean shown;
+
+    static void install(final Activity a, final File apk, final Done cb) {
         try {
+            shown = false;
             session(a, apk, cb);
+            // на некоторых телефонах (MIUI и др.) окно установки из «сессии» не появляется — через 8 с открываем стандартный установщик
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(new Runnable() { @Override public void run() {
+                if (!shown) { String e = viaPackageInstaller(a, apk); if (e != null) cb.done("Не получилось открыть установщик: " + e); }
+            } }, 8000);
         } catch (Exception e) {
             // запасной путь: открыть файл именно системным установщиком
             String err = viaPackageInstaller(a, apk);
@@ -35,7 +42,10 @@ final class Installer {
         }
     }
 
+    private static final File[] apk_ = new File[1];
+
     private static void session(final Activity a, File apk, final Done cb) throws Exception {
+        apk_[0] = apk;
         PackageInstaller pi = a.getPackageManager().getPackageInstaller();
         PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         params.setAppPackageName(a.getPackageName());
@@ -54,11 +64,12 @@ final class Installer {
             BroadcastReceiver r = new BroadcastReceiver() {
                 @Override public void onReceive(Context c, Intent i) {
                     int st = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+                    shown = true;
                     if (st == PackageInstaller.STATUS_PENDING_USER_ACTION) {
                         Intent confirm = (Intent) i.getParcelableExtra(Intent.EXTRA_INTENT);
                         if (confirm != null) {
                             confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                            try { a.startActivity(confirm); } catch (Exception e) { cb.done("Android не открыл окно установки: " + e.getMessage()); }
+                            try { a.startActivity(confirm); } catch (Exception e) { shown = false; viaPackageInstaller(a, apk_[0]); }
                         }
                         return;   // ждём, что ответит пользователь
                     }
@@ -89,10 +100,12 @@ final class Installer {
     /** Открыть APK именно системным установщиком (а не WPS Office и т. п.). null — получилось. */
     static String viaPackageInstaller(Activity a, File apk) {
         try {
+            shown = true;
             apk.setReadable(true, false);
-            Intent i = new Intent(Intent.ACTION_VIEW);
-            i.setDataAndType(Uri.fromFile(apk), "application/vnd.android.package-archive");
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            Intent i = new Intent(Build.VERSION.SDK_INT >= 24 ? "android.intent.action.INSTALL_PACKAGE" : Intent.ACTION_VIEW);
+            // с Android 7 файл передаём через свой ContentProvider (content://), а не file:// — иначе его перехватывают другие программы
+            i.setDataAndType(Build.VERSION.SDK_INT >= 24 ? ApkProvider.URI : Uri.fromFile(apk), "application/vnd.android.package-archive");
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
             List<ResolveInfo> all = a.getPackageManager().queryIntentActivities(i, PackageManager.MATCH_DEFAULT_ONLY);
             for (ResolveInfo ri : all) {
                 String pkg = ri.activityInfo.packageName;

@@ -133,7 +133,7 @@ public class Portal {
                 + ".then(function(r){return r.text()}).then(function(t){TBF.ok(" + JSONObject.quote(id) + ",t)})"
                 + ".catch(function(e){TBF.bad(" + JSONObject.quote(id) + ",String(e))})";
         w.evaluateJavascript(js, null);
-        h.postDelayed(new Runnable() { @Override public void run() { Done x = cbs.remove(id); if (x != null) x.done(err("сайт не ответил за 60 секунд")); } }, 60000);
+        h.postDelayed(new Runnable() { @Override public void run() { Done x = cbs.remove(id); if (x != null) x.done(err("сайт не ответил за 3 минуты")); } }, 180000);
     }
 
     /** Выполнить в странице сайта асинхронный скрипт (тело async-функции, возвращает строку).
