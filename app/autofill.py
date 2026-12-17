@@ -429,9 +429,16 @@ class BrowserWorker(threading.Thread):
         try:
             self._restore_cookies(site_id, ctx)
             page = tmp.page
-            page.set_default_timeout(30000)
+            page.set_default_timeout(45000)
             self._set(site_id, "busy", "Вхожу на сайт перед поиском…")
-            page.goto(site["url"], wait_until="domcontentloaded")
+            for attempt in range(2):   # медленные сайты (tenders.kg): вторая попытка с ожиданием до 90 с
+                try:
+                    page.goto(site["url"], wait_until="domcontentloaded", timeout=45000 if attempt == 0 else 90000)
+                    break
+                except Exception as e:
+                    if attempt == 1 or "Timeout" not in str(e):
+                        raise RuntimeError("сайт долго не открывался (ждали 2 раза: 45 и 90 секунд) — похоже, он сейчас перегружен") from e
+                    self._set(site_id, "busy", "Сайт медленно отвечает — пробую ещё раз…")
             self._settle(page)
             if self._logged_in(page, site):
                 self._save_cookies(tmp)

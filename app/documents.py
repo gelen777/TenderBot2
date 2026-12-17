@@ -5,6 +5,7 @@ import json
 import os
 import re
 import shutil
+import time
 import zipfile
 from datetime import datetime
 
@@ -19,6 +20,30 @@ try:
     from num2words import num2words
 except ImportError:  # пакет необязателен
     num2words = None
+
+def _free(path, wait=6.0):
+    """Файл открыт в Word/Excel или его держит OneDrive: ждём несколько секунд; если так и не освободился —
+    пишем рядом под другим именем («… (2).docx»), чтобы пакет всё равно собрался."""
+    if not os.path.exists(path):
+        return path
+    t0 = time.time()
+    while True:
+        try:
+            with open(path, "r+b"):
+                return path
+        except PermissionError:
+            if time.time() - t0 > wait:
+                break
+            time.sleep(0.5)
+        except OSError:
+            return path
+    base, ext = os.path.splitext(path)
+    for i in range(2, 50):
+        alt = f"{base} ({i}){ext}"
+        if not os.path.exists(alt):
+            return alt
+    return f"{base} ({int(time.time())}){ext}"
+
 
 
 # ---------------------------------------------------------------- утилиты
@@ -135,6 +160,7 @@ def doc_application(t, det, c, offer, folder):
     d.add_paragraph(f'Контакты: {p(c, "phone")}, {p(c, "email")}. Адрес: {p(c, "legal_address")}.')
     signature(d, c)
     path = os.path.join(folder, "01_Заявка_на_участие.docx")
+    path = _free(path)
     d.save(path)
     return path
 
@@ -161,6 +187,7 @@ def doc_price(t, det, c, offer, folder):
         d.add_paragraph(f'Гарантия: {offer["warranty"]}.')
     signature(d, c)
     path = os.path.join(folder, "02_Ценовое_предложение.docx")
+    path = _free(path)
     d.save(path)
 
     # Excel с формулами — удобно править цены
@@ -209,6 +236,7 @@ def doc_price(t, det, c, offer, folder):
     ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
     ws.sheet_properties.pageSetUpPr.fitToPage = True
     xpath = os.path.join(folder, "02_Ценовое_предложение.xlsx")
+    xpath = _free(xpath)
     wb.save(xpath)
     return [path, xpath]
 
@@ -239,6 +267,7 @@ def doc_qualification(t, det, c, folder):
     table(d, ["Показатель", "Сведения"], rows, [6.5, 10.5])
     signature(d, c)
     path = os.path.join(folder, "03_Сведения_о_квалификации.docx")
+    path = _free(path)
     d.save(path)
     return path
 
@@ -257,6 +286,7 @@ def doc_experience(t, det, c, folder):
     d.add_paragraph("Копии договоров и актов выполненных работ (накладных) прилагаются.")
     signature(d, c)
     path = os.path.join(folder, "04_Опыт_аналогичных_договоров.docx")
+    path = _free(path)
     d.save(path)
     return path
 
@@ -285,6 +315,7 @@ def doc_declaration(t, det, c, folder):
                     "для отклонения конкурсной заявки.")
     signature(d, c)
     path = os.path.join(folder, "05_Декларация.docx")
+    path = _free(path)
     d.save(path)
     return path
 
@@ -310,6 +341,7 @@ def doc_guarantee(t, det, c, offer, folder):
         d.add_paragraph(it, style="List Bullet")
     signature(d, c)
     path = os.path.join(folder, "06_Гарантийное_письмо.docx")
+    path = _free(path)
     d.save(path)
     return path
 
@@ -354,6 +386,7 @@ def doc_checklist(t, det, c, folder, generated, lib=None):
                "проверить все суммы и реквизиты перед подачей"]:
         d.add_paragraph("☐ " + it)
     path = os.path.join(folder, "00_Чек-лист.docx")
+    path = _free(path)
     d.save(path)
     return path
 
@@ -542,6 +575,7 @@ def fill_docx_template(src, dst, m):
     for s in d.sections:
         walk(s.header)
         walk(s.footer)
+    dst = _free(dst)
     d.save(dst)
 
 
@@ -552,6 +586,7 @@ def fill_xlsx_template(src, dst, m):
             for cell in row:
                 if isinstance(cell.value, str) and "{{" in cell.value:
                     cell.value = _replace_text(cell.value, m)
+    dst = _free(dst)
     wb.save(dst)
 
 
@@ -585,6 +620,7 @@ def build_package(t, det, company, offer, out_root, templates_dir, attachments_f
     for fn in tpl_files:
         src = os.path.join(templates_dir, fn)
         dst = os.path.join(folder, fn)
+        dst = _free(dst)
         try:
             if fn.lower().endswith(".docx"):
                 officefill.docx_fill(src, dst, m, next_value)
@@ -604,6 +640,7 @@ def build_package(t, det, company, offer, out_root, templates_dir, attachments_f
         os.makedirs(cdir, exist_ok=True)
         for f in lib["files"]:
             dst = os.path.join(cdir, os.path.basename(f["path"]))
+            dst = _free(dst)
             try:
                 shutil.copy2(f["path"], dst)
                 generated.append(dst)
@@ -687,6 +724,7 @@ def build_after_win(t, company, deal, items, folder, tpl_dir, counter=None):
         if fn.startswith(("~$", ".")):
             continue
         src, dst = os.path.join(tpl_dir, fn), os.path.join(folder, fn)
+        dst = _free(dst)
         if fn.lower().endswith(".docx"):
             officefill.docx_fill_full(src, dst, vals, items, next_value)
         elif fn.lower().endswith((".xlsx", ".xlsm")):
