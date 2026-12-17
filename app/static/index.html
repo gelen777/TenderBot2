@@ -455,7 +455,23 @@ aside{width:240px;flex-basis:240px}
 .searchbar{position:relative}.searchbar .kbd{position:absolute;right:150px;top:50%;transform:translateY(-50%);pointer-events:none}
 .tcard{border-radius:14px;transition:border-color .15s,box-shadow .15s}.tcard:hover{box-shadow:0 4px 16px rgba(16,24,20,.07)}
 .menu button span,.tiles button span{display:inline-flex}
-@media (max-width:760px){.setup,.side-links{display:none!important}}
+@media (max-width:760px){.setup,.side-links{display:none!important}
+  /* стили «1.30» выше перебивали телефонный вид: меню внизу было шириной 240px, кнопки — как в боковой панели */
+  aside{width:100%;flex-basis:auto}
+  .nav{padding:4px 6px}
+  .nav button{padding:8px 2px 7px;gap:2px;font-size:11.5px}
+  .nav button.on::before{display:none}
+  .nav .bd{position:absolute;top:3px;left:calc(50% + 6px);margin:0}
+  .page{padding:14px 12px calc(92px + env(safe-area-inset-bottom))}
+  .searchbar .kbd{display:none}
+  /* сортировка — строкой на всю ширину, Excel и «Обновить» — под ней пополам */
+  #resHead>.row{flex-wrap:wrap!important}
+  #sortSeg{flex:1 1 100%;display:flex}#sortSeg button{flex:1 1 0;padding-left:4px;padding-right:4px;white-space:nowrap}
+  #resHead>.row>.btn{flex:1 1 0;justify-content:center}
+  .pkacts{flex-wrap:wrap!important}.pkacts>.btn{flex:1 1 calc(50% - 4px);justify-content:center;white-space:normal;min-width:0}
+  .pkacts>.btn:last-child{flex:0 0 auto}
+  html,body{overflow-x:hidden}.page{overflow-wrap:anywhere}
+}
 </style>
 <script>
 /* Оформление: всё строится из одного оттенка (0–360) */
@@ -1963,7 +1979,7 @@ function renderHist(){
     <div class="sub">Подготовлен ${esc(h.date)} · подать до ${esc(h.deadline)}${h.won?' · <b style="color:var(--acc)">🏆 победа</b>':''}</div>
     <div class="pdfst" data-tid="${esc(h.id)}">${pdfChip(h.id,h.pdf)}</div>
     ${gRet(h,'gokz')}${gRet(h,'goik')}</div>
-    <div class="row" style="flex-wrap:nowrap;gap:8px">${resBtn(h.id)}<button class="btn ghost sm" onclick="openAfter('${h.id}')" title="Договор, накладная, счёт, счёт-фактура, акт">📑 Победили</button><button class="btn sm" onclick="docsOf('${h.id}')">🗂 Где документы</button>
+    <div class="row pkacts" style="flex-wrap:nowrap;gap:8px">${resBtn(h.id)}<button class="btn ghost sm" onclick="openAfter('${h.id}')" title="Договор, накладная, счёт, счёт-фактура, акт">📑 Победили</button><button class="btn sm" onclick="docsOf('${h.id}')">🗂 Где документы</button>
     <a class="btn ghost sm" href="/api/download/${encodeURIComponent(h.zip)}">⬇ ZIP</a>
     <button class="btn ghost sm del" title="Удалить" onclick="delTender(['${h.id}'])">🗑</button></div></div>`).join('')
     ||(HIST.length?'<div class="empty"><b>Таких пакетов нет</b></div>':'<div class="empty"><b>Пакетов пока нет</b>Найдите тендер и нажмите «Подготовить документы».</div>');
