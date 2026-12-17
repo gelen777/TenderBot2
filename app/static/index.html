@@ -1786,12 +1786,12 @@ async function loadSites(){
     return `<div class="card"><div class="row" style="justify-content:space-between;align-items:flex-start">
       <div style="flex:1 1 380px"><h2>🌐 ${esc(x.name)}</h2><div class="sub"><a href="${esc(x.url)}" target="_blank">${esc(x.url)}</a></div>
         <div style="margin-top:6px;font-size:13px">${x.mode==='manual'?'Вход: <b>вручную</b> (ЭЦП / SMS / код)':`Вход: <b>автоматически</b> · логин <code>${esc(x.login||'—')}</code> · пароль ${x.has_password?'<b>сохранён 🔒</b>':'<span style="color:var(--red)">не указан</span>'}`}
-        · проверка сессии ${+x.keepalive?'каждые '+x.keepalive+' мин':'выключена'}</div>
+        · проверка сессии ${+x.keepalive?'каждые '+x.keepalive+' мин':'выключена'}${x.mode!=='manual'&&x.has_password&&x.login?`<br>🔑 ${x.auto_login===false?'Перед поиском <b>не входит</b>':'<b>Входит сама перед каждым поиском</b> (без окна)'}${x.login_time?' · последний вход '+esc(x.login_time):''}`:''}</div>
         <label style="display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin-top:8px;font-weight:600"><input type="checkbox" ${x.search?'checked':''} onchange="api('/api/sites',{id:'${x.id}',search:this.checked}).then(()=>{toast(this.checked?'Тендеры будут искаться и на этом сайте':'Поиск на этом сайте выключен');loadSrc()})">
           🔍 Искать тендеры на этом сайте <span class="sub" style="font-weight:400">— ${x.kind==='popp'?'портал ЭГЗ (поиск по полю сайта)':x.kind==='egz'?'новый портал goszakupki.okmot.kg (открытые данные, вход не нужен)':x.kind==='tenderskg'?'Tenders.kg (поиск без регистрации)':'программа сама изучает сайт'}</span></label>
         ${x.kind==='generic'&&x.search?learnBox(x):''}
         <div style="margin-top:6px">${st.msg?`<span class="dl ${c[0]}">${c[1]} ${esc(st.msg)}</span>`:''}</div></div>
-      <div class="row" style="flex:0 0 auto;gap:8px"><button class="btn sm" onclick="siteLogin('${x.id}')">Войти / открыть</button>
+      <div class="row" style="flex:0 0 auto;gap:8px"><button class="btn sm" onclick="siteLogin('${x.id}')">Войти / открыть</button>${x.mode!=='manual'&&x.has_password&&x.login?`<button class="btn ghost sm" onclick="siteAutoLogin('${x.id}',this)">Проверить вход</button>`:''}
         <button class="btn ghost sm" onclick="editSite('${x.id}')">Изменить</button>
         <button class="btn ghost sm" onclick="api('/api/sites/${x.id}/close',{}).then(()=>setTimeout(loadSites,1500))">Закрыть окно</button>
         <button class="btn del sm" onclick="delSite('${x.id}')">Удалить</button></div></div></div>`}).join('')
@@ -1813,6 +1813,8 @@ function editSite(id){
     <div class="g2" id="st_creds">${f('login','Логин','Логин, e-mail или ИНН — как на сайте')}
       <div><label class="f">Пароль</label><input type="password" id="st_password" autocomplete="new-password" placeholder="${x.has_password?'сохранён — оставьте пустым, чтобы не менять':'введите пароль'}">
       <div class="help">${x.has_password?'🔒 Пароль сохранён в зашифрованном виде':'Будет зашифрован средствами Windows'}</div></div></div>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-weight:600"><input type="checkbox" id="st_auto_login" ${x.auto_login!==false?'checked':''}> 🔑 Входить самой перед каждым поиском</label>
+    <div class="help">Программа сама войдёт на сайт по этому логину и паролю (без окна), если вход старше 12 часов, и будет искать под вашим аккаунтом. Пароль никуда не отправляется. Если сайт попросит капчу или SMS — она запишет это в «Журнал ошибок», а искать будет как гость.</div>
     <div><label class="f">Не давать сайту выходить из аккаунта</label><select id="st_keepalive">
       ${[['0','Нет'],['3','Проверять каждые 3 минуты'],['5','Каждые 5 минут'],['10','Каждые 10 минут'],['15','Каждые 15 минут'],['30','Каждые 30 минут']].map(([v,l])=>`<option value="${v}" ${String(x.keepalive||'10')===v?'selected':''}>${l}</option>`).join('')}</select>
       <div class="help">Если сайт выходит из аккаунта после N минут простоя — выберите интервал меньше N</div></div>
@@ -1831,13 +1833,15 @@ function pickMode(el){if(el){$$('#st_mode .chip').forEach(c=>c.classList.toggle(
   const m=$('#st_mode .chip.on').dataset.v;$('#st_creds').style.opacity=m==='manual'?.45:1}
 async function saveSite(id,clear){
   const v=k=>($('#st_'+k)?.value||'').trim();
-  const b={id:id||undefined,mode:$('#st_mode .chip.on').dataset.v,keepalive:$('#st_keepalive').value,rules:$('#st_rules').value,search:$('#st_search').checked};
+  const b={id:id||undefined,mode:$('#st_mode .chip.on').dataset.v,keepalive:$('#st_keepalive').value,rules:$('#st_rules').value,search:$('#st_search').checked,auto_login:$('#st_auto_login').checked};
   ['name','url','list_url','login','login_url','ok_marker','logout_marker','keepalive_url','sel_login','sel_password','sel_submit'].forEach(k=>b[k]=v(k));
   if(!b.name||!/^https?:\/\//.test(b.url)){toast('Укажите название и адрес сайта (начинается с https://)');return}
   const pw=$('#st_password').value; if(pw)b.password=pw; if(clear)b.clear_password=true;
   await api('/api/sites',b);$('#sbg').style.display='none';toast('Сайт сохранён ✓ Программа изучает его…');setTimeout(loadSites,600);loadSrc();
 }
 async function delSite(id){if(!confirm('Удалить сайт и сохранённый пароль?'))return;await api('/api/sites/'+id,null,'DELETE');loadSites()}
+async function siteAutoLogin(id,btn){if(btn){btn.disabled=true;btn.textContent='Вхожу…'}const r=await api('/api/sites/'+id+'/autologin',{});
+  watchJob(r.job,j=>{if(btn){btn.disabled=false;btn.textContent='Проверить вход'}toast((j.state==='done'?'✓ ':'⚠ ')+(j.msg||''));loadSites()})}
 async function siteLogin(id){const r=await api('/api/sites/'+id+'/login',{});toast('Открываю сайт…');watchJob(r.job,()=>loadSites(),loadSites)}
 function watchJob(jid,done,tick){const t=setInterval(async()=>{const j=await api('/api/jobs/'+jid);tick&&tick(j);
   if(j.state==='done'||j.state==='error'){clearInterval(t);done&&done(j)}},1500)}

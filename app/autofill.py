@@ -172,6 +172,9 @@ class BrowserWorker(threading.Thread):
                         ok = self._ensure_login(kw["site_id"], jid)
                         self._job(jid, state="done" if ok else "error",
                                   msg=self.status.get(kw["site_id"], {}).get("msg", ""))
+                    elif kind == "auto_login":
+                        res = self._quiet_login(kw["site_id"])
+                        self._job(jid, state="done" if res["ok"] else "error", msg=res["msg"], report=res)
                     elif kind == "fill":
                         rep = self._fill(jid, **kw)
                         self._job(jid, state="done", msg="Готово", report=rep)
@@ -393,6 +396,86 @@ class BrowserWorker(threading.Thread):
         if ok and site.get("url") and not same_site(page.url, site["url"]):
             page.goto(site["url"], wait_until="domcontentloaded")
         return ok
+
+    # ---------- тихий вход перед поиском (без окна) ----------
+    def _quiet_login(self, site_id) -> dict:
+        """Войти на сайт сохранённым логином и паролем в невидимом браузере и запомнить вход.
+        Капча / SMS / ЭЦП — без человека не пройти: тогда {ok: False, need_user: True}."""
+        site = self.get_site(site_id)
+        if not site:
+            return {"ok": False, "msg": "Сайт не найден в настройках"}
+        s = self.sessions.get(site_id)
+        if s and not s.closed:      # окно этого сайта уже открыто — входим в нём
+            ok = self._ensure_login(site_id)
+            return {"ok": ok, "msg": self.status.get(site_id, {}).get("msg", "")}
+        pwd = self.get_password(site_id)
+        if not (site.get("login") and pwd):
+            return {"ok": False, "msg": "Логин или пароль не сохранены"}
+        prof = os.path.join(self.profiles_dir, site_id)
+        os.makedirs(prof, exist_ok=True)
+        ctx, err = None, []
+        for ch in ("msedge", "chrome", None):
+            try:
+                kw = dict(headless=True, locale="ru-RU", accept_downloads=False)
+                if ch:
+                    kw["channel"] = ch
+                ctx = self._pw.chromium.launch_persistent_context(prof, **kw)
+                break
+            except Exception as e:
+                err.append(str(e).splitlines()[0])
+        if ctx is None:
+            return {"ok": False, "msg": "Не удалось запустить браузер: " + " | ".join(err)[:200]}
+        tmp = SiteSession(site, ctx, ctx.pages[0] if ctx.pages else ctx.new_page())
+        try:
+            self._restore_cookies(site_id, ctx)
+            page = tmp.page
+            page.set_default_timeout(30000)
+            self._set(site_id, "busy", "Вхожу на сайт перед поиском…")
+            page.goto(site["url"], wait_until="domcontentloaded")
+            self._settle(page)
+            if self._logged_in(page, site):
+                self._save_cookies(tmp)
+                self._set(site_id, "ok", f"Вход есть (проверено в {time.strftime('%H:%M')})")
+                return {"ok": True, "msg": "Вход уже был — обновил"}
+            if not self._open_login_form(page, site):
+                if self._logged_in(page, site):
+                    self._save_cookies(tmp)
+                    return {"ok": True, "msg": "Вход уже был — обновил"}
+                return {"ok": False, "need_user": True, "msg": "На сайте не нашлась форма входа с паролем (вход по ЭЦП / SMS?) — войдите кнопкой «Войти / открыть»"}
+            self._submit_login(page, site, pwd)
+            if page.locator(CAPTCHA_SEL).count() or re.search(r"капч|captcha|я не робот", _norm(page.content())):
+                return {"ok": False, "need_user": True, "msg": "Сайт просит капчу — войдите один раз кнопкой «Войти / открыть»"}
+            if self._logged_in(page, site):
+                self._save_cookies(tmp)
+                self._set(site_id, "ok", f"Вошёл сам перед поиском в {time.strftime('%H:%M')}")
+                return {"ok": True, "msg": "Вошёл"}
+            if page.locator(PASS_SEL).count():
+                return {"ok": False, "msg": "Сайт не принял логин или пароль — проверьте их в «Сайты и пароли»"}
+            return {"ok": False, "need_user": True, "msg": "Сайт просит подтверждение (код / SMS) — войдите кнопкой «Войти / открыть»"}
+        except Exception as e:
+            return {"ok": False, "msg": f"{e.__class__.__name__}: {str(e).splitlines()[0][:200]}"}
+        finally:
+            try:
+                ctx.close()
+            except Exception:
+                pass
+
+    def _submit_login(self, page, site, pwd):
+        user_sel = site.get("sel_login") or ""
+        p_loc = page.locator(site.get("sel_password") or PASS_SEL).first
+        u_loc = page.locator(user_sel).first if user_sel else page.locator(
+            'input[type="text"]:visible, input[type="email"]:visible, input[type="tel"]:visible, input:not([type]):visible').first
+        u_loc.fill(site.get("login", ""))
+        p_loc.fill(pwd)
+        if site.get("sel_submit"):
+            page.locator(site["sel_submit"]).first.click()
+        else:
+            btn = page.locator('button[type="submit"]:visible, input[type="submit"]:visible').first
+            if btn.count():
+                btn.click()
+            else:
+                p_loc.press("Enter")
+        self._settle(page, 2000)
 
     # ---------- удержание сессии и повторный вход ----------
     def _tick(self):

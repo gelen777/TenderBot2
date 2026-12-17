@@ -849,6 +849,47 @@ def _all_keywords(settings, extra):
     return [k for k in dict.fromkeys(k.strip() for k in kws) if k]
 
 
+def _session_age_h(site_id):
+    try:
+        d = crypto.secure_load(os.path.join(PROFILES, site_id, "tb_session.json"), {})
+        return (time.time() - d["t"]) / 3600 if d.get("t") else 1e9
+    except Exception:
+        return 1e9
+
+
+def auto_login_before_search(max_age_h=12, wait_s=120):
+    """Перед поиском: на сайты с сохранёнными логином и паролем входим сами (невидимым браузером),
+    если вход старше max_age_h часов. Пароль не покидает компьютер; не вышло — ищем как гость и пишем в журнал."""
+    todo = [x for x in load(F_SITES, []) if x.get("search") and x.get("url") and x.get("login") and x.get("password_enc")
+            and x.get("auto_login", True) is not False and _session_age_h(x["id"]) > max_age_h]
+    out = {}
+    for x in todo:
+        if scraper.STOP.is_set():
+            break
+        name = x.get("name") or x["url"]
+        state.update(log=f"Вхожу на сайт «{name}»…")
+        try:
+            w = worker()
+            jid = w.submit("auto_login", site_id=x["id"])
+            end = time.time() + wait_s
+            while time.time() < end and (w.jobs.get(jid) or {}).get("state") in ("queued", "running"):
+                time.sleep(0.5)
+            j = w.jobs.get(jid) or {}
+            rep = j.get("report") or {"ok": False, "msg": j.get("msg") or "не дождался входа"}
+        except Exception as e:
+            rep = {"ok": False, "msg": str(e)[:200]}
+        out[x["id"]] = rep
+        key = "autologin|" + x["id"]
+        if rep.get("ok"):
+            errlog.resolve(key, "Вход на сайт снова работает.")
+        else:
+            errlog.record(f"Не получилось войти на «{name}» перед поиском",
+                          ("Войдите один раз сами: «Сайты и пароли» → «Войти / открыть». Дальше программа будет держать вход сама."
+                           if rep.get("need_user") else "Проверьте логин и пароль в «Сайты и пароли». Пока поиск на этом сайте идёт как гость."),
+                          rep.get("msg", ""), "sites", f"Вход · {name}", level="warn", key=key)
+    return out
+
+
 def run_search(settings, query="", mode="refresh"):
     """mode=query — поиск по словам пользователя через поиск сайта;
     mode=refresh — свежие объявления + поиск сайта по словам активных категорий."""
@@ -867,6 +908,10 @@ def run_search(settings, query="", mode="refresh"):
         terms = list(dict.fromkeys(t for t in terms if t))[:20]
         latest = mode == "refresh" or cache_age > 60
         pages = int(settings.get("pages", 20)) if mode == "refresh" else 4
+        try:
+            auto_login_before_search()
+        except Exception:
+            errlog.exc(source="Вход на сайты перед поиском", cat="sites", level="warn")
         srcs = search_sources()
         if not srcs:
             raise RuntimeError("Не выбрано ни одного сайта для поиска. Откройте «Сайты и пароли» и отметьте «Искать тендеры».")
@@ -2755,7 +2800,7 @@ def library_open():
 
 # ---------------------------------------------------------------- сайты и автозаполнение
 SITE_FIELDS = ("name", "url", "login_url", "login", "mode", "keepalive", "keepalive_url", "ok_marker",
-               "logout_marker", "sel_login", "sel_password", "sel_submit", "rules", "search", "kind", "list_url")
+               "logout_marker", "sel_login", "sel_password", "sel_submit", "rules", "search", "kind", "list_url", "auto_login")
 
 
 DEFAULT_SITES = [
@@ -2969,6 +3014,7 @@ def sites_list():
         y["id"] = x["id"]
         y["src"] = x.get("src") or x["id"]
         y["has_password"] = bool(x.get("password_enc"))
+        y["login_time"] = _site_login_time(x["id"])
         lp = x.get("learn") or {}
         y["learn"] = {k: lp.get(k) for k in ("found", "list_urls", "feeds", "search", "browser", "note", "learned", "sample")} if lp else None
         if lp:
@@ -3027,6 +3073,12 @@ def sites_delete(sid):
 @app.post("/api/sites/<sid>/login")
 def sites_login(sid):
     return jsonify(job=worker().submit("login", site_id=sid))
+
+
+@app.post("/api/sites/<sid>/autologin")
+def sites_autologin(sid):
+    """Проверить тихий вход (как перед поиском) прямо сейчас."""
+    return jsonify(job=worker().submit("auto_login", site_id=sid))
 
 
 @app.post("/api/sites/<sid>/close")
@@ -4610,6 +4662,11 @@ def run_auto_job(jid, manual=False):
             st_set = True
             try:
                 scraper.STOP.clear()
+                try:
+                    auto_login_before_search()
+                    srcs = search_sources() or srcs
+                except Exception:
+                    errlog.exc(source="Вход на сайты перед поиском", cat="sites", level="warn")
                 items, report = scraper.fetch_all(
                     srcs, pages=3 if job.get("initial_done") else 6, keywords=_job_terms(job, user_cats),
                     progress=lambda m: (state.update(log=f"Автопоиск «{job['name']}»: {m}"), _auto.update(log=m)),
