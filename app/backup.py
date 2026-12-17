@@ -39,6 +39,7 @@ DATA_FILES = {
     "track": ("track.json", "Слежение за вскрытием и итогами"),
     "my_feedback": ("my_feedback.json", "Мои обращения"),
     "counters": ("counters.json", "Счётчик исходящих номеров"),
+    "search_presets": ("search_presets.json", "Мои наборы фильтров поиска"),
     "doc_counter": ("doc_counter.json", "Счётчик номеров документов"),
 }
 RAW = {"counters", "doc_counter"}  # эти счётчики хранятся обычным JSON

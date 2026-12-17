@@ -13,6 +13,8 @@ import re
 import threading
 import time
 import traceback
+
+import errlog
 import uuid
 from urllib.parse import urlparse
 
@@ -180,7 +182,7 @@ class BrowserWorker(threading.Thread):
                         self._set(kw["site_id"], "closed", "Окно закрыто")
                         self._job(jid, state="done", msg="Закрыто")
                 except Exception as e:
-                    traceback.print_exc()
+                    errlog.exc()
                     self._job(jid, state="error", msg=f"{e.__class__.__name__}: {str(e).splitlines()[0][:300]}")
                 self._tick()
 
@@ -225,7 +227,7 @@ class BrowserWorker(threading.Thread):
                 pass
             crypto.secure_save(self._cookie_file(s.site["id"]), {"t": time.time(), "cookies": s.context.cookies(), "origins": origins})
         except Exception:
-            traceback.print_exc()
+            errlog.exc()
 
     def _restore_cookies(self, site_id, ctx):
         """Браузер при закрытии теряет «сеансовые» куки — из-за этого вход каждый раз пропадал.
@@ -244,7 +246,7 @@ class BrowserWorker(threading.Thread):
             if cookies:
                 ctx.add_cookies(cookies)
         except Exception:
-            traceback.print_exc()
+            errlog.exc()
 
     def forget(self, site_id):
         try:

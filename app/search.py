@@ -26,6 +26,17 @@ SYN = {  # частые синонимы / переводы
     "автомобил": ["машин", "унаа"], "уголь": ["көмүр"], "көмүр": ["уголь", "угл"],
     "лекарств": ["медикамент", "препарат", "дары"], "медикамент": ["лекарств", "препарат"],
     "принтер": ["мфу", "картридж"], "картридж": ["принтер", "тонер"],
+    "моноблок": ["компьютер"], "мфу": ["принтер"], "оргтехник": ["компьютер", "принтер", "мфу"],
+    "бензин": ["гсм", "топлив"], "дизел": ["гсм", "топлив", "солярк"], "солярк": ["дизел"],
+    "медицин": ["медикамент", "лекарств", "дары"], "дары": ["лекарств", "медикамент"],
+    "одежд": ["спецодежд", "униформ", "кийим"], "кийим": ["одежд", "спецодежд"], "обув": ["сапог", "ботин"],
+    "нан": ["хлеб"], "молок": ["сүт"], "сүт": ["молок"],
+    "дорог": ["асфальт", "жол"], "жол": ["дорог"], "асфальт": ["дорог"],
+    "окн": ["стеклопакет", "терезе"], "терезе": ["окн"], "двер": ["эшик"], "эшик": ["двер"],
+    "отоплен": ["котел", "жылуу"], "котел": ["отоплен"], "электр": ["кабел", "светильник"],
+    "уборк": ["клининг", "тазала"], "клининг": ["уборк"], "охран": ["кайтоо"], "кайтоо": ["охран"],
+    "транспорт": ["перевоз", "автобус"], "перевоз": ["транспорт"], "учебник": ["книг", "китеп"], "китеп": ["книг", "учебник"],
+    "интернет": ["связ", "сеть"], "сервер": ["компьютер"], "программн": ["лиценз", "софт"],
 }
 
 
@@ -59,6 +70,9 @@ LAT = {"a": "а", "b": "б", "c": "к", "d": "д", "e": "е", "f": "ф", "g": "�
 def translit(w: str) -> str:
     """mbank → мбанк (название организации латиницей)."""
     return "".join(LAT.get(ch, ch) for ch in w)
+
+
+from functools import lru_cache
 
 
 def tokens(text: str, lat: bool = True) -> list[str]:
@@ -97,51 +111,100 @@ def fleeting(w: str) -> str:
     return b if b != w and len(b) >= 3 else ""
 
 
-def _word_score(qs: str, qw: str, toks: list[str], stems_: list[str]) -> float:
-    best = 0.0
+@lru_cache(maxsize=20000)
+def _prep(text: str, org: bool) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Слова и основы текста — считаются один раз на объявление (поиск при наборе не тормозит)."""
+    toks = tuple(org_tokens(text) if org else tokens(text))
+    return toks, tuple(stem(x) for x in toks)
+
+
+@lru_cache(maxsize=200000)
+def _word_match(qs: str, qw: str, toks: tuple, stems_: tuple) -> tuple[float, str, str]:
+    """(оценка, как найдено, каким словом объявления). Как: exact / syn / typo."""
+    best, kind, word = 0.0, "", ""
     alts = [qs] + _syn(qs)
     fl = fleeting(qw)
+
+    def put(sc, k, w):
+        nonlocal best, kind, word
+        if sc > best:
+            best, kind, word = sc, k, w
+
     for t, ts in zip(toks, stems_):
         if fl and t.startswith(fl) and len(t) - len(fl) <= 3:   # «угля», но не «угловой»
-            best = max(best, 3.0)
+            put(3.0, "exact", t)
         for i, a in enumerate(alts):
-            k = 1.0 if i == 0 else 0.7
+            k, kk = (1.0, "exact") if i == 0 else (0.7, "syn")
             if ts == a or t == qw:
-                best = max(best, 3 * k)
+                put(3 * k, kk, t)
             elif len(a) >= 3 and (t.startswith(a) or ts.startswith(a)):
-                best = max(best, 2.5 * k)
+                put(2.5 * k, kk, t)
             elif len(a) >= 4 and a in t:
-                best = max(best, 2 * k)        # «камер» в «видеокамеры»
+                put(2 * k, kk, t)        # «камер» в «видеокамеры»
             elif len(a) >= 5 and len(ts) >= 5 and max(SequenceMatcher(None, a, ts).ratio(),
                                                        SequenceMatcher(None, a, ts[:len(a) + 1]).ratio()) >= 0.8:
-                best = max(best, 1.2 * k)      # опечатка
+                put(1.2 * k, "typo", t)      # опечатка
         if best >= 3:
             break
-    return best
+    return best, kind, word
+
+
+def _word_score(qs: str, qw: str, toks, stems_) -> float:
+    return _word_match(qs, qw, tuple(toks), tuple(stems_))[0]
+
+
+def _analyze(t: dict, q: Query):
+    """Оценка + объяснение по каждому слову запроса: [(слово, как, где, слово объявления)]."""
+    name, num = t.get("name", ""), str(t.get("number", ""))
+    org = " ".join(filter(None, [t.get("org", ""), t.get("category", "")]))
+    ntoks, nst = _prep(name, False)
+    otoks, ost = _prep(org, True)
+    total, hits, found, why = 0.0, [], 0, []
+    for qw, qs in zip(q.words, q.stems):
+        if qw.isdigit() and len(qw) >= 4 and qw in num:
+            total += 5; hits.append(qw); found += 1; why.append((qw, "number", "number", qw))
+            continue
+        sn, kn, wn = _word_match(qs, qw, ntoks, nst)
+        so, ko, wo = _word_match(qs, qw, otoks, ost)
+        so *= 0.6
+        s, k, w, where = (sn, kn, wn, "name") if sn >= so else (so, ko, wo, "org")
+        if not s and re.search(r"[a-z]", qw):        # mbank → мбанк
+            tq = translit(qw)
+            sn, kn, wn = _word_match(stem(tq), tq, ntoks, nst)
+            so, ko, wo = _word_match(stem(tq), tq, otoks, ost)
+            so *= 0.6
+            s, k, w, where = (sn, "translit", wn, "name") if sn >= so else (so, "translit", wo, "org")
+        if s > 0:
+            total += s; hits.append(qw); found += 1; why.append((qw, k, where, w))
+    if q.raw and norm(q.raw).strip() in norm(name):
+        total += 3  # фраза целиком
+    return total, hits, found, why
 
 
 def score(t: dict, q: Query) -> tuple[float, list[str], int]:
     """Возвращает (оценка, найденные слова, сколько слов запроса найдено)."""
-    name, num = t.get("name", ""), str(t.get("number", ""))
-    org = " ".join(filter(None, [t.get("org", ""), t.get("category", "")]))
-    ntoks, otoks = tokens(name), org_tokens(org)
-    nst, ost = [stem(x) for x in ntoks], [stem(x) for x in otoks]
-    total, hits, found = 0.0, [], 0
-    for qw, qs in zip(q.words, q.stems):
-        if qw.isdigit() and len(qw) >= 4 and qw in num:
-            total += 5; hits.append(qw); found += 1
-            continue
-        sn = _word_score(qs, qw, ntoks, nst)
-        so = _word_score(qs, qw, otoks, ost) * 0.6
-        s = max(sn, so)
-        if not s and re.search(r"[a-z]", qw):        # mbank → мбанк
-            tq = translit(qw)
-            s = max(_word_score(stem(tq), tq, ntoks, nst), _word_score(stem(tq), tq, otoks, ost) * 0.6)
-        if s > 0:
-            total += s; hits.append(qw); found += 1
-    if q.raw and norm(q.raw).strip() in norm(name):
-        total += 3  # фраза целиком
+    total, hits, found, _ = _analyze(t, q)
     return total, hits, found
+
+
+def explain(t: dict, q: Query) -> tuple[list[str], list[str]]:
+    """Почему тендер найден — короткие подписи для карточки, и какие слова объявления подсветить."""
+    labels, extra = [], []
+    for qw, kind, where, word in _analyze(t, q)[3]:
+        tail = " (в заказчике)" if where == "org" else ""
+        if kind == "syn":
+            labels.append(f"{word} — синоним «{qw}»{tail}")
+        elif kind == "typo":
+            labels.append(f"«{qw}» → {word} (опечатка){tail}")
+        elif kind == "number":
+            labels.append(f"номер {qw}")
+        elif kind == "translit":
+            labels.append(f"«{qw}» латиницей → {word}{tail}")
+        else:
+            labels.append(f"«{qw}»{tail}")
+        if word and kind in ("syn", "typo", "translit"):
+            extra.append(word)
+    return labels, extra
 
 
 def matches(t: dict, q: Query, mode="all") -> tuple[float, list[str]]:

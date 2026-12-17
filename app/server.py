@@ -37,6 +37,7 @@ import docwizard  # noqa: E402
 import results as tresults  # noqa: E402
 import samples  # noqa: E402
 import search  # noqa: E402
+import errlog  # noqa: E402
 import vault  # noqa: E402
 
 try:
@@ -789,6 +790,13 @@ def run_search(settings, query="", mode="refresh"):
         save(F_CACHE, list(cache.values()))
         _refresh_fav_from(items)
         errs = [f'{r["name"]}: {r["error"]}' for r in report.values() if r.get("error")]
+        for sid, r in report.items():
+            key = f"site:{sid}"
+            if r.get("error"):
+                title, fix = errlog.humanize(str(r["error"]), "sites")
+                errlog.record(title, fix, str(r["error"]), "sites", f"Поиск · {r.get('name') or sid}", key=key)
+            else:
+                errlog.resolve(key, "Сайт снова ответил — объявления получены.")
         if errs and items:
             state["warn"] = "Не со всех сайтов удалось получить объявления — " + "; ".join(errs)
         if not items:
@@ -802,7 +810,7 @@ def run_search(settings, query="", mode="refresh"):
                      log=(f"⏹ Поиск остановлен. Найдено до остановки: {len(items)}" if stopped else
                           f"Готово, получено объявлений: {len(items)}" + (f" ({per})" if per else "")))
     except Exception as e:
-        traceback.print_exc()
+        errlog.exc()
         msg = str(e)
         if "net::" in msg or "Timeout" in msg or "ERR_" in msg:
             msg = ("Нет связи с сайтом zakupki.gov.kg. Проверьте интернет и откройте сайт в браузере — "
@@ -817,7 +825,7 @@ def run_search(settings, query="", mode="refresh"):
         try:
             _phone_search_done(query, mode)
         except Exception:
-            traceback.print_exc()
+            errlog.exc()
         _run_queued()
 
 
@@ -973,6 +981,26 @@ def _in_cat(t, cat, user_cats):
     return bool(c and scraper.match_tender(t, c.get("keywords", []), c.get("exclude", [])))
 
 
+REGIONS = [("bish", "Бишкек", r"бишкек"), ("chui", "Чуйская", r"чуй|токмок|кант\b|кара-балт|сокулук|аламедин|жайыл|панфилов|кемин|ыссык-ата"),
+           ("osh", "Ош", r"\bош\b|ошск|кара-суу|узген|ноокат|алай|араван|чон-алай|кара-кулж"),
+           ("jal", "Джалал-Абадская", r"джалал|жалал|базар-коргон|сузак|ноокен|аксы|токтогул|таш-кумыр|майлуу|кербен|чаткал|тогуз-торо"),
+           ("issyk", "Иссык-Кульская", r"иссык|ысык|ыссык|каракол|балыкчы|чолпон|тюп|тон\b|жети-огуз"),
+           ("naryn", "Нарынская", r"нарын|ат-баш|кочкор|жумгал|ак-талаа"),
+           ("talas", "Таласская", r"талас|бакай-ата|кара-буур|манас"),
+           ("batken", "Баткенская", r"баткен|кызыл-кия|сулюкт|лейлек|кадамжай")]
+_REG_RX = [(k, n, re.compile(rx, re.I)) for k, n, rx in REGIONS]
+
+
+def region_of(t):
+    """Область тендера: по полю «Город / область», а если пусто — по названию заказчика."""
+    for src in (t.get("region") or "", t.get("org") or "", t.get("name") or ""):
+        low = src.lower().replace("ё", "е")
+        for k, _n, rx in _REG_RX:
+            if rx.search(low):
+                return k
+    return ""
+
+
 @app.post("/api/results")
 def results():
     """Поиск по базе объявлений: слово И категория вместе (любое можно не задавать)."""
@@ -1005,6 +1033,16 @@ def results():
     want = b.get("sources")
     if want:
         uniq = [t for t in uniq if (t.get("source") or "gov") in want]
+    max_days = float(b.get("max_days") or 0)
+    if max_days:
+        uniq = [t for t in uniq if t.get("days_left") is not None and t["days_left"] <= max_days]
+    reg_counts = {}
+    for t in uniq:
+        t["reg"] = region_of(t)
+        reg_counts[t["reg"] or "none"] = reg_counts.get(t["reg"] or "none", 0) + 1
+    want_reg = b.get("regions") or []
+    if want_reg:
+        uniq = [t for t in uniq if t["reg"] in want_reg]
     gstore = load(F_GUAR, {})
     attach_guar(uniq, gstore)
     gf = b.get("guar") or ""
@@ -1035,7 +1073,40 @@ def results():
         open_, closed = open_ + closed, []
     return jsonify(items=open_[:500], total_open=len(open_), closed=closed[:150], total_cached=len(tenders), query=query, cat=cat,
                    src_counts=src_counts, sources=[{"id": x["id"], "name": x["name"]} for x in search_sources(False)],
-                   guar_pending=guar_pending)
+                   guar_pending=guar_pending, reg_counts=reg_counts,
+                   regions=[{"id": k, "name": n} for k, n, _ in REGIONS])
+
+
+# ---------------------------------------------------------------- наборы фильтров поиска («Мои наборы»)
+F_PRESETS = os.path.join(DATA, "search_presets.json")
+_PRESET_KEYS = ("query", "cat", "sources", "types", "guar", "min_amount", "max_amount", "exclude", "only_open", "sort",
+                "max_days", "regions")
+
+
+@app.get("/api/presets")
+def presets_list():
+    return jsonify(items=load(F_PRESETS, []))
+
+
+@app.post("/api/presets")
+def presets_add():
+    b = request.json or {}
+    f = {k: v for k, v in (b.get("f") or {}).items() if k in _PRESET_KEYS}
+    name = (b.get("name") or "Набор").strip()[:60]
+    items = [x for x in load(F_PRESETS, []) if x.get("name") != name]
+    items.append({"name": name, "f": f})
+    save(F_PRESETS, items[-20:])
+    return jsonify(ok=True, items=items[-20:])
+
+
+@app.post("/api/presets/del")
+def presets_del():
+    i = int((request.json or {}).get("i", -1))
+    items = load(F_PRESETS, [])
+    if 0 <= i < len(items):
+        items.pop(i)
+        save(F_PRESETS, items)
+    return jsonify(ok=True, items=items)
 
 
 # ---------------------------------------------------------------- избранное
@@ -1253,7 +1324,7 @@ def prepare(tid):
                                                        std_docs=st_.get("std_docs", "auto"), counter=COUNTER,
                                                        extra_func=extra, folder=target)
     except Exception as e:
-        traceback.print_exc()
+        errlog.exc()
         return jsonify(error=str(e)), 500
     hist = load(F_HISTORY, {})
     old = dict(hist.get(tid) or {})          # при повторной подготовке не теряем отметку «ГОКЗ вернули»
@@ -1458,7 +1529,7 @@ def delete_tenders(ids, mode="list", where=None):
                         _to_trash(pth)
                         files += 1
                     except OSError:
-                        traceback.print_exc()
+                        errlog.exc()
     if "packs" in where:
         save(F_HISTORY, {k: v for k, v in hist.items() if k not in ids})
     if "fav" in where:
@@ -1601,7 +1672,7 @@ def _pdf_job(tid):
             _hist_set(tid, state="done" if not r["failed"] else "partial", done=all_pdf, failed=r["failed"][:20],
                       engine=r["engine"], at=time.strftime("%d.%m.%Y %H:%M"), error="")
     except Exception as e:
-        traceback.print_exc()
+        errlog.exc()
         _hist_set(tid, state="error", error=str(e)[:300])
     finally:
         _pdf["running"].discard(tid)
@@ -2227,7 +2298,7 @@ def _tpl_marks(kind):
         else:
             v = documents.placeholders(demo_t, {"fields": {}}, company, {"total": 450000, "lots": [{"name": "Ноутбук"}]})
     except Exception:
-        traceback.print_exc()
+        errlog.exc()
         v = {}
     out = [{"key": k, "example": str(x)[:80]} for k, x in v.items() if not str(k).startswith("_")]
     if kind == "after":
@@ -2269,7 +2340,7 @@ def tpl_save(kind, name):
     except PermissionError:
         return jsonify(error="Файл сейчас открыт в Word или Excel — закройте его и сохраните ещё раз."), 409
     except Exception as e:
-        traceback.print_exc()
+        errlog.exc()
         return jsonify(error=f"Не получилось сохранить: {e}"), 500
     return jsonify(ok=True, changed=n, data=_tpl_read(path), versions=tpledit.versions(path))
 
@@ -2469,7 +2540,7 @@ def wizard_analyze():
     try:
         res = docwizard.analyze(src, ctx, items, total, ai=ai)
     except Exception as e:
-        traceback.print_exc()
+        errlog.exc()
         return jsonify(error=f"Не удалось прочитать документ: {e}"), 400
     preview = tpledit.docx_read(src) if res["kind"] == "docx" else tpledit.xlsx_read(src)
     json.dump({"ctx": ctx, "items": items, "total": total}, open(os.path.join(d, "ctx.json"), "w", encoding="utf-8"),
@@ -2506,7 +2577,7 @@ def wizard_apply(wid):
     try:
         n = docwizard.apply(src, dst, [s for s in b.get("accepted") or [] if s.get("on", True)])
     except Exception as e:
-        traceback.print_exc()
+        errlog.exc()
         return jsonify(error=f"Не удалось сохранить: {e}"), 400
     pdf = None
     if b.get("pdf"):
@@ -2760,7 +2831,7 @@ def learn_site(site_id):
                                    say=lambda m: _learn["msg"].__setitem__(site_id, m),
                                    browser_search=lambda u, kw: scraper._browser_search(browser() and page)(u, kw))
         except Exception as e:
-            traceback.print_exc()
+            errlog.exc()
             prof = {"found": 0, "note": f"Сайт не открылся: {str(e).splitlines()[0][:200]}", "learned": time.strftime("%d.%m.%Y %H:%M"),
                     "v": universal.VERSION}
         finally:
@@ -3016,7 +3087,7 @@ def afterwin_build(tid):
     try:
         files, vals = documents.build_after_win(t, load(F_PROFILE, {}), deal, items, folder, TEMPLATES_AFTER, COUNTER)
     except Exception as e:
-        traceback.print_exc()
+        errlog.exc()
         return jsonify(error=f"Не удалось сформировать: {e}"), 500
     zpath = base + "_после_победы.zip"
     with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
@@ -3096,7 +3167,7 @@ def check_results(tid, manual=False, owned=False):
             _rcheck["log"][tid] = m
         res = tresults.fetch_results(t, progress=say)
     except Exception as e:
-        traceback.print_exc()
+        errlog.exc()
         res = {"error": f"Не удалось открыть сайт: {e}", "opening": None, "evaluation": None,
                "checked": time.strftime("%d.%m.%Y %H:%M"), "supported": True}
     finally:
@@ -3169,7 +3240,7 @@ def results_loop():
                         save(F_TRACK, tr)
                     check_results(tid)
         except Exception:
-            traceback.print_exc()
+            errlog.exc()
         time.sleep(20 if CHECK_EVERY_MIN == 0 else 120)
 
 
@@ -3398,7 +3469,7 @@ def _phone_prepare(a, txt=""):
                         + (f" Указание: {txt}" if txt else ""))
             notify(f"📱 Пакет документов готов: {name}")
         except Exception as e:
-            traceback.print_exc()
+            errlog.exc()
             push_notice("phone", tid, "📱 С телефона: подготовить документы — не получилось",
                         f"{name}: {e}. Откройте тендер на компьютере и нажмите «Подготовить документы»." + (f" Указание: {txt}" if txt else ""))
             notify(f"📱 Не удалось подготовить документы: {name} — {e}")
@@ -3627,6 +3698,27 @@ def _act_url():
 _SCRUB = [(re.compile(r"(?i)(password|пароль|token|токен|cookie|secret|ключ)\s*[=:]\s*\S+"), r"\1=***"),
           (re.compile(r"[A-Za-z0-9+/_\-]{40,}={0,2}"), "***"),
           (re.compile(r"\b\d{12,16}\b"), "***")]  # длинные номера (счета, ИНН) не отправляем
+errlog.init(DATA, _SCRUB + [(re.compile(r"\+?996[\s\-]?\d{3}[\s\-]?\d{3}[\s\-]?\d{3}"), "***")])
+
+
+@app.get("/api/errors")
+def errors_list():
+    rep = state.get("report") or {}
+    sites = [{"name": r.get("name") or k, "ok": not r.get("error"), "new": r.get("new", 0),
+              "note": (errlog.humanize(str(r["error"]), "sites")[0] if r.get("error") else f"получено {r.get('new', 0)}")}
+             for k, r in rep.items()]
+    return jsonify(items=errlog.items(), cats=errlog.CATS, sites=sites, last_run=state.get("last_run") or "")
+
+
+@app.post("/api/errors/clear")
+def errors_clear():
+    errlog.clear()
+    return jsonify(ok=True)
+
+
+@app.get("/api/errors/text")
+def errors_text():
+    return jsonify(text=f"Версия TenderBot: {VERSION}\n\n" + errlog.as_text())
 
 
 def _diag_text():
@@ -3644,6 +3736,7 @@ def _diag_text():
         lines += [l.rstrip() for l in tail[-60:]]
     except Exception:
         lines.append("(журнал пуст)")
+    lines += ["", "--- журнал ошибок ---", errlog.as_text(20)]
     text = "\n".join(lines)
     for rx, rep in _SCRUB:
         text = rx.sub(rep, text)
@@ -4033,7 +4126,7 @@ def orgreq_start():
                 res["remembered"] = rem
             _oq[jid].update(result=res)
         except Exception as e:  # noqa: BLE001
-            traceback.print_exc()
+            errlog.exc()
             _oq[jid].update(result={"error": f"Не удалось открыть сайт: {e}"})
         finally:
             _oq[jid]["busy"] = False
@@ -4283,7 +4376,7 @@ def guar_loop():
                 time.sleep(1.5)
             _guar["now"] = ""
         except Exception:
-            traceback.print_exc()
+            errlog.exc()
             time.sleep(30)
 
 
@@ -4429,7 +4522,7 @@ def run_auto_job(jid, manual=False):
                 if errs and not items:
                     err = "Сайты не ответили: " + "; ".join(errs)[:300]
             except Exception as e:
-                traceback.print_exc()
+                errlog.exc()
                 err = f"Ошибка поиска: {str(e).splitlines()[0][:200]}"
         tenders = _merge_cache(items) if items else load(F_CACHE, [])
         hits = _job_hits(job, tenders, user_cats)
@@ -4481,7 +4574,7 @@ def auto_loop():
     try:
         _auto_migrate()
     except Exception:
-        traceback.print_exc()
+        errlog.exc()
     while True:
         try:
             store = load(F_AUTO, {})
@@ -4505,7 +4598,7 @@ def auto_loop():
                 _auto["kick"].discard(jid)
                 run_auto_job(jid, manual=jid in kick)
         except Exception:
-            traceback.print_exc()
+            errlog.exc()
         time.sleep(15)
 
 

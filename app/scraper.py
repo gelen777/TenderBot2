@@ -1122,6 +1122,10 @@ def filter_and_sort(tenders, keywords, exclude=(), min_amount=0, max_amount=0,
         t["matched"] = hits
         t["score"] = round(sc + 1.5 * len(hits), 2)
         t["hl"] = _search.highlight_terms(q) if q else []
+        t["why"] = []
+        if q:
+            t["why"], extra = _search.explain(t, q)
+            t["hl"] = t["hl"] + [w for w in extra if w not in t["hl"]]
         t["method_ru"] = METHODS_RU.get(t.get("method", ""), t.get("method", ""))
         t["days_left"] = round((dl - now).total_seconds() / 86400, 1) if dl else None
         out.append(t)
