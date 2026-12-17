@@ -1025,7 +1025,7 @@ public class MainActivity extends Activity {
             return true;
         }
         if (keyCode == KeyEvent.KEYCODE_BACK && local && web != null) {
-            web.evaluateJavascript("(function(){var s=document.getElementById('sh');if(s&&s.classList.contains('on')){s.classList.remove('on');return 'closed'}return 'none'})()",
+            web.evaluateJavascript("(function(){if(window.__back)return window.__back();var s=document.getElementById('sh');if(s&&s.classList.contains('on')){s.classList.remove('on');return 'closed'}return 'none'})()",
                     new ValueCallback<String>() { @Override public void onReceiveValue(String v) { if (v == null || !v.contains("closed")) confirmExit(); } });
             return true;
         }
