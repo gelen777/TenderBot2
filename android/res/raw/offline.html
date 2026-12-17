@@ -176,7 +176,7 @@ function elogAll(){let a=[];try{a=JSON.parse(sget(ELOG_K)||'[]')}catch(e){}retur
 function elogSave(a){const cut=Date.now()-ELOG_DAYS*864e5;a=a.filter(x=>x.t>=cut).slice(-ELOG_MAX);sset(ELOG_K,JSON.stringify(a));elogBadge()}
 function elogHuman(d){d=(d||'').toLowerCase();
   if(/certif|сертифик|ssl|handshake/.test(d))return ['Сайт не прошёл проверку безопасности','Откройте сайт кнопкой «На сайте». Если и там ошибка — сайт временно неисправен, попробуйте позже.'];
-  if(/timeout|timed out|время ожидания|не дождал/.test(d))return ['Сайт долго не отвечал','Проверьте интернет и повторите поиск через пару минут.'];
+  if(/timeout|timed out|время ожидания|не дождал|не ответил за/.test(d))return ['Сайт долго не отвечал','Проверьте интернет и повторите поиск через пару минут.'];
   if(/unknownhost|unable to resolve|нет интернета|network|failed to connect|connect/.test(d))return ['Нет связи с сайтом','Проверьте интернет на телефоне (Wi-Fi или мобильные данные).'];
   if(/\b(401|403)\b|входа|логин|login/.test(d))return ['Сайт просит войти','Войдите на сайт один раз своим логином — дальше телефон будет искать под ним.'];
   if(/\b5\d\d\b/.test(d))return ['Сайт сейчас неисправен','Это на стороне сайта. Повторите позже.'];
@@ -214,20 +214,20 @@ function errSheet(){SETOPEN=false;elogSeen();const a=elogAll().slice().reverse()
 /* самопроверка: аккаунт, данные, компьютер, каждый сайт, обновления */
 function withTimeout(p,ms){return Promise.race([p,new Promise(r=>setTimeout(()=>r('{"error":"не дождался ответа за '+ms/1000+' с"}'),ms))])}
 async function selfTest(){const b=$('#chkBtn');if(b){b.disabled=true;b.innerHTML='Проверяю…'}
-  const add_=(n,ok,m)=>{CHK.push({n,ok,m});if(ok===false)elog('Проверка · '+n,nohtml(m),null,null,'warn')};CHK=[];
+  const add_=(n,ok,m,raw)=>{CHK.push({n,ok,m});if(ok===false){const h=elogHuman(raw||m);elog('Проверка · '+n,nohtml(raw||m),raw?h[0]:'Не работает: '+n,raw?h[1]:nohtml(m),'warn')}};CHK=[];
   try{const a=JSON.parse(TB.accStatus?TB.accStatus():'{}');add_('Аккаунт',!!a.ok,a.ok?`вход: ${esc(a.login||'')}, без интернета ещё ${esc(a.days_left??'—')} дн.`:esc(a.error||'не выполнен вход'))}catch(e){add_('Аккаунт',false,'не удалось узнать: '+esc(e.message))}
-  add_('Копия данных с компьютера',!!D.time,D.time?`от ${esc(D.time)}: объявлений ${D.tenders.length}, избранное ${D.fav.length}, пакетов ${D.packs.length}`:'пока нет — появится после первого подключения к компьютеру');
+  add_('Копия данных с компьютера',D.time?true:null,D.time?`от ${esc(D.time)}: объявлений ${D.tenders.length}, избранное ${D.fav.length}, пакетов ${D.packs.length}`:'пока нет — телефон ещё ни разу не связывался с компьютером. На компьютере: обновите программу до последней версии и войдите в тот же аккаунт — телефон найдёт его сам.');
   if(isOn()){const r=await withTimeout(pcCall('GET','/api/errors'),15000);const ok=r&&!r.error&&Array.isArray(r.items);
     PCERR=ok?r.items.filter(x=>x.level!=='ok'&&x.level!=='info'&&Date.now()/1000-(x.t||0)<7*86400).map(x=>({where:x.source,title:x.title+(x.n>1?' ×'+x.n:''),fix:x.fix,when:x.t?elogTime(x.t*1000):''})):null;
     add_('Связь с компьютером',ok,ok?'на связи'+(PCERR.length?`, на компьютере ошибок: ${PCERR.length}`:', на компьютере ошибок нет'):'компьютер не ответил: '+esc((r&&r.error)||''))}
-  else add_('Связь с компьютером',null,'компьютер сейчас не на связи — данные из копии, указания отправятся позже');
+  else add_('Связь с компьютером',null,D.time?'компьютер сейчас не на связи — данные из копии, указания отправятся позже':'компьютер не найден: на нём должна быть запущена программа, вошедшая в тот же аккаунт');
   if(Q.length)add_('Указания компьютеру',null,`ждут отправки: ${Q.length}`);
   errSheet();
   const S=[['Портал ЭГЗ','https://goszakupki.okmot.kg/api/public_tender/published?first=0&rows=1',t=>/"content"|"data"|\[/.test(t)],
     ['Tenders.kg','https://www.tenders.kg/',t=>t.length>1500],['Госзакупки КР','https://zakupki.gov.kg/popp/',t=>t.length>1500],['Муниципальные закупки','https://zakupki.okmot.kg/popp/',t=>t.length>1500],['Бикотендер','https://www.bicotender.ru/',t=>t.length>1500]];
   await Promise.all(S.map(async([n,u,good])=>{const t0=Date.now();let t='';try{t=String(await withTimeout(get(u),25000)||'')}catch(e){t='{"error":"'+e.message+'"}'}
     let er='';if(/^\s*\{\s*"error"/.test(t)){try{er=JSON.parse(t).error}catch(e){er='ошибка'}}
-    const ok=!er&&good(t);add_('Сайт · '+n,ok,ok?`отвечает (${((Date.now()-t0)/1000).toFixed(1)} с)`:(er?(h=>`${h[0]}. ${h[1]}`)(elogHuman(er)):'ответ не похож на страницу сайта — возможно, сайт изменился'));errSheet()}));
+    const ok=!er&&good(t);add_('Сайт · '+n,ok,ok?`отвечает (${((Date.now()-t0)/1000).toFixed(1)} с)`:(er?(h=>`${h[0]}. ${h[1]}`)(elogHuman(er)):'ответ не похож на страницу сайта — возможно, сайт изменился'),er||'');errSheet()}));
   if(TB.ghCheck){const r=await withTimeout(new Promise(res=>{const id='g'+(++cbn);CB[id]=txt=>{let j={};try{j=JSON.parse(txt)}catch(e){j={error:'ответ не понятен'}}res(j)};TB.ghCheck(id)}),20000);
     const j=typeof r==='string'?JSON.parse(r):r;add_('Проверка обновлений',!j.error,j.error?esc(j.error):(j.newer?`есть новая версия ${esc(j.version)}`:`установлена последняя (${esc(j.version||'')})`))}
   const bad=CHK.filter(c=>c.ok===false).length;toast(bad?`Проверка: есть проблемы (${bad})`:'Проверка: всё работает');errSheet()}

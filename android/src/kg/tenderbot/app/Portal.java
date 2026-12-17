@@ -143,7 +143,7 @@ public class Portal {
         cbs.put(id, d);
         navId = id; navCollect = collect;
         w.evaluateJavascript("(async()=>{" + body + "})().then(function(t){TBF.ok(" + JSONObject.quote(id) + ",String(t))}).catch(function(e){TBF.bad(" + JSONObject.quote(id) + ",String(e))})", null);
-        h.postDelayed(new Runnable() { @Override public void run() { Done x = cbs.remove(id); if (x != null) x.done(err("сайт не ответил за 45 секунд")); } }, 45000);
+        h.postDelayed(new Runnable() { @Override public void run() { Done x = cbs.remove(id); if (x != null) x.done(err("сайт не ответил за 4 минуты")); } }, 240000);
     }
 
     void script(String body, String collect, Done d) {
