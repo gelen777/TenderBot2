@@ -38,6 +38,8 @@ import results as tresults  # noqa: E402
 import samples  # noqa: E402
 import search  # noqa: E402
 import errlog  # noqa: E402
+import accounts  # noqa: E402
+from html import escape as _hesc  # noqa: E402
 import vault  # noqa: E402
 
 try:
@@ -249,6 +251,7 @@ def save(path, data):
 # ---------------------------------------------------------------- лицензия
 F_SEC = os.path.join(DATA, "security.json")
 LIC = licensing.License(DATA)
+ACC = accounts.Accounts(DATA)
 _UNLOCKED: set = set()   # токены сессий, прошедших пароль (в памяти — после перезапуска нужен вход заново)
 # что недоступно без действующей лицензии (пробного периода/ключа)
 # Без лицензии блокируем только главные действия (поиск и подготовку документов).
@@ -438,6 +441,75 @@ def _guard_remote():
     return redirect("/m/login")
 
 
+_ACC_OK = ("/login", "/api/account", "/api/account/login", "/api/ping", "/icon.svg", "/favicon.ico", "/manifest.json",
+           "/m/ping", "/m/link", "/api/search/stop")
+
+
+@app.before_request
+def _gate_account():
+    """Вход по аккаунту: без входа программа не работает (аккаунты выдаёт владелец программы)."""
+    p = request.path
+    if p.startswith(("/static", "/m/login", "/m/connect")) or p in _ACC_OK:
+        return None
+    st = ACC.status()
+    if st.get("ok"):
+        return None
+    if p.startswith("/api/"):
+        return jsonify(error="account", need_account=True, message=st.get("msg") or "Войдите в аккаунт"), 401
+    return redirect("/login")
+
+
+@app.get("/login")
+def account_login_page():
+    st = ACC.status()
+    if st.get("ok"):
+        return redirect("/")
+    return LOGIN_HTML.replace("__MSG__", _hesc(st.get("msg", "")))
+
+
+@app.get("/api/account")
+def account_info():
+    return jsonify(ACC.status())
+
+
+@app.post("/api/account/login")
+def account_login():
+    b = request.json or {}
+    ok, err = ACC.login(b.get("login", ""), b.get("password", ""))
+    if not ok:
+        return jsonify(ok=False, error=err), 400
+    return jsonify(ACC.status())
+
+
+@app.post("/api/account/logout")
+def account_logout():
+    ACC.logout()
+    return jsonify(ok=True)
+
+
+LOGIN_HTML = """<!doctype html><html lang=ru><head><meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1"><title>TenderBot — вход в аккаунт</title>
+<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#14201c;font-family:system-ui,Segoe UI,sans-serif;color:#15211d}
+.box{background:#fff;border-radius:16px;padding:32px 28px;width:340px;max-width:calc(100vw - 32px);box-sizing:border-box;box-shadow:0 20px 60px rgba(0,0,0,.4)}
+h1{margin:0 0 4px;font-size:26px;text-align:center}.s{color:#0f6e56}.sub{color:#56635e;font-size:14px;margin-bottom:18px;text-align:center}
+label{display:block;font-size:13px;font-weight:600;color:#56635e;margin:0 0 5px}
+input{width:100%;box-sizing:border-box;padding:12px 13px;font-size:17px;border:1.5px solid #c9d1ca;border-radius:10px;margin-bottom:12px;font-family:inherit}
+input:focus{outline:2px solid #0f6e56;border-color:#0f6e56}
+button{width:100%;padding:13px;font-size:16px;font-weight:700;color:#fff;background:#0f6e56;border:0;border-radius:10px;cursor:pointer}
+button:disabled{opacity:.6}.e{color:#b42318;font-size:14px;min-height:18px;margin-bottom:8px}
+.n{font-size:13px;color:#56635e;margin-top:14px;line-height:1.45;text-align:center}</style></head>
+<body><div class=box><h1>Tender<span class=s>Bot</span></h1><div class=sub>Вход в аккаунт</div>
+<form onsubmit="return go(event)"><label for=l>Логин</label><input id=l autocomplete=username autocapitalize=off spellcheck=false autofocus>
+<label for=p>Пароль</label><input id=p type=password autocomplete=current-password><div class=e id=e>__MSG__</div>
+<button id=b>Войти</button></form>
+<div class=n>Логин и пароль выдаёт продавец программы. Интернет нужен для входа и проверки аккаунта раз в час; без связи программа работает до 7 дней.</div>
+<script>async function go(ev){ev.preventDefault();const b=document.getElementById('b'),e=document.getElementById('e');b.disabled=true;b.textContent='Проверяю…';e.textContent='';
+try{const r=await fetch('/api/account/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({login:document.getElementById('l').value,password:document.getElementById('p').value})});
+const j=await r.json();if(j.ok){location.href='/';return false}e.textContent=j.error||j.msg||'Не удалось войти'}catch(x){e.textContent='Нет связи с программой'}
+b.disabled=false;b.textContent='Войти';document.getElementById('p').select();return false}</script>
+</div></body></html>"""
+
+
 @app.route("/m/login", methods=["GET", "POST"])
 def phone_login():
     ph = phone_access()
@@ -534,36 +606,6 @@ def api_license():
     st["has_password"] = _has_password()
     st["update"] = _upd["data"]
     return jsonify(st)
-
-
-@app.post("/api/license/key")
-def api_license_key():
-    """Вставить ключ-лицензию вручную (из файла или от продавца)."""
-    info = LIC.install((request.json or {}).get("key", ""))
-    if not info.get("ok"):
-        return jsonify(info), 400
-    return jsonify(state=lic_state(), **info)
-
-
-@app.post("/api/license/activate")
-def api_license_activate():
-    """Активация по коду заказа через ваш сервер активации."""
-    b = request.json or {}
-    url = _act_url() or (b.get("url") or "").strip().rstrip("/")
-    code = (b.get("code") or "").strip()
-    if not url:
-        return jsonify(ok=False, error="Не указан адрес сервера активации (раздел «Лицензия» → настройки)."), 400
-    try:
-        r = requests.post(url + "/api/activate", json={"code": code, "mid": LIC.mid}, timeout=30)
-        j = r.json()
-    except Exception as e:
-        return jsonify(ok=False, error=f"Нет связи с сервером активации: {e}"), 502
-    if not j.get("ok"):
-        return jsonify(ok=False, error=j.get("error", "Активация не удалась")), 400
-    info = LIC.install(j["license"])
-    if not info.get("ok"):
-        return jsonify(ok=False, error="Сервер прислал ключ, но он не подошёл: " + info.get("reason", "")), 400
-    return jsonify(state=lic_state(), **info)
 
 
 @app.post("/api/license/url")

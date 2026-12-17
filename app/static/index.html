@@ -776,7 +776,8 @@ paintLook(lookFromStore());
 
 <!-- =================== НАСТРОЙКИ =================== -->
 <section class="page" id="p-settings">
-  <div class="ph"><h1>Настройки</h1><p>Оформление, поиск, уведомления, безопасность, подписка и резервная копия всех данных.</p></div>
+  <div class="ph"><h1>Настройки</h1><p>Аккаунт, оформление, поиск, уведомления, безопасность и резервная копия всех данных.</p></div>
+  <div class="card" id="accCard"><h2>Аккаунт</h2><div class="row" style="align-items:center;justify-content:space-between;gap:10px"><div><b id="accLogin">—</b><div class="sub" id="accInfo"></div></div><button class="btn ghost sm" onclick="accLogout()">Выйти из аккаунта</button></div></div>
   <div class="card"><h2>🎨 Оформление</h2>
     <div class="lookgrid">
       <div>
@@ -890,13 +891,6 @@ paintLook(lookFromStore());
     <div class="row" style="justify-content:center;gap:8px"><a class="btn ghost" id="payLink" target="_blank">Открыть страницу оплаты ещё раз</a>
       <button class="btn" onclick="payCheck(true)">Я оплатил — проверить</button><button class="btn link" onclick="payCancel()">Отмена</button></div>
   </div>
-  <details class="card"><summary style="cursor:pointer;font-weight:700">Другой способ оплаты (перевод, наличные)</summary>
-    <p class="desc" style="margin-top:10px">Сообщите продавцу ID этого компьютера — после оплаты он продлит подписку, и программа откроется сама (или нажмите «Проверить подписку»).</p>
-    <div class="midbox" id="midBox"></div> <button class="btn ghost sm" onclick="navigator.clipboard&&navigator.clipboard.writeText($('#midBox').textContent).then(()=>toast('ID скопирован'))">Скопировать</button>
-    <button class="btn ghost sm" onclick="subSync()">↻ Проверить подписку</button>
-    <div class="pc-only" style="margin-top:16px"><div class="sub">Адрес сервера оплаты (для продавца):</div>
-      <div class="row"><input type="text" id="licUrl" placeholder="https://ваш-сервер" style="flex:1 1 320px"><button class="btn ghost sm" onclick="licSaveUrl()">Сохранить</button></div></div>
-  </details>
 </section>
 
 <!-- =================== БЕЗОПАСНОСТЬ =================== -->
@@ -1126,7 +1120,7 @@ paintLook(lookFromStore());
 
 <script>
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-const api=(u,b,m)=>fetch(u,{method:m||(b?'POST':'GET'),headers:b?{'Content-Type':'application/json'}:{},body:b?JSON.stringify(b):undefined}).then(r=>r.json());
+const api=(u,b,m)=>fetch(u,{method:m||(b?'POST':'GET'),headers:b?{'Content-Type':'application/json'}:{},body:b?JSON.stringify(b):undefined}).then(r=>r.json()).then(j=>{if(j&&j.need_account){location.href='/login'}return j});
 const fmt=x=>Number(x||0).toLocaleString('ru-RU',{maximumFractionDigits:2});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let S={categories:[]}, P={}, ST={}, current=null;
@@ -2169,7 +2163,9 @@ document.addEventListener('input',e=>{if(e.target.id==='lkHue')setLook('hue',+e.
 document.addEventListener('click',e=>{const b=e.target.closest('.seg[data-k] button');if(b){setLook(b.closest('.seg').dataset.k,b.dataset.v);return}
   const q=e.target.closest('#lkQuick button');if(q){const h=+q.dataset.h;setLook('hue',h)}});
 if(window.matchMedia)matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',()=>{if(curLook().mode==='auto')applyLook()});
-async function loadSettingsPage(){applyLook();
+async function loadAcc(){try{const a=await api('/api/account');$('#accLogin').textContent=a.name?a.name+' ('+a.login+')':(a.login||'—');$('#accInfo').textContent=a.ok?('Аккаунт проверен '+(a.checked||'')+'. Без интернета программа работает ещё '+a.offline_days_left+' дн.'):(a.msg||'')}catch(e){}}
+async function accLogout(){if(!confirm('Выйти из аккаунта? Чтобы снова пользоваться программой, понадобятся логин и пароль.'))return;await api('/api/account/logout',{});location.href='/login'}
+async function loadSettingsPage(){applyLook();loadAcc();
   const st=await api('/api/status');const l=st.lic||{};$('#licTile').textContent=l.state==='free'?'сейчас бесплатно':(licBadge(l)||'оплата картой');
   $('#aboutBox').innerHTML=`Версия <b>${esc(st.version||'')}</b> · папка данных: <code>${esc(st.root||'')}</code>`;
   try{const b=await api('/api/backup/info');$('#bkDocsSize').textContent=b.docs_mb!=null?`(${b.docs_mb} МБ)`:''}catch(e){}}
@@ -2286,7 +2282,7 @@ function renderLicBar(l){
 }
 let PAYT=null;
 async function loadLicense(){
-  const l=await api('/api/license');$('#licUrl').value=l.server_url||'';$('#midBox').textContent=l.mid||'';
+  const l=await api('/api/license');
   let body;
   const fr=l.state==='free';$('#payBox').style.display=fr?'none':'';$$('#p-license details').forEach(d=>d.style.display=fr?'none':'');
   $('#p-license .ph p').textContent=fr?'Сейчас программа бесплатна — подписка не нужна.':'Оплата банковской картой. После оплаты программа открывается сама — никаких ключей и кодов вводить не нужно.';
@@ -2296,7 +2292,7 @@ async function loadLicense(){
   else body=`<h2 style="color:var(--red)">Подписка не оплачена</h2><div class="sub">Пробный период закончился: поиск и подготовка документов отключены. Оплатите картой — программа откроется сразу.</div>`;
   $('#licCard').innerHTML=body;renderLicBar(l);$('#licNav').textContent=licBadge(l);
   const p=await api('/api/sub/plans');
-  if(!p.ok||!p.plans||!p.plans.length){$('#planList').innerHTML=`<div class="note warn" style="margin:0"><b>Оплата пока недоступна</b>${esc(p.error||'Тарифы не настроены')} Можно оплатить переводом — см. «Другой способ оплаты» ниже.</div>`;return}
+  if(!p.ok||!p.plans||!p.plans.length){$('#planList').innerHTML=`<div class="note warn" style="margin:0"><b>Оплата пока недоступна</b>${esc(p.error||'Тарифы не настроены')} </div>`;return}
   const perMonth=x=>Math.round(x.price/Math.max(1,x.days/30));
   const best=p.plans.reduce((a,b)=>perMonth(b)<perMonth(a)?b:a,p.plans[0]);
   $('#planList').innerHTML=p.plans.map(x=>`<div class="plan ${x.id===best.id&&p.plans.length>1?'best':''}">${x.id===best.id&&p.plans.length>1?'<div class="tag" style="align-self:center">выгоднее</div>':''}
