@@ -258,6 +258,11 @@ td a.tn{color:var(--ink);text-decoration:none;font-weight:600}td a.tn:hover{colo
 .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
 .kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px}.kpi small{color:var(--muted);font-size:12px}.kpi b{display:block;font-size:22px;line-height:1.3}
 .kpi.acc b{color:var(--acc)}
+.anv{background:var(--acc);color:#fff;border-radius:12px;padding:14px 18px;font-size:15px;line-height:1.55;margin:6px 0 14px}
+.anv small{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.05em;opacity:.85;margin-bottom:4px}
+.ansec{margin:16px 0 6px;font-size:16px}.anbox{overflow-x:auto;max-width:100%;min-width:0}#anmodal{min-width:0}#anmodal>*{min-width:0;max-width:100%}.an2>div{min-width:0}.anbox table{width:100%;font-size:13px}.anbox td.num,.anbox th.num{text-align:right;white-space:nowrap}
+.anbox tr.me td{background:var(--acc2)}.an2{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:900px){.an2{grid-template-columns:1fr}}
+.prepan{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:10px 0;font-size:13px;line-height:1.5}
 .gbar{display:grid;grid-template-columns:minmax(120px,220px) 1fr auto;gap:4px 12px;align-items:center;font-size:13px;cursor:pointer;padding:4px 6px;border-radius:6px}
 .gbar:hover{background:var(--acc2)}.gbar.on{background:var(--acc2);font-weight:600}
 .gbar .bar{height:10px;border-radius:5px;background:var(--line);overflow:hidden}.gbar .bar i{display:block;height:100%;background:var(--acc);border-radius:5px}
@@ -1166,6 +1171,7 @@ paintLook(lookFromStore());
     <button class="btn ghost" onclick="closeWelcome('search')">Пропустить, сразу к поиску</button></div>
 </div></div>
 <div class="mbg" id="abg"><div class="modal" id="amodal"></div></div>
+<div class="mbg" id="anbg"><div class="modal" id="anmodal" style="max-width:1180px"></div></div>
 <div class="mbg" id="obg"><div class="modal" id="omodal" style="max-width:1100px"></div></div>
 <div class="mbg" id="winbg" style="z-index:200"><div class="modal" style="max-width:560px" id="winmodal"></div></div>
 <div class="mbg" id="tebg"><div class="modal" id="temodal"></div></div>
@@ -1476,6 +1482,7 @@ function rowHtml(t,closed){closed=closed||dlPassed(t);
       <div class="sub">подать до ${esc(t.deadline)}</div>${closed?`<span class="dl late">${esc(t.status||'приём закрыт')}</span>`:leftBadge(t.days_left)}
       <div class="acts"><button class="star ${t.fav?'on':''}" title="${t.fav?'Убрать из избранного':'В избранное'}" aria-label="Избранное" onclick="toggleFav('${t.id}',this)">${t.fav?'★':'☆'}</button>
         ${closed?`<a class="btn ghost sm" href="${t.url}" target="_blank">Открыть ↗</a>`:`<button class="btn sm" onclick="openPrep('${t.id}')">${t.prepared?'Подготовить заново':'Подготовить документы →'}</button>`}</div>
+      <button class="btn ghost sm" style="margin-top:6px" onclick="openAnalysis('${t.id}')" title="Цены победителей, кто участвует у заказчика, как часто выигрывает">📊 Анализ</button>
       ${closed||t.prepared||isTracked(t.id)?`<div>${resBtn(t.id)}</div>`:''}</div></article>`;
 }
 
@@ -1509,6 +1516,7 @@ function renderFav(){
       <div style="text-align:right;flex:0 0 auto"><div style="font-weight:700">${fmt(t.amount)} сом</div>
         <div class="sub">до ${esc(t.deadline)}</div>${leftBadge(t.days_left)}
         <div style="margin-top:8px;display:flex;gap:6px;flex-direction:column"><button class="btn sm" onclick="openPrep('${t.id}')">Подготовить →</button>
+        <button class="btn ghost sm" onclick="openAnalysis('${t.id}')">📊 Анализ</button>
         ${resBtn(t.id)}
         <button class="btn ghost sm" onclick="openAfter('${t.id}')">📑 Победили: договор и закрывающие</button>
         <button class="btn ghost sm del" onclick="delTender(['${t.id}'])">🗑 Удалить</button></div></div></div>`).join('')}</div>`).join('');
@@ -1531,6 +1539,7 @@ async function openPrep(id){
     <button class="btn ghost sm" onclick="closeM()" title="Закрыть">✕ Закрыть</button></div>
   ${det.warning?`<div class="note warn"><b>Карточку объявления не удалось загрузить полностью</b>Документы можно сформировать по данным из списка, но лоты и требования проверьте на сайте.</div>`:''}
   ${need.length?`<div class="note err"><b>Профиль компании не заполнен</b>В документах будут пропуски. <a href="#" onclick="closeM();go('profile');return false">Заполнить профиль →</a></div>`:''}
+  <div class="prepan" id="prepAn"><span class="sub">📊 Анализ: смотрю прошлые тендеры — цены победителей, участники, заказчик…</span></div>
   ${det.org_info&&(det.org_info.address||det.org_info.phone)?`<div class="sub" style="margin-top:6px">📍 ${esc(det.org_info.address||'')} ${det.org_info.phone?' · ☎ '+esc(det.org_info.phone):''}</div>`:''}
   <div class="step"><div class="sn">1</div><div class="sb"><h4>Лоты и ваша цена</h4>
     <div class="sub">Отметьте лоты, в которых участвуете. Можно поправить название и количество, удалить лот или добавить свой.
@@ -1572,7 +1581,7 @@ async function openPrep(id){
     <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="dl" checked> Скачать документацию заказчика в пакет</label></div></div>
   <div class="step"><div class="sn">4</div><div class="sb"><h4>Сформировать</h4>
     <button class="btn big" id="btnBuild" onclick="build()">📄 Сформировать пакет документов</button><div id="buildRes"></div></div></div>`;
-  (det.lots||[]).forEach(l=>lotRow(l));total();gCalc();
+  (det.lots||[]).forEach(l=>lotRow(l));total();gCalc();prepAnalysis(t.id);
 }
 function lotRow(l,focus){
   const tr=document.createElement('tr');tr.className='lot';tr.dataset.planned=l.amount||0;
@@ -2438,6 +2447,71 @@ async function secRemove(){
   const r=await api('/api/password',{remove:true,current:$('#secCur').value});
   if(r.ok){toast('Пароль снят');$('#secCur').value='';loadSec();}else $('#secMsg').innerHTML='<span style="color:var(--red)">'+esc(r.error)+'</span>';
 }
+
+/* ---------- анализ тендера ---------- */
+let AN_ID=null;
+const pctS=x=>x==null?'—':(x>0?'+':x<0?'−':'')+Math.abs(x)+'%';
+async function anRun(id,force,onLog){
+  let r=await api('/api/analysis/'+encodeURIComponent(id),{force:!!force});
+  for(let i=0;i<400&&r.busy;i++){if(onLog)onLog(r.log||'');await new Promise(z=>setTimeout(z,1200));r=await api('/api/analysis/'+encodeURIComponent(id))}
+  return r}
+async function openAnalysis(id,force){
+  AN_ID=id;$('#anbg').style.display='flex';
+  $('#anmodal').innerHTML=`<div class="mh"><h2>📊 Анализ тендера</h2><button class="x" onclick="closeAnalysis()" aria-label="Закрыть">✕</button></div><div class="loading"><div class="bar"><i></i></div><span id="anLog">Смотрю прошлые тендеры…</span></div>
+    <div class="sub" style="margin-top:8px">Первый раз программа загружает итоги прошлых тендеров с портала — до пары минут. Дальше быстрее.</div>`;
+  const r=await anRun(id,force,l=>{const e=$('#anLog');if(e&&l)e.textContent=l});
+  if(AN_ID!==id)return;
+  const g=await api('/api/analysis/'+encodeURIComponent(id));renderAnalysis(id,r.res?r:g,g.tender||{})}
+function closeAnalysis(){AN_ID=null;$('#anbg').style.display='none'}
+function renderAnalysis(id,r,t){
+  const a=r.res;
+  if(!a){$('#anmodal').innerHTML=`<div class="mh"><h2>📊 Анализ тендера</h2><button class="x" onclick="closeAnalysis()" aria-label="Закрыть">✕</button></div><div class="note err"><b>Анализ не получился</b>${esc(r.error||'нет данных')}</div><button class="btn" onclick="openAnalysis('${id}',true)">Повторить</button>`;return}
+  const S=a.stats||{},o=a.org||{},me=a.me||{};
+  const lots=(a.lots||[]).map(l=>`<tr><td>${esc(l.name)}</td><td class="num">${money(l.plan)}</td><td class="num">${pctS(l.disc)}${l.n?` <span class="sub">(${l.n})</span>`:''}</td><td class="num">${l.min!=null?pctS(l.min)+' … '+pctS(l.max):'—'}</td><td class="num"><b>${l.advice?fmt(l.advice):'—'}</b></td></tr>`).join('');
+  const cats=(o.cats||[]).map(c=>`<tr><td>${esc(c.name)}</td><td class="num">${c.n}</td><td class="num">${fmt(c.sum)}</td><td>${esc(c.top)}</td></tr>`).join('');
+  const comp=(a.companies||[]).map(c=>`<tr class="${c.me?'me':''}"><td>${c.me?'<b>Вы</b> · ':''}${esc(c.name)}</td><td class="num">${c.org_n}</td><td class="num">${c.org_w}</td><td class="num">${c.pct==null?'—':c.pct+'%'}</td><td class="num">${pctS(c.disc)}</td><td>${esc(c.on||'—')}</td><td class="num">${c.sim_n?`${c.sim_n} / ${c.sim_w} побед`:'—'}</td></tr>`).join('');
+  const sim=(a.similar||[]).map(x=>`<tr><td>${esc(x.date.split('-').reverse().join('.'))}</td><td>${esc(x.org)}</td><td><a href="${esc(x.url)}" target="_blank">${esc(x.name)}</a></td><td class="num">${money(x.plan)}</td><td class="num">${x.winner?esc(x.winner)+' · '+money(x.price):'итогов нет'}</td><td class="num">${x.parts}</td></tr>`).join('');
+  const mine=(me.items||[]).map(x=>`<div>${x.won?'✓':'✗'} ${esc(x.date.split('-').reverse().join('.'))} · <a href="${esc(x.url)}" target="_blank">${esc(x.name)}</a> — ${x.won?'<b>'+esc(x.res)+'</b>':esc(x.res)}</div>`).join('');
+  $('#anmodal').innerHTML=`<div class="mh"><div><div class="sub">${esc(t.source_name||'')}${t.number?' · № '+esc(t.number):''}${t.deadline?' · подать до '+esc(t.deadline):''}</div><h2>${esc(t.name||'Анализ тендера')}</h2><div class="sub">${esc(t.org||o.name||'')}${t.amount?' · плановая сумма <b>'+fmt(t.amount)+' сом</b>':''}</div></div>
+    <button class="x" onclick="closeAnalysis()" aria-label="Закрыть">✕</button></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">${t.deadline&&!dlPassed(t)?`<button class="btn sm" style="flex:0 0 auto" onclick="closeAnalysis();openPrep('${id}')">Подготовить документы →</button>`:''}
+      <button class="btn ghost sm" style="flex:0 0 auto" onclick="openAnalysis('${id}',true)">↻ Обновить анализ</button>
+      <span class="sub">Анализ от ${esc(a.time)} · проверено прошлых тендеров: ${fmt(a.checked)}, похожих: ${S.n_sim||0}</span></div>
+    <div class="anv"><small>Вывод</small>${esc(a.summary)}</div>
+    <div class="kpis"><div class="kpi"><small>Средняя сумма победителя</small><b>${S.win_avg?fmt(S.win_avg)+' сом':'—'}</b><small>по ${S.n_dec||0} похожим тендерам</small></div>
+      <div class="kpi"><small>Снижение от плановой</small><b>${pctS(S.disc)}</b><small>${S.disc_min!=null?'от '+pctS(S.disc_max)+' до '+pctS(S.disc_min):''}</small></div>
+      <div class="kpi"><small>Участников обычно</small><b>${S.parts||'—'}</b><small>${S.parts_min!=null?'от '+S.parts_min+' до '+S.parts_max:''}</small></div>
+      <div class="kpi"><small>Тендеров у заказчика за год</small><b>${S.org_n||0}</b><small>${S.org_sum?'на '+fmt(S.org_sum)+' сом':''}</small></div></div>
+    <h3 class="ansec">Продукция и цены по лотам</h3>
+    <div class="anbox"><table><thead><tr><th>Лот</th><th class="num">Плановая, сом</th><th class="num">Побеждают обычно</th><th class="num">Разброс</th><th class="num">Советуемая цена</th></tr></thead><tbody>${lots}</tbody></table></div>
+    <div class="sub">«Побеждают обычно» — насколько цена победителя ниже плановой в похожих лотах (в скобках — сколько лотов сравнили). Советуемая цена — плановая с этим снижением.</div>
+    <div class="an2"><div><h3 class="ansec">Заказчик: что покупал за год</h3>
+      ${cats?`<div class="anbox"><table><thead><tr><th>Что</th><th class="num">Раз</th><th class="num">Сумма</th><th>Кто чаще выигрывал</th></tr></thead><tbody>${cats}</tbody></table></div>`:'<div class="sub">Прошлых тендеров заказчика на Портале ЭГЗ нет.</div>'}</div>
+     <div><h3 class="ansec">Вы у этого заказчика</h3>
+      <div class="kpis" style="grid-template-columns:repeat(3,1fr)"><div class="kpi"><small>Участвовали</small><b>${me.n||0}</b></div><div class="kpi"><small>Выиграли</small><b>${me.won||0}${me.n?' ('+Math.round(100*me.won/me.n)+'%)':''}</b></div><div class="kpi"><small>Ваша скидка</small><b>${pctS(me.disc)}</b></div></div>
+      ${mine||'<div class="sub">Вашу компанию среди участников его тендеров программа не нашла. Если вы пишетесь на сайтах иначе — впишите это в «Моя компания».</div>'}</div></div>
+    <h3 class="ansec">Кто участвует у этого заказчика</h3>
+    ${comp?`<div class="anbox"><table><thead><tr><th>Компания</th><th class="num">Участвовала</th><th class="num">Выиграла</th><th class="num">% побед</th><th class="num">Цена обычно</th><th>На чём выигрывала</th><th class="num">В похожих тендерах</th></tr></thead><tbody>${comp}</tbody></table></div>
+      <div class="sub">«Цена обычно» — насколько их цена ниже плановой суммы тендера.</div>`:'<div class="sub">Нет данных об участниках у этого заказчика.</div>'}
+    <h3 class="ansec">Похожие прошедшие тендеры</h3>
+    ${sim?`<div class="anbox"><table><thead><tr><th>Дата</th><th>Заказчик</th><th>Что</th><th class="num">Плановая</th><th class="num">Победитель · цена</th><th class="num">Участников</th></tr></thead><tbody>${sim}</tbody></table></div>`:'<div class="sub">Похожих прошедших тендеров не нашлось.</div>'}
+    <div class="sub" style="margin-top:12px">${esc(a.source)} Тендеры Госзакупок КР и Муниципальных порталов в анализ пока не входят.</div>`}
+/* блок анализа в окне подготовки: вывод + подставить советуемые цены */
+async function prepAnalysis(id){
+  const box=()=>$('#prepAn');
+  const r=await anRun(id,false,l=>{const b=box();if(b&&current&&current.id===id)b.innerHTML='<span class="sub">📊 Анализ: '+esc(l)+'</span>'});
+  const b=box();if(!b||!current||current.id!==id)return;
+  if(!r.res){b.innerHTML=`<span class="sub">📊 Анализ не получился: ${esc(r.error||'')}</span> <button class="btn link sm" onclick="prepAnalysis('${id}')">Повторить</button>`;return}
+  const a=r.res,adv=(a.lots||[]).filter(l=>l.advice);
+  b.innerHTML=`<b>📊 Анализ:</b> ${esc(a.summary)}<div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap">
+    <button class="btn ghost sm" style="flex:0 0 auto" onclick="openAnalysis('${id}')">Открыть полный анализ</button>
+    ${adv.length?`<button class="btn ghost sm" style="flex:0 0 auto" onclick="anFill('${id}')">Подставить советуемые цены</button>`:''}</div>`}
+async function anFill(id){const g=await api('/api/analysis/'+encodeURIComponent(id));const L=((g.res||{}).lots)||[];
+  const rows=[...document.querySelectorAll('#lots tr.lot')];let n=0;
+  rows.forEach((tr,i)=>{const nm=(tr.querySelector('[data-k=name]')||{}).value||'';const l=L.find(x=>x.name===nm)||(L.length===rows.length?L[i]:null)||(L.length===1&&rows.length===1?L[0]:null);
+    const pl=+tr.dataset.planned||0;let v=null;if(l&&l.advice)v=pl&&l.plan?Math.round(pl*l.advice/l.plan):l.advice;else if(pl&&l&&l.disc!=null)v=Math.round(pl*(1+l.disc/100));
+    if(v){tr.querySelector('[data-k=price]').value=v;n++}});
+  total();toast(n?`Советуемая цена подставлена в лотов: ${n}. Проверьте её!`:'Не нашёл, куда подставить — впишите цену вручную')}
 
 /* ---------- вскрытие и итоги ---------- */
 function isTracked(id){return (ST.tracked||[]).includes(id)}

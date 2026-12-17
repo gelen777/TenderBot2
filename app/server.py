@@ -3436,6 +3436,28 @@ def opening_check(tid):
     return jsonify(ok=True)
 
 
+# ------------------------------------------------------------------ анализ тендера (цены, участники, заказчик)
+F_ANALYSIS = os.path.join(DATA, "analysis.json")
+
+
+@app.post("/api/analysis/<tid>")
+def analysis_start(tid):
+    import analytics
+    t = _find_tender(tid)
+    if not t:
+        return jsonify(error="Тендер не найден"), 404
+    j = analytics.start(tid, t, DATA, tresults.my_names(load(F_PROFILE, {})), F_ANALYSIS, force=bool((request.json or {}).get("force")))
+    return jsonify(busy=j.get("busy"), log=j.get("log", ""), res=j.get("res"), error=j.get("error", ""))
+
+
+@app.get("/api/analysis/<tid>")
+def analysis_get(tid):
+    import analytics
+    j = analytics.JOBS.get(tid) or {"busy": False, "res": load(F_ANALYSIS, {}).get(tid)}
+    return jsonify(busy=j.get("busy"), log=j.get("log", ""), res=j.get("res"), error=j.get("error", ""),
+                   tender=_find_tender(tid) or {})
+
+
 @app.get("/api/opening/<tid>")
 def opening_get(tid):
     rec = load(F_TRACK, {}).get(tid) or {}

@@ -160,8 +160,30 @@ def t_prepare(a):
     r = api("POST", "/api/prepare/" + tid, {"lots": lots, "gopp": gopp, "download": bool(a.get("download_attachments", True))},
             timeout=600)
     out = clean(r)
+    try:
+        an = _analysis(tid, wait=240)
+        out["analysis"] = {k: an.get(k) for k in ("summary", "lots", "stats", "companies", "me") if k in an} if an.get("summary") else an
+    except TBError as e:
+        out["analysis"] = {"error": str(e)}
     out["note"] = "Пакет на компьютере. Подаёт заявку на портале сам пользователь (ЭЦП). Проверьте цены и документы перед подачей."
     return out
+
+
+def _analysis(tid, force=False, wait=300):
+    r = api("POST", "/api/analysis/" + tid, {"force": bool(force)})
+    t0 = time.time()
+    while r.get("busy") and time.time() - t0 < wait:
+        time.sleep(2)
+        r = api("GET", "/api/analysis/" + tid)
+    if r.get("busy"):
+        return {"busy": True, "log": r.get("log"), "note": "Анализ ещё идёт — повторите через минуту."}
+    if not r.get("res"):
+        return {"error": r.get("error") or "анализ не получился"}
+    return r["res"]
+
+
+def t_analysis(a):
+    return _analysis(str(a["id"]), a.get("refresh"))
 
 
 def t_packs(a):
@@ -213,10 +235,15 @@ TOOLS = [
     ("set_favorite", "Добавить тендер в избранное (add=true, можно с заметкой) или убрать (add=false).",
      obj({"id": TID, "add": B, "note": S}, ("id",)), t_fav, False),
     ("prepare_documents", "Подготовить пакет документов для участия (заявка, ценовое предложение, анкета и др.) в папке на компьютере. "
-     "Если lots не переданы — берутся лоты с плановыми ценами. Подаёт заявку пользователь сам.",
+     "Если lots не переданы — берутся лоты с плановыми ценами. Вместе с пакетом возвращает анализ тендера (цены победителей, участники). "
+     "Подаёт заявку пользователь сам.",
      obj({"id": TID, "download_attachments": B,
           "lots": {"type": "array", "items": obj({"number": S, "name": S, "qty": N, "unit": S, "price": dict(N, description="цена лота всего, сом")},
                                                 ("name", "price"))}}, ("id",)), t_prepare, False),
+    ("tender_analysis", "Анализ тендера: за сколько обычно побеждают (снижение от плановой, советуемая цена по лотам), кто участвует у этого "
+     "заказчика, сколько раз и как часто выигрывает, что заказчик покупал за год, ваша история у него, похожие прошедшие тендеры. "
+     "По открытым итогам Портала ЭГЗ. Первый раз до 2–3 минут.",
+     obj({"id": TID, "refresh": dict(B, description="пересчитать заново")}, ("id",)), t_analysis, True),
     ("list_packages", "Готовые пакеты документов: папки, ZIP, дата, победа.", obj({"limit": N}), t_packs, True),
     ("opening_results", "Проверить вскрытие и итоги по тендеру (кто участвовал, цены, победитель). Ждёт до 3 мин.",
      obj({"id": TID}, ("id",)), t_opening, False),
@@ -238,7 +265,9 @@ def handle(m):
                 "capabilities": {"tools": {"listChanged": False}},
                 "serverInfo": {"name": NAME, "title": "TenderBot", "version": VERSION},
                 "instructions": "TenderBot — тендеры Кыргызстана на компьютере пользователя. Сначала search_tenders (база), "
-                                "при необходимости refresh_from_sites. Документы готовит prepare_documents; подаёт заявку пользователь сам (ЭЦП)."}
+                                "при необходимости refresh_from_sites. Когда пользователь просит «подготовить» тендер — сначала tender_analysis и покажи карточку "
+                                "(вывод, цены по лотам, кто участвует и как часто выигрывает, история заказчика), затем prepare_documents "
+                                "с ценами, которые он подтвердит. Подаёт заявку пользователь сам (ЭЦП)."}
     if meth == "ping":
         return {}
     if meth == "tools/list":
