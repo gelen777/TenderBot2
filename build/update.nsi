@@ -43,7 +43,7 @@ Section "Update"
   RMDir /r "$INSTDIR\app_prev"
   Rename "$INSTDIR\app" "$INSTDIR\app_prev"
   SetOutPath "$INSTDIR"
-  File /r "upd/app"
+  File /r "upd\app"
   IfFileExists "$INSTDIR\app\server.py" +3 0
     RMDir /r "$INSTDIR\app"
     Rename "$INSTDIR\app_prev" "$INSTDIR\app"
