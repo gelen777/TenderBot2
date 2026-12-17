@@ -678,12 +678,14 @@ public class MainActivity extends Activity {
                         try { GitHubUpdate.download(appVersion(), f); }
                         catch (Exception e) { throw new Exception(pcErr + "; GitHub: " + e.getMessage()); }
                     }
-                    f.setReadable(true, false);
-                    Intent i = new Intent(Intent.ACTION_VIEW);
-                    i.setDataAndType(Uri.fromFile(f), "application/vnd.android.package-archive");
-                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    startActivity(i);
-                    res = "{\"ok\":true}";
+                    final String cbId = id;
+                    Installer.install(MainActivity.this, f, new Installer.Done() { @Override public void done(String err) {
+                        String r;
+                        try { r = err == null ? "{\"ok\":true}" : new org.json.JSONObject().put("error", err).toString(); } catch (Exception x) { r = "{\"error\":\"ошибка\"}"; }
+                        final String js = "window.__cb(" + org.json.JSONObject.quote(cbId) + "," + org.json.JSONObject.quote(r) + ")";
+                        runOnUiThread(new Runnable() { @Override public void run() { if (web != null && local) web.evaluateJavascript(js, null); } });
+                    } });
+                    return;
                 } catch (Exception e) {
                     try { res = new org.json.JSONObject().put("error", String.valueOf(e.getMessage())).toString(); } catch (Exception x) { res = "{\"error\":\"ошибка\"}"; }
                 }
