@@ -49,4 +49,7 @@ Section "Update"
     Rename "$INSTDIR\app_prev" "$INSTDIR\app"
   RMDir /r "$INSTDIR\app_prev"
   WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "${VER}"
+  ; тихое обновление кнопкой «Обновить» в программе (или с телефона): страницы «Готово» нет — запускаем программу сами
+  IfSilent 0 +2
+    Exec '"$INSTDIR\TenderBot.exe"'
 SectionEnd

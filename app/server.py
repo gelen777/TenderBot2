@@ -3443,10 +3443,11 @@ F_ANALYSIS = os.path.join(DATA, "analysis.json")
 @app.post("/api/analysis/<tid>")
 def analysis_start(tid):
     import analytics
-    t = _find_tender(tid)
+    b = request.json or {}
+    t = _find_tender(tid) or (b.get("tender") if isinstance(b.get("tender"), dict) and b["tender"].get("name") else None)
     if not t:
         return jsonify(error="Тендер не найден"), 404
-    j = analytics.start(tid, t, DATA, tresults.my_names(load(F_PROFILE, {})), F_ANALYSIS, force=bool((request.json or {}).get("force")))
+    j = analytics.start(tid, t, DATA, tresults.my_names(load(F_PROFILE, {})), F_ANALYSIS, force=bool(b.get("force")))
     return jsonify(busy=j.get("busy"), log=j.get("log", ""), res=j.get("res"), error=j.get("error", ""))
 
 
@@ -4215,19 +4216,26 @@ _inst = {"state": "", "msg": ""}
 def update_install():
     """Кнопка «Скачать и установить»: качает установщик с GitHub, сверяет SHA-256 и открывает его.
     Установку подтверждает пользователь (Windows / мастер установки); программа закроется сама."""
-    if _inst["state"] == "work":
-        return jsonify(ok=True, state="work")
+    if _inst["state"] in ("work", "run"):
+        return jsonify(ok=True, state=_inst["state"], msg=_inst.get("msg", ""))
+    try:
+        check_update(force=True)   # свежий список версий: кнопку могли нажать сразу после выхода новой версии
+    except Exception:
+        pass
     rel = _upd.get("gh")
     if not rel or _ver_tuple(rel["version"]) <= _ver_tuple(VERSION):
-        return jsonify(ok=False, error="Новой версии на GitHub нет"), 400
+        return jsonify(ok=False, error="Новой версии на GitHub нет — у вас последняя " + VERSION), 400
 
     def work():
-        _inst.update(state="work", msg=f"Скачиваю версию {rel['version']} с GitHub…")
+        _inst.update(state="work", msg=f"Скачиваю версию {rel['version']} с GitHub…", version=rel["version"])
         try:
             p = _gh_fetch_verified(rel, "exe", os.path.join(DATA, "updates"))
-            _inst.update(state="run", msg="Проверено ✓ Открываю установщик — следуйте его шагам, программа закроется сама.")
             if sys.platform.startswith("win"):
-                os.startfile(p)  # noqa
+                # тихая установка (/S): без окон и кнопок «Далее»; установщик закроет программу, заменит код и запустит её снова.
+                # Запуск через «start»: установщик не считается дочерним процессом программы, и закрытие программы его не прервёт.
+                _inst.update(state="run", msg=f"Проверено ✓ Устанавливаю {rel['version']} — программа закроется и через минуту откроется уже новой версией.")
+                subprocess.Popen(f'cmd /c start "" "{p}" /S', shell=False, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                                 close_fds=True)
             else:
                 _inst.update(state="done", msg="Файл скачан и проверен: " + p)
         except Exception as e:

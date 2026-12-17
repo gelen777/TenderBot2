@@ -277,7 +277,8 @@ function setSheet(){if(!SETOPEN)return;let me='';try{me=TB.appVersion?TB.appVers
     <div class="row"><span><b>Версия ${esc(me||'—')}</b><span class="sub">${nw||pcNew?`Есть новая версия <b style="color:var(--acc)">${esc(nw?last:pcv)}</b>`:last?'Установлена последняя версия':'Ещё не проверялось'}${chk?` · проверено ${chk}`:''}</span></span></div>
     ${UPDCHK||UPD?`<div class="note${UPD&&!/Не получилось/.test(UPD)?' ok':''}">${UPDCHK||UPD}</div>`:''}
     <div class="acts2" style="grid-template-columns:1fr ${nw||pcNew?'1fr':''};margin-top:8px"><button class="btn g" onclick="updCheckNow()">${ic('sync')}Проверить</button>${nw||pcNew?`<button class="btn" onclick="doUpdate()">${ic('up')}Обновить</button>`:''}</div>
-    <div class="sub" style="margin-top:8px">Новая версия скачивается с GitHub (или с вашего компьютера) и проверяется по контрольной сумме. Android попросит подтвердить установку.</div></div>
+    <div class="sub" style="margin-top:8px">Новая версия скачивается с GitHub (или с вашего компьютера) и проверяется по контрольной сумме. Android попросит подтвердить установку.</div>
+    <div style="border-top:1px solid var(--line);margin-top:12px;padding-top:10px">${pcUpdHtml()}</div></div>
   <div class="sect"><b>Оформление</b></div><div class="card">
     <b>Тема</b>${segBtns('theme',[['auto','Как в телефоне'],['light','Светлая'],['dark','Тёмная']])}
     <div style="margin-top:14px"><b>Цвет</b></div><div class="sw-row">${Object.entries(ACCENTS).map(([k,v])=>`<button class="swatch${PREF.accent===k?' on':''}" style="--c:${v[1]}" title="${v[0]}" aria-label="${v[0]}" onclick="setPref('accent','${k}')"></button>`).join('')}</div>
@@ -300,7 +301,21 @@ function setSheet(){if(!SETOPEN)return;let me='';try{me=TB.appVersion?TB.appVers
     <button class="btn g" style="width:100%;margin-top:8px" onclick="SETOPEN=false;errSheet();selfTest()">${ic('sync')}Проверить работу приложения</button>
     <button class="btn g" style="width:100%;margin-top:8px" onclick="if(confirm('Вернуть настройки приложения по умолчанию?')){PREF=Object.assign({},PREF_DEF);prefSave();applyPrefs();F.sort=PREF.sort;F.nogokz=false;setSheet();render()}">Сбросить настройки</button></div>`;
   $('#shb').scrollTop=y;$('#sh').classList.add('on')}
-function openSettings(){SETOPEN=true;UPDCHK='';setSheet()}
+function openSettings(){SETOPEN=true;UPDCHK='';setSheet();pcUpdCheck()}
+/* обновить программу на компьютере с телефона */
+let PCUPD=null;
+function pcRaw(method,path,body){return new Promise(res=>{if(!TB.pc)return res({error:'обновите приложение'});const id='p'+(++cbn);CB[id]=txt=>{let j={};try{j=JSON.parse(txt)}catch(e){j={error:'ответ не понятен'}}res(j)};TB.pc(method,path,body?JSON.stringify(body):'',id)})}
+function pcUpdHtml(){if(!isOn())return '<b>Компьютер</b><div class="sub">Не на связи. Когда он подключится, здесь можно будет обновить программу на нём.</div>';
+  const P=PCUPD||{};return `<b>Компьютер${P.v?' — версия '+esc(P.v):''}</b><div class="sub">${P.err?'Не получилось проверить: '+esc(P.err):!PCUPD?'Проверяю…':P.nv?'Есть новая версия <b style="color:var(--acc)">'+esc(P.nv)+'</b>':'Установлена последняя версия'}</div>
+    ${P.msg?`<div class="note${/Не получилось/.test(P.msg)?'':' ok'}">${P.msg}</div>`:''}${P.nv&&!P.busy?`<button class="btn" style="width:100%;margin-top:8px" onclick="pcUpdDo()">${ic('pc')}Обновить компьютер до ${esc(P.nv)}</button>`:''}`}
+async function pcUpdCheck(){if(!isOn())return;let r=await withTimeout(pcRaw('GET','/api/update?force=1'),30000);if(typeof r==='string')try{r=JSON.parse(r)}catch(e){r={error:'нет ответа'}}
+  PCUPD=Object.assign(PCUPD||{},r&&!r.error?{v:r.version,nv:(r.update&&r.update.newer)?r.update.version:'',err:''}:{err:(r&&r.error)||'нет ответа'});setSheet()}
+async function pcUpdDo(){PCUPD.busy=1;PCUPD.msg='⏳ Компьютер скачивает обновление…';setSheet();
+  const r=await pcRaw('POST','/api/update/install',{});if(r.error){PCUPD.busy=0;PCUPD.msg='Не получилось: '+esc(r.error);setSheet();return}
+  for(let i=0;i<90;i++){await new Promise(z=>setTimeout(z,2000));const st=await pcRaw('GET','/api/update/install');
+    if(st.error){PCUPD.msg='✓ Компьютер устанавливает обновление и перезапускается — через минуту он снова будет на связи.';break}
+    if(st.msg)PCUPD.msg=esc(st.msg);setSheet();if(st.state==='error'){PCUPD.busy=0;break}if(st.state==='run'||st.state==='done')break}
+  setSheet();setTimeout(()=>{PCUPD.busy=0;pcUpdCheck()},90000)}
 
 function load(){try{D=JSON.parse(TB.snapshot()||'{}')}catch(e){D={}}for(const k of['tenders','fav','finds','packs'])D[k]=D[k]||[];
   try{Q=JSON.parse(TB.queue()||'[]')}catch(e){Q=[]}try{DONE=JSON.parse(TB.done()||'[]')}catch(e){DONE=[]}
@@ -637,7 +652,7 @@ function drawLive(){try{elogLive()}catch(e){}if(!$('#live'))return;const vis=LIV
   srcChips()+(LIVE.showErr?(LIVE.err||[]).map(e=>`<div class="note" style="margin:6px 0;font-size:13px">${e}</div>`).join(''):'')+vis.map(([t,i])=>card(t,i,'live')).join('')+
   (LIVE.more?`<button class="btn g sm more" onclick="live(LIVE.page+1)">Показать ещё с портала</button>`:'')+(LIVE.items.length||LIVE.org===1||LIVE.busy?'':'<div class="empty">На сайтах ничего не нашлось</div>')+
   (LIVE.cached&&!LIVE.busy&&LIVE.org!==1?`<button class="btn g sm more" onclick="liveAgain()">↻ Искать заново полностью (сохранённое удалится)</button>`:'')}
-function open1(src,i){SETOPEN=false;const t=(src==='flt'?window.FLT:src==='live'?LIVE.items:src==='ps'?((D.psearch||{}).items||[]):CUR)[i];if(!t)return;const fv=favIds().has(t.id);window.T1=t;
+function open1(src,i){SETOPEN=false;window.LASTOPEN=[src,i];const t=(src==='flt'?window.FLT:src==='live'?LIVE.items:src==='ps'?((D.psearch||{}).items||[]):CUR)[i];if(!t)return;const fv=favIds().has(t.id);window.T1=t;
   const n=daysLeft(t),dk=n==null?'':n<0?'':n<=3?' u':n<=7?' s':'';
   const meta=[t.source_name?`<b style="color:var(--acc)">${esc(t.source_name)}</b>`:'',t.published?'опубликовано '+esc(t.published):''].filter(Boolean).join(' · ');
   $('#shb').innerHTML=`<div class="grab" onclick="closeSh()"></div><div class="sub">${meta}</div><h3 style="margin-top:6px">${hl(t.name)}</h3><div class="sub" style="font-size:14px">${esc(t.org||'')}</div>
@@ -647,10 +662,41 @@ function open1(src,i){SETOPEN=false;const t=(src==='flt'?window.FLT:src==='live'
     <div class="kpi"><small>${t.number?'Номер':'Вид'}</small><b style="font-size:15px">${esc(t.number||t.type||'—')}</b>${t.number&&t.type?`<small>${esc(t.type)}</small>`:''}</div></div>
     <div id="opBox">${openingHtml(t)}</div>${egzId(t)?'<div id="det"><div class="sub" style="margin:10px 0">Загружаю карточку с портала: лоты, требования, файлы…</div></div>':''}
     <div class="acts"><button class="btn" onclick="askText('Подготовить документы',(isOn()?'Компьютер сейчас сам откроет объявление и подготовит пакет':'Компьютер подготовит пакет, как только включится')+' по выбранным лотам. Цены он поставит плановые — исправите в документах. Готовый пакет появится во вкладке «Пакеты»: документы там можно открыть и заменить. Что ещё учесть? (можно оставить пустым)','Например: цена 5 500 за единицу, срок поставки 10 дней',true,x=>{add({type:'prepare',tid:T1.id,t:Object.assign({},T1,{_lots:undefined}),lots:(T1._lots?lotState(T1).sel:undefined),text:x+lotsText(T1)});closeSh()})">${ic('doc')}Подготовить документы</button>
+    <button class="btn g" style="width:100%;margin-bottom:8px" onclick="anOpen()">${ic('spark')}Анализ: цены победителей, кто участвует</button>
     <div class="acts2">${t.url?`<button class="btn g" onclick="openSite(T1.url)">${ic('globe')}На сайте</button>`:''}
     <button class="btn g" onclick="add({type:'${fv?'fav_del':'fav_add'}',tid:T1.id,t:T1});closeSh()">${fv?`<span class="star" style="color:var(--star)">${ic('star')}</span>Убрать`:ic('star')+'В избранное'}</button>
     <button class="btn g" onclick="askText('Указание по тендеру','Ваша заметка или поручение по этому тендеру. Когда компьютер включится, она появится в программе в уведомлениях «📱 Указание с телефона» вместе с названием тендера.','Например: узнать цену у поставщика, позвонить заказчику до пятницы',false,x=>{add({type:'note',tid:T1.id,text:x+' — '+T1.name});closeSh()})">${ic('note')}Указание</button></div>
     <div class="sub" style="text-align:center">Документы готовит компьютер${isOn()?' — он на связи, начнёт сразу':', как только включится'}.</div></div>`;$('#sh').classList.add('on');if(egzId(t))loadDet(t);if(isOpened(t))loadResults(t)}
+/* анализ тендера — считает компьютер (итоги Портала ЭГЗ), телефон хранит последний результат */
+const AN_K='tb_an';
+function anAll(){try{return JSON.parse(sget(AN_K)||'{}')}catch(e){return {}}}
+function anPut(id,res){const a=anAll();a[id]=res;const ks=Object.keys(a);if(ks.length>30)ks.sort((x,y)=>(a[x]._t||0)-(a[y]._t||0)).slice(0,ks.length-30).forEach(k=>delete a[k]);sset(AN_K,JSON.stringify(a))}
+const anP=x=>x==null?'—':(x>0?'+':x<0?'−':'')+Math.abs(x)+'%';
+function anHead(t){return `<div class="grab" onclick="closeSh()"></div><button class="btn g sm" onclick="anBack()">← Назад к тендеру</button><h3 style="margin-top:8px">Анализ</h3><div class="sub">${esc(t.name||'')}<br>${esc(t.org||'')}</div>`}
+function anBack(){const l=window.LASTOPEN;if(l)open1(l[0],l[1]);else closeSh()}
+async function anOpen(force){const t=window.T1;if(!t)return;const id=String(t.id);const c=anAll()[id];
+  if(c&&!force){anShow(t,c,true);return}
+  if(!isOn()){$('#shb').innerHTML=anHead(t)+(c?'':'<div class="note">Анализ считает компьютер: он смотрит итоги прошлых тендеров (цены, участников, победителей). Сейчас он не на связи — откройте анализ, когда он подключится.</div>');if(c)anShow(t,c,true);return}
+  $('#shb').innerHTML=anHead(t)+'<div class="note" id="anLog">⏳ Компьютер смотрит прошлые тендеры… Первый раз до 2 минут.</div>';
+  const body={force:!!force,tender:{id,name:t.name,org:t.org,amount:t.amount,number:t.number,deadline:t.deadline,source_name:t.source_name,lots:t.lots}};
+  let r=await pcRaw('POST','/api/analysis/'+encodeURIComponent(id),body);
+  for(let i=0;i<200&&r&&r.busy;i++){const l=$('#anLog');if(l&&r.log)l.textContent='⏳ '+r.log;await new Promise(z=>setTimeout(z,1500));if(window.T1!==t)return;r=await pcRaw('GET','/api/analysis/'+encodeURIComponent(id))}
+  if(window.T1!==t)return;
+  if(!r||!r.res){$('#shb').innerHTML=anHead(t)+`<div class="note">Анализ не получился: ${esc((r&&r.error)||'нет ответа')}</div><button class="btn" onclick="anOpen(true)">Повторить</button>`;if(r&&r.error)elog('Анализ',r.error,'Анализ не получился','Повторите, когда компьютер на связи.');return}
+  r.res._t=Date.now();anPut(id,r.res);anShow(t,r.res,false)}
+function anShow(t,a,cached){const S=a.stats||{},o=a.org||{},me=a.me||{};
+  const row=(l,v)=>`<div style="display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--line)"><span style="min-width:0">${l}</span><span style="text-align:right;flex:0 0 auto">${v}</span></div>`;
+  $('#shb').innerHTML=anHead(t)+`<div class="sub" style="margin-top:4px">Анализ от ${esc(a.time||'')}${cached?' (сохранён)':''} · похожих тендеров: ${S.n_sim||0}</div>
+  <div class="note ok" style="font-size:14px;line-height:1.5">${esc(a.summary||'')}</div>
+  <div class="kpis"><div class="kpi"><small>Сумма победителя</small><b>${S.win_avg?fmt(S.win_avg)+' сом':'—'}</b></div><div class="kpi"><small>Ниже плановой</small><b>${anP(S.disc)}</b></div>
+   <div class="kpi"><small>Участников обычно</small><b>${S.parts||'—'}</b></div><div class="kpi"><small>Тендеров у заказчика за год</small><b>${S.org_n||0}</b></div></div>
+  <div class="sect"><b>Цены по лотам</b></div><div class="card">${(a.lots||[]).map(l=>`<div style="padding:6px 0;border-top:1px solid var(--line)"><b>${esc(l.name)}</b><div class="sub">план ${fmt(l.plan)} · побеждают ${anP(l.disc)}${l.n?' ('+l.n+' лотов)':''}</div><div>Советуемая цена: <b>${l.advice?fmt(l.advice)+' сом':'—'}</b></div></div>`).join('')}</div>
+  <div class="sect"><b>Кто участвует у заказчика</b></div><div class="card">${(a.companies||[]).slice(0,10).map(c=>row(`${c.me?'<b>Вы</b> · ':''}${esc(c.name)}<div class="sub">${c.on?'выигрывает: '+esc(c.on):''}</div>`,`${c.org_w} из ${c.org_n}<div class="sub">${c.pct==null?'':c.pct+'% · '}${anP(c.disc)}</div>`)).join('')||'<div class="sub">Нет данных</div>'}</div>
+  <div class="sect"><b>Заказчик покупал за год</b></div><div class="card">${(o.cats||[]).map(c=>row(`${esc(c.name)}<div class="sub">${esc(c.top)}</div>`,`${c.n} раз<div class="sub">${fmt(c.sum)}</div>`)).join('')||'<div class="sub">Прошлых тендеров заказчика на Портале ЭГЗ нет</div>'}</div>
+  <div class="sect"><b>Вы у этого заказчика</b></div><div class="card">${me.n?`Участвовали: <b>${me.n}</b>, выиграли: <b>${me.won}</b>`+(me.items||[]).map(x=>`<div class="sub" style="margin-top:4px">${x.won?'✓':'✗'} ${esc(x.date)} · ${esc(x.name)} — ${esc(x.res)}</div>`).join(''):'<div class="sub">Вашу компанию у этого заказчика программа не нашла</div>'}</div>
+  <div class="sect"><b>Похожие прошедшие тендеры</b></div><div class="card">${(a.similar||[]).slice(0,10).map(x=>row(`<a href="#" onclick="event.preventDefault();openSite('${esc(x.url)}')">${esc(x.name)}</a><div class="sub">${esc(x.date)} · ${esc(x.org)}</div>`,`${x.winner?esc(x.winner)+'<div class="sub">'+fmt(x.price)+' сом</div>':'<span class="sub">итогов нет</span>'}`)).join('')||'<div class="sub">Не нашлось</div>'}</div>
+  ${isOn()?'<button class="btn g" style="width:100%;margin-top:10px" onclick="anOpen(true)">'+ic('sync')+'Обновить анализ</button>':''}
+  <div class="sub" style="margin:10px 0 20px">${esc(a.source||'')}</div>`}
 /* вскрытие и итоги — из копии данных компьютера (он проверяет сайты сам), без захода на сайты */
 /* вскрытие и итоги портала ЭГЗ — прямо с телефона (открытые данные портала) */
 async function loadEgzOpening(t){const id=egzId(t),box=$('#opBox');if(box)box.innerHTML='<div class="sub" style="margin:10px 0">⏳ Загружаю протокол вскрытия с портала…</div>';

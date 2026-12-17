@@ -457,7 +457,8 @@ public class MainActivity extends Activity {
                 try {
                     String b = onlineBase, token = Link.prefs(getApplicationContext()).getString("token", "");
                     if (b == null) throw new Exception("компьютер не на связи");
-                    if (path == null || !(path.startsWith("/api/docs/") || path.equals("/api/participants")) || path.contains("..")) throw new Exception("адрес не разрешён");
+                    if (path == null || !(path.startsWith("/api/docs/") || path.startsWith("/api/analysis/") || path.equals("/api/participants") || path.equals("/api/errors")
+                            || path.startsWith("/api/update")) || path.contains("..")) throw new Exception("адрес не разрешён");
                     java.net.HttpURLConnection con = Net.open(b + path);
                     con.setConnectTimeout(10000); con.setReadTimeout(120000);
                     con.setRequestProperty("Cookie", "tbk=" + token);
@@ -698,6 +699,15 @@ public class MainActivity extends Activity {
             try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return ""; }
         }
         /** «⬆ Обновить»: скачать новую версию приложения с вашего компьютера и открыть установку Android (вы подтверждаете «Установить»). */
+        private int apkCode(java.io.File f) {
+            try {
+                android.content.pm.PackageInfo pi = getPackageManager().getPackageArchiveInfo(f.getAbsolutePath(), 0);
+                return pi == null || !getPackageName().equals(pi.packageName) ? -1 : pi.versionCode;
+            } catch (Exception e) { return -1; }
+        }
+        private int myCode() {
+            try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode; } catch (Exception e) { return 0; }
+        }
         @JavascriptInterface public void update(final String id) {
             new Thread(new Runnable() { @Override public void run() {
                 String res;
@@ -719,18 +729,25 @@ public class MainActivity extends Activity {
                             byte[] b = new byte[16384]; int n;
                             while ((n = in.read(b)) > 0) out.write(b, 0, n);
                             out.close(); in.close();
+                            // на компьютере может лежать старая версия приложения — тогда берём новую с GitHub
+                            if (apkCode(f) <= myCode()) throw new Exception("на компьютере та же или старая версия приложения");
                         } catch (Exception e) { pcErr = e.getMessage(); }
                     } else pcErr = "нет связи с компьютером";
                     if (pcErr != null) {   // компьютера нет — берём с GitHub (с проверкой SHA-256)
                         try { GitHubUpdate.download(appVersion(), f); }
                         catch (Exception e) { throw new Exception(pcErr + "; GitHub: " + e.getMessage()); }
                     }
+                    if (apkCode(f) <= 0) throw new Exception("скачанный файл не похож на приложение — попробуйте ещё раз");
                     final String cbId = id;
-                    Installer.install(MainActivity.this, f, new Installer.Done() { @Override public void done(String err) {
-                        String r;
-                        try { r = err == null ? "{\"ok\":true}" : new org.json.JSONObject().put("error", err).toString(); } catch (Exception x) { r = "{\"error\":\"ошибка\"}"; }
-                        final String js = "window.__cb(" + org.json.JSONObject.quote(cbId) + "," + org.json.JSONObject.quote(r) + ")";
-                        runOnUiThread(new Runnable() { @Override public void run() { if (web != null && local) web.evaluateJavascript(js, null); } });
+                    final java.io.File apk = f;
+                    final String from = pcErr == null ? "pc" : "github";
+                    runOnUiThread(new Runnable() { @Override public void run() {   // установщик — из окна приложения, иначе телефон его не покажет
+                        Installer.install(MainActivity.this, apk, new Installer.Done() { @Override public void done(String err) {
+                            String r;
+                            try { r = err == null ? new org.json.JSONObject().put("ok", true).put("from", from).toString() : new org.json.JSONObject().put("error", err).toString(); } catch (Exception x) { r = "{\"error\":\"ошибка\"}"; }
+                            final String js = "window.__cb(" + org.json.JSONObject.quote(cbId) + "," + org.json.JSONObject.quote(r) + ")";
+                            runOnUiThread(new Runnable() { @Override public void run() { if (web != null && local) web.evaluateJavascript(js, null); } });
+                        } });
                     } });
                     return;
                 } catch (Exception e) {

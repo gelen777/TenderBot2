@@ -27,18 +27,17 @@ final class Installer {
 
     private static volatile boolean shown;
 
+    /** Сначала — системный установщик Android прямо из открытого окна приложения: так он показывается на всех телефонах
+     *  (окно из «сессии» установки Xiaomi/MIUI, Huawei и др. молча не показывают — «нажимаю Обновить, ноль реакции»).
+     *  Если открыть не удалось — установка через сессию. Вызывать в главном потоке. */
     static void install(final Activity a, final File apk, final Done cb) {
+        shown = false;
+        String err = viaPackageInstaller(a, apk);
+        if (err == null) { cb.done(null); return; }
         try {
-            shown = false;
             session(a, apk, cb);
-            // на некоторых телефонах (MIUI и др.) окно установки из «сессии» не появляется — через 8 с открываем стандартный установщик
-            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(new Runnable() { @Override public void run() {
-                if (!shown) { String e = viaPackageInstaller(a, apk); if (e != null) cb.done("Не получилось открыть установщик: " + e); }
-            } }, 8000);
         } catch (Exception e) {
-            // запасной путь: открыть файл именно системным установщиком
-            String err = viaPackageInstaller(a, apk);
-            cb.done(err == null ? null : "Не получилось открыть установщик: " + e.getMessage() + "; " + err);
+            cb.done("Не получилось открыть установщик: " + err + "; " + e.getMessage());
         }
     }
 
