@@ -3,7 +3,7 @@
   python build/make_release_win.py            — собрать в build/out
   python build/make_release_win.py --publish  — собрать и опубликовать в TenderBot-releases (latest.json + файлы)
 
-Инструменты (папка TB_TOOLS, по умолчанию ../tb_build рядом с репозиторием):
+Инструменты (папка TB_TOOLS, по умолчанию %USERPROFILE%\tb_build — путь только латиницей):
   jdk-17*/  android-sdk/ (build-tools/<в>, platforms/android-23)  nsis-3*/
 Ключ подписи APK: TB_SECRETS (по умолчанию ../TenderBot-secrets)/tenderbot.keystore, пароль — apk_keystore_pass.txt
 В обновление попадают только файлы app/ из последнего коммита (git archive) — без данных и черновиков.
@@ -21,7 +21,8 @@ import tarfile
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TOOLS = os.environ.get("TB_TOOLS", os.path.join(ROOT, "..", "tb_build"))
+TOOLS = os.environ.get("TB_TOOLS", os.path.join(os.path.expanduser("~"), "tb_build"))  # путь без кириллицы: aapt его не любит
+WORK = os.environ.get("TB_WORK", os.path.join(TOOLS, "work"))
 SECRETS = os.environ.get("TB_SECRETS", os.path.join(ROOT, "..", "TenderBot-secrets"))
 REL = os.environ.get("RELEASES_DIR", os.path.join(ROOT, "..", "tb_work", "releases"))
 B = os.path.join(ROOT, "build")
@@ -45,9 +46,10 @@ def build_apk(ver):
     env = dict(os.environ, JAVA_HOME=jdk, PATH=os.path.join(jdk, "bin") + os.pathsep + os.environ["PATH"])
     bt = one(os.path.join("android-sdk", "build-tools", "*"))
     jar = os.path.join(TOOLS, "android-sdk", "platforms", "android-23", "android.jar")
-    a = os.path.join(ROOT, "android")
+    a = os.path.join(WORK, "android")          # копия исходников по пути латиницей
+    shutil.rmtree(a, ignore_errors=True)
+    shutil.copytree(os.path.join(ROOT, "android"), a, ignore=shutil.ignore_patterns("build"))
     w = os.path.join(a, "build")
-    shutil.rmtree(w, ignore_errors=True)
     os.makedirs(os.path.join(w, "gen"))
     os.makedirs(os.path.join(w, "classes"))
     aapt = os.path.join(bt, "aapt.exe")
@@ -66,10 +68,12 @@ def build_apk(ver):
     run([os.path.join(bt, "zipalign.exe"), "-f", "4", un, al])
     ks = os.path.join(SECRETS, "tenderbot.keystore")
     pw = open(os.path.join(SECRETS, "apk_keystore_pass.txt"), encoding="utf-8").read().strip()
-    apk = os.path.join(OUT, f"TenderBot_{ver}.apk")
+    signed = os.path.join(w, "TenderBot.apk")
     run([os.path.join(bt, "apksigner.bat"), "sign", "--ks", ks, "--ks-pass", "env:TB_KS_PASS",
-         "--out", apk, al], env=dict(env, TB_KS_PASS=pw))
-    run([os.path.join(bt, "apksigner.bat"), "verify", apk], env=env)
+         "--out", signed, al], env=dict(env, TB_KS_PASS=pw))
+    run([os.path.join(bt, "apksigner.bat"), "verify", signed], env=env)
+    apk = os.path.join(OUT, f"TenderBot_{ver}.apk")
+    shutil.copy2(signed, apk)
     return apk
 
 

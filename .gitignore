@@ -29,3 +29,4 @@ __pycache__/
 Thumbs.db
 build/kit/
 build/upd/
+!android/res/raw/portal_ca.pem
