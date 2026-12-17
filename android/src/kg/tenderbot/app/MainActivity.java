@@ -582,7 +582,7 @@ public class MainActivity extends Activity {
             runOnUiThread(new Runnable() { @Override public void run() {
                 Portal p = poppPortals.get(host);
                 if (p == null) { p = new Portal(MainActivity.this, "https://" + host + "/popp/view/order/list.xhtml"); poppPortals.put(host, p); }
-                p.script(script, collect, new Portal.Done() { @Override public void done(String text) {
+                p.fresh(script, collect, new Portal.Done() { @Override public void done(String text) {
                     if (web != null && local) web.evaluateJavascript("window.__cb(" + org.json.JSONObject.quote(id) + "," + org.json.JSONObject.quote(text) + ")", null);
                 } });
             } });

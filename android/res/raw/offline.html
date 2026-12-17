@@ -665,11 +665,12 @@ async function poppLive(host,name,q){const my=LIVE;my.busy++;drawLive();
   let html='';try{html=await poppCall(host,script,collect)}catch(e){html=JSON.stringify({error:String(e)})}
   my.busy--;if(LIVE!==my)return;
   if(/^\{"error"/.test(html)){let e='';try{e=JSON.parse(html).error}catch(x){e=html}
+    if(/прерван новым поиском/.test(e))return;
     my.err.push(`<b>${esc(name)}:</b> не получилось — ${esc(niceErr(e))}. <a href="#" onclick="event.preventDefault();openSite('https://${host}/popp/view/order/list.xhtml')">Открыть сайт</a>`);drawLive();return}
   const seen=new Set();const rows=[];const pages=html.split('<!--tbpage-->');
   pages.forEach(h=>poppParse(h,host,name).forEach(r=>{if(!seen.has(r.id)){seen.add(r.id);rows.push(r)}}));
   const first=poppParse(pages[0],host,name).map(r=>r.id.split(':').pop()).slice(0,15);if(first.length){my.newMark[host]=first;my.done[host]=1}
-  my.src[host]=addItems(my,rows).length;if(!rows.length&&html.length<2000)my.err.push(`<b>${esc(name)}:</b> сайт ответил пустой страницей.`);drawLive()}
+  my.src[host]=addItems(my,rows).length;if(!rows.length&&html.length<2000){const ti=(/<title[^>]*>([^<]*)/i.exec(html)||[])[1]||'';my.err.push(`<b>${esc(name)}:</b> сайт ответил пустой страницей — повторите поиск через минуту. <a href="#" onclick="event.preventDefault();openSite('https://${host}/popp/view/order/list.xhtml')">Открыть сайт</a><div class="sub" style="font-size:11px">Подробно: ${html.length} байт${ti?', «'+esc(ti.trim().slice(0,60))+'»':''}</div>`)}drawLive()}
 const POPP_ST={VERIFIED_PUBLISHED:'Приём заявок',PUBLISHED:'Приём заявок',PROTOCOL_OPENED:'Вскрытие проведено',EVALUATION_COMPLATED:'Оценка завершена',EVALUATION_COMPLETED:'Оценка завершена',CONTRACT_SIGNED:'Договор подписан',INCOMPLETE:'Не состоялся',CANCELLED:'Отменён',CANCELED:'Отменён'};
 const POPP_COL=[[/срок подачи|deadline|submission|сунуш.*мөөнөт/,'deadline'],[/дата опубл|date publ|жарыял/,'published'],[/наименование закупки|purchase name|сатып алуунун аталыш/,'name'],[/наименование организации|name of company|закупающ|уюмдун/,'org'],[/вид закуп|type of procurement|сатып алуунун түрү/,'type'],[/метод|method|ыкма/,'method'],[/сумм|amount/,'amount'],[/^№$|^number$|номер/,'number']];
 function poppParse(html,host,name){const d=new DOMParser().parseFromString(html,'text/html');const out={};
@@ -788,9 +789,9 @@ function pUpd(){const t=window.T1;if(!t)return;const b=$('#prepBtn');if(b)b.text
 function pSet(v){const t=window.T1;if(!t||multi(t))return;const x=+String(v).replace(/[^0-9]/g,'');PRICE[t.id]=x;pUpd()}
 function pStep(k){const t=window.T1;if(!t||multi(t))return;const p=tPrice(t),st=p>=100000?1000:100;PRICE[t.id]=Math.max(0,p+k*st);const e=$('#pIn');if(e)e.value=fmt(PRICE[t.id]);pUpd()}
 function pUse(v){const t=window.T1;if(!t)return;PRICE[t.id]=v;const e=$('#pIn');if(e)e.value=fmt(v);pUpd();toast('Цена подставлена')}
-function pBars(t){const a=anAll()[String(t.id)],w=a&&a.stats&&a.stats.win_avg&&!multi(t)?a.stats.win_avg:(a&&multi(t)?lotSel(t).reduce((s,l)=>{const x=lotAdv(t,l);return s+(x&&x.advice?x.advice:0)},0):0),pl=planSel(t),p=tPrice(t);if(!pl)return '<div id="pbars"></div>';
+function pBars(t){const a=anAll()[String(t.id)],w=!a?0:multi(t)?lotSel(t).reduce((s,l)=>{const x=lotAdv(t,l);return s+(x&&x.advice?x.advice:0)},0):anAdvice(t),pl=planSel(t),p=tPrice(t);if(!pl)return '<div id="pbars"></div>';
   const mx=Math.max(pl,w||0,p),bar=(l,v,c)=>`<div class="pb"><div><span>${l}</span><b>${v?fmt(v)+' сом':'—'}</b></div><div class="t"><i style="width:${v?Math.max(4,Math.round(v/mx*100)):0}%;background:${c}"></i></div></div>`;
-  return `<div id="pbars" class="card" style="margin-top:10px"><div class="n">Цены</div>${bar('План заказчика',pl,'var(--line2)')}${w?bar(multi(t)?'Советуемая (как у победителей)':'Средняя цена победителя',w,'var(--acc)'):''}${bar('Ваша цена',p,'var(--hot)')}</div>`}
+  return `<div id="pbars" class="card" style="margin-top:10px"><div class="n">Цены</div>${bar('План заказчика',pl,'var(--line2)')}${w?bar('Советуемая (как у победителей)',w,'var(--acc)'):''}${bar('Ваша цена',p,'var(--hot)')}</div>`}
 function prepGo(){const t=window.T1;if(!t)return;const p=tPrice(t)||undefined;const lpx=multi(t)?Object.fromEntries(lotSel(t).map(l=>[l.num,lotPrice(t,l)])):undefined;
   askText('Подготовить документы',(isOn()?'Компьютер сейчас сам откроет объявление и подготовит пакет':'Компьютер подготовит пакет, как только включится')+' по выбранным лотам'+(p?(lpx?`, цены по каждому лоту как вы поставили (всего ${fmt(p)} сом)`:`, цена ${fmt(p)} сом`):', цены — плановые')+'. Готовый пакет появится во вкладке «Пакеты». Что ещё учесть? (можно оставить пустым)','Например: срок поставки 10 дней',true,
    x=>{add({type:'prepare',tid:t.id,t:Object.assign({},t,{_lots:undefined}),lots:(t._lots?lotState(t).sel:undefined),price:p,lot_prices:lpx,text:x+lotsText(t)});closeSh()})}
@@ -820,8 +821,8 @@ async function anOpen(force){const t=window.T1;if(!t)return;const id=String(t.id
 function anShow(t,a,cached){const S=a.stats||{},o=a.org||{},me=a.me||{};
   const row=(l,v)=>`<div style="display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--line)"><span style="min-width:0">${l}</span><span style="text-align:right;flex:0 0 auto">${v}</span></div>`;
   AB().innerHTML=`<div class="sub" style="margin-top:4px">Анализ от ${esc(a.time||'')}${cached?' (сохранён)':''} · похожих тендеров: ${S.n_sim||0}</div>
-  <div class="note ok" style="font-size:14px;line-height:1.5">${esc(a.summary||'')}</div>${pBars(t)}
-  <div class="kpis"><div class="kpi"><small>Сумма победителя</small><b>${S.win_avg?fmt(S.win_avg)+' сом':'—'}</b></div><div class="kpi"><small>Ниже плановой</small><b>${anP(S.disc)}</b></div>
+  <div class="note ok" style="font-size:14px;line-height:1.5">${esc(a.summary||'')}${multi(t)&&lotSel(t).length<t._lots.length?'<div class="sub" style="margin-top:6px">Цифры в этом тексте — за весь тендер, все лоты. Цена за выбранные вами лоты — в блоке «Цена по лотам» выше.</div>':''}</div>${pBars(t)}
+  <div class="kpis"><div class="kpi"><small>Похожих прошлых тендеров</small><b>${S.n_sim||0}</b><small>с итогами: ${S.n_dec||0}</small></div><div class="kpi"><small>Победители ниже плана</small><b>${anP(S.disc)}</b></div>
    <div class="kpi"><small>Участников обычно</small><b>${S.parts||'—'}</b></div><div class="kpi"><small>Тендеров у заказчика за год</small><b>${S.org_n||0}</b></div></div>
   <div class="sect"><b>Кто участвует у заказчика</b></div><div class="card">${(a.companies||[]).slice(0,10).map(c=>row(`${c.me?'<b>Вы</b> · ':''}${esc(c.name)}<div class="sub">${c.on?'выигрывает: '+esc(c.on):''}</div>`,`${c.org_w} из ${c.org_n}<div class="sub">${c.pct==null?'':c.pct+'% · '}${anP(c.disc)}</div>`)).join('')||'<div class="sub">Нет данных</div>'}</div>
   <div class="sect"><b>Заказчик покупал за год</b></div><div class="card">${(o.cats||[]).map(c=>row(`${esc(c.name)}<div class="sub">${esc(c.top)}</div>`,`${c.n} раз<div class="sub">${fmt(c.sum)}</div>`)).join('')||'<div class="sub">Прошлых тендеров заказчика на Портале ЭГЗ нет</div>'}</div>

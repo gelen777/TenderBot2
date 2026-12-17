@@ -175,6 +175,16 @@ public class Portal {
         if (!loading) start();
     }
 
+    /** Новый поиск всегда на свежей странице сайта: старая страница через полчаса «протухает» (сайт отвечает пустым листом),
+     *  а незаконченный прошлый поиск мешает новому — его останавливаем. */
+    void fresh(String body, String collect, Done d) {
+        for (Done x : new ArrayList<>(cbs.values())) x.done(err("прерван новым поиском"));
+        for (Object[] o : wait) ((Done) o[1]).done(err("прерван новым поиском"));
+        cbs.clear(); reqs.clear(); retried.clear(); wait.clear(); navId = null;
+        wait.add(new Object[]{body, d, collect});
+        ready = false; start();
+    }
+
     /** Запрос к открытым данным портала через движок браузера. */
     void get(String url, Done d) {
         if (ready && w != null && stale(w.getUrl())) ready = false;
