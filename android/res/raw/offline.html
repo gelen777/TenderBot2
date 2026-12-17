@@ -482,8 +482,8 @@ async function bicoLive(q){const my=LIVE;my.busy++;drawLive();let rows=[],err=''
 let TK_READY=false,TK_DIAG='';
 async function tkLive(q){TK_DIAG='';const my=LIVE;my.busy++;drawLive();const base='https://www.tenders.kg/';let rows=[],err='';
   try{
-    const urls=q?[`${base}Announcements_list.php?pagesize=100&orderby=dPublishDate&qs=${encodeURIComponent(q)}`,`${base}Announcements_list.php?pagesize=100&orderby=dPublishDate&f=(Category~contains~${encodeURIComponent(q)})`]
-      :[`${base}Announcements_list.php?pagesize=100&orderby=dPublishDate`];
+    const urls=q?[`${base}Announcements_list.php?pagesize=500&orderby=dPublishDate&qs=${encodeURIComponent(q)}`,`${base}Announcements_list.php?pagesize=500&orderby=dPublishDate&f=(Category~contains~${encodeURIComponent(q)})`]
+      :[`${base}Announcements_list.php?pagesize=500&orderby=dPublishDate`];
     const seen=new Set();
     for(const u of urls){let html=await get(u);
       if(/^\{"error"/.test(html)){err=JSON.parse(html).error;break}
@@ -502,6 +502,14 @@ async function tkLive(q){TK_DIAG='';const my=LIVE;my.busy++;drawLive();const bas
 function hostOf(u){try{return new URL(u).host.replace(/^www\./,'')}catch(e){return ''}}
 /* старые порталы (popp, JSF): поиск в невидимом браузере телефона — как вы на сайте: поле поиска → «Найти» → таблица (до 4 страниц) */
 function poppCall(host,script,collect){return new Promise(res=>{const id='p'+(++cbn);CB[id]=res;TB.popp(host,script,collect,id)})}
+/* после поиска: 50 объявлений на страницу и листать, пока попадаются открытые (на сайте вся история, свежие сверху) */
+const POPP_PAGER=`const s50=[...document.querySelectorAll('select')].find(s=>[...s.options].some(o=>o.text.trim()==='50'));
+    if(s50){const b=sig();const o=[...s50.options].find(o=>o.text.trim()==='50');s50.value=o.value;s50.dispatchEvent(new Event('change',{bubbles:true}));for(let i=0;i<30;i++){await sleep(500);if(sig()!==b)break}await sleep(500)}
+    const open=()=>{const now=Date.now();return [...document.querySelectorAll('tr')].some(tr=>{const t=tr.textContent;if(/Приём заявок|Кабыл алуу/.test(t))return true;const m=t.match(/(\\d\\d)\\.(\\d\\d)\\.(\\d{4})/g);return m&&m.some(x=>{const[d,mo,y]=x.split('.');return new Date(+y,mo-1,+d,23,59)>now})})};
+    const out=[document.documentElement.outerHTML];let quiet=open()?0:1;
+    for(let p=0;p<80&&quiet<4;p++){const nx=document.querySelector('a.ui-paginator-next:not(.ui-state-disabled)');if(!nx)break;const b=sig();nx.click();
+      for(let i=0;i<30;i++){await sleep(500);if(sig()!==b)break}if(sig()===b)break;out.push(document.documentElement.outerHTML);quiet=open()?0:quiet+1}
+    return out.join('\\n<!--tbpage-->\\n')`;
 async function poppLive(host,name,q){const my=LIVE;my.busy++;drawLive();
   const script=`const Q=${JSON.stringify(q)};const sig=()=>[...document.querySelectorAll('a[href*="view.xhtml?id="]')].map(a=>a.getAttribute('href')).join('|');
     const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -512,11 +520,8 @@ async function poppLive(host,name,q){const my=LIVE;my.busy++;drawLive();
     const before=sig();const form=box.closest('form');const btn=form&&form.querySelector('button[type=submit],input[type=submit],a[onclick*="submit"],button');
     if(btn)btn.click();else box.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',keyCode:13,which:13,bubbles:true}));
     for(let i=0;i<40;i++){await sleep(500);if(sig()!==before)break}await sleep(800);
-    const out=[document.documentElement.outerHTML];
-    for(let p=0;p<3;p++){const nx=document.querySelector('a.ui-paginator-next:not(.ui-state-disabled)');if(!nx)break;const b=sig();nx.click();
-      for(let i=0;i<30;i++){await sleep(500);if(sig()!==b)break}if(sig()===b)break;out.push(document.documentElement.outerHTML)}
-    return out.join('\\n<!--tbpage-->\\n')`;
-  const collect="await new Promise(r=>setTimeout(r,1500));return document.documentElement.outerHTML";
+    ${POPP_PAGER}`;
+  const collect=`const sig=()=>[...document.querySelectorAll('a[href*="view.xhtml?id="]')].map(a=>a.getAttribute('href')).join('|');const sleep=ms=>new Promise(r=>setTimeout(r,ms));await sleep(1500);${POPP_PAGER}`;
   let html='';try{html=await poppCall(host,script,collect)}catch(e){html=JSON.stringify({error:String(e)})}
   my.busy--;if(LIVE!==my)return;
   if(/^\{"error"/.test(html)){let e='';try{e=JSON.parse(html).error}catch(x){e=html}
@@ -559,7 +564,7 @@ function egzRow(r){return {id:String(r.id),number:String(r.number||''),name:(r.n
 /* поиск портала ищет не всё (только целые слова в названии); как на сайте — просматриваем ВСЕ открытые объявления сами:
    совпадение в названии (любая форма слова: «этикетк» → «этикеток», «этикетки») или в названии заказчика («мбанк») */
 async function orgScan(q){const my=LIVE;my.org=1;my.orgPg=0;drawLive();const seen=new Set(my.items.map(t=>t.id));let next=0,stop=false;
-  const worker=async()=>{while(!stop&&LIVE===my&&my.q===F.q&&next<80){const pg=next++;
+  const worker=async()=>{while(!stop&&LIVE===my&&my.q===F.q&&next<120){const pg=next++;
       let j;try{j=JSON.parse(await get(`https://goszakupki.okmot.kg/api/public_tender/published?first=${pg}&rows=100`))}catch(e){stop=true;break}
       if(!j||j.error||!j.content){stop=true;break}
       my.orgPg++;const add=j.content.map(egzRow).filter(t=>!seen.has(t.id)&&(match(t,q)||orgHit(t,q)));add.forEach(t=>seen.add(t.id));

@@ -367,8 +367,8 @@ class TendersKg:
                 out += new
                 if len(rows) < pagesize or not new:
                     break
-                # дальше пошли закрытые — глубже не листаем
-                if all((r.get("status") or "") != "Приём заявок" for r in rows[-20:]):
+                # дальше пошли закрытые — глубже не листаем (вся страница без приёма заявок)
+                if not any(row_open(r) for r in rows):
                     break
         if not out and 'name="password"' in html:
             raise RuntimeError("tenders.kg не пустил гостя")
@@ -477,11 +477,11 @@ def fetch_all(sources, pages=10, keywords=None, progress=None, headless=True, kw
                     try:
                         if latest:
                             say(f"{name}: свежие объявления…")
-                            for r in tk.search("", pages=max(1, min(3, pages // 5 or 1))):
+                            for r in tk.search("", pages=10):
                                 add(r, src)
                         for kw in keywords or []:
                             say(f"{name}: поиск «{kw}»…")
-                            for r in tk.search(kw, pages=max(2, kw_pages - 1)):
+                            for r in tk.search(kw, pages=5):
                                 add(r, src, kw)
                     except Exception as e:
                         if page is None:
@@ -503,6 +503,20 @@ def fetch_all(sources, pages=10, keywords=None, progress=None, headless=True, kw
     return list(results.values()), report
 
 
+def row_open(r: dict) -> bool:
+    """Объявление ещё принимает заявки: по статусу или по сроку подачи (если статуса нет)."""
+    st = (r.get("status") or "").lower()
+    if st:
+        return bool(re.search(r"при[её]м|published|опубликован", st))
+    m = re.search(r"(\d\d)\.(\d\d)\.(\d{4})", r.get("deadline") or "")
+    if not m:
+        return True
+    try:
+        return datetime(int(m[3]), int(m[2]), int(m[1]), 23, 59) >= datetime.now()
+    except ValueError:
+        return True
+
+
 def fetch_list(pages=10, keywords=None, progress=None, headless=True, kw_pages=4, debug_dir=None, latest=True):
     items, _ = fetch_all([KNOWN_SOURCES[0]], pages, keywords, progress, headless, kw_pages, debug_dir, latest)
     return items
@@ -515,9 +529,9 @@ def _tenderskg_browser(page, src, keywords, latest, say, add):
     if g.count():
         g.first.click()
         page.wait_for_load_state("domcontentloaded")
-    urls = ([("", base + "Announcements_list.php?pagesize=100&orderby=dPublishDate")] if latest else []) + \
-           [(kw, base + "Announcements_list.php?pagesize=100&orderby=dPublishDate&qs=" + _q(kw)) for kw in keywords] + \
-           [(kw, base + "Announcements_list.php?pagesize=100&orderby=dPublishDate&f=(Category~contains~" + _q(kw) + ")") for kw in keywords]
+    urls = ([("", base + "Announcements_list.php?pagesize=500&orderby=dPublishDate")] if latest else []) + \
+           [(kw, base + "Announcements_list.php?pagesize=500&orderby=dPublishDate&qs=" + _q(kw)) for kw in keywords] + \
+           [(kw, base + "Announcements_list.php?pagesize=500&orderby=dPublishDate&f=(Category~contains~" + _q(kw) + ")") for kw in keywords]
     for kw, u in urls:
         say(f"{src.get('name')}: {'поиск «' + kw + '»' if kw else 'свежие объявления'}…")
         page.goto(u, wait_until="domcontentloaded")
@@ -635,18 +649,25 @@ def _egz_collect(page, src, keywords, latest, pages, kw_pages, say, add):
     e = egz.Egz(page)
     if latest:
         say(f"{name}: свежие объявления…")
-        for r in e.latest(pages=max(1, min(5, pages // 3 or 1))):
-            add(r, src)
+        streak = 0
+        for pg in range(100):  # открытые лежат в начале списка, но вперемешку с закрытыми — до 15-й страницы и глубже
+            got = e.latest_page(pg, 100)
+            for r in got:
+                if row_open(r):
+                    add(r, src)
+            streak = 0 if any(row_open(r) for r in got) else streak + 1
+            if len(got) < 100 or streak >= 3:
+                break
     for kw in keywords:
         say(f"{name}: поиск «{kw}»…")
-        for r in e.search(kw, pages=max(2, kw_pages)):
+        for r in e.search(kw, pages=max(20, kw_pages)):
             add(r, src, kw)
     # поиск портала находит не всё (целые слова, только название); как на сайте — просматриваем все открытые объявления сами
     if keywords:
         say(f"{name}: просматриваю все открытые объявления (название и заказчик)…")
         qs = [(kw, _search.Query(kw)) for kw in keywords if kw.strip()]
         try:
-            for r in e.latest(pages=80, rows=100):
+            for r in e.latest(pages=150, rows=100):
                 for kw, q in qs:
                     if _search.matches(r, q)[0] > 0:
                         add(r, src, kw)
@@ -737,13 +758,17 @@ def _popp_collect(page, src, pages, keywords, kw_pages, latest, say, add, debug_
             pass
         return False
 
-    def browse(label, n_pages, tag=None):
+    def browse(label, n_pages, tag=None, max_pages=150, quiet=4):
+        """Листаем не меньше n_pages и дальше — пока попадаются объявления с приёмом заявок
+        (на сайте лежит вся история, свежие сверху). Останавливаемся после quiet страниц подряд без открытых."""
         set_rows_50()
-        for i in range(n_pages):
+        streak = 0
+        for i in range(max(n_pages, max_pages)):
+            rows = parse_list_html(page.content(), view_tpl)
             say(f"{name} — {label}: страница {i + 1}")
-            n = len(parse_list_html(page.content(), view_tpl))
             collect(tag)
-            if n == 0 or (i < n_pages - 1 and not go_next()):
+            streak = 0 if any(row_open(r) for r in rows) else streak + 1
+            if not rows or (i + 1 >= n_pages and streak >= quiet) or not go_next():
                 break
 
     def site_search(term):
@@ -765,7 +790,7 @@ def _popp_collect(page, src, pages, keywords, kw_pages, latest, say, add, debug_
         except Exception:
             pass
         wait_change(before, 20)
-        browse(f"поиск «{term}»", kw_pages, tag=term)
+        browse(f"поиск «{term}»", kw_pages, tag=term, max_pages=40, quiet=2)
 
     say(f"Открываю {name}…")
     page.goto(list_url, wait_until="domcontentloaded")

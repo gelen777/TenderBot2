@@ -125,6 +125,10 @@ class Egz:
                 break
         return out
 
+    def latest_page(self, pg, rows=100):
+        j = self.get(f"/api/public_tender/published?first={pg}&rows={rows}") or {}
+        return [record(r) for r in (j.get("content") or [])]
+
     def latest(self, pages=2, rows=100):
         return self._pages("/api/public_tender/published?first={pg}&rows={rows}", pages, rows)
 

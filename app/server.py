@@ -1167,7 +1167,8 @@ def results():
         (closed if is_closed else open_).append(t)
     if not b.get("only_open", True):
         open_, closed = open_ + closed, []
-    return jsonify(items=open_[:500], total_open=len(open_), closed=closed[:150], total_cached=len(tenders), query=query, cat=cat,
+    lim = max(100, min(20000, int(b.get("limit") or 500)))
+    return jsonify(items=open_[:lim], total_open=len(open_), closed=closed[:150], total_cached=len(tenders), query=query, cat=cat,
                    src_counts=src_counts, sources=[{"id": x["id"], "name": x["name"]} for x in search_sources(False)],
                    guar_pending=guar_pending, reg_counts=reg_counts,
                    regions=[{"id": k, "name": n} for k, n, _ in REGIONS])

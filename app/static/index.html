@@ -1348,9 +1348,10 @@ const HL=(text,terms)=>{let h=esc(text);if(!terms||!terms.length)return h;
   return terms.some(t=>t.length>=3)?h.replace(re,'<mark>$&</mark>'):h};
 function leftBadge(d){const cls=d==null?'':d<1?'late':d<3?'soon':'ok';
   const left=d==null?'':d<0?'приём закрыт':d<1?'осталось '+Math.max(1,Math.round(d*24))+' ч':'осталось '+Math.floor(d)+' дн';return `<span class="dl ${cls}">${left}</span>`}
-async function show(quiet){
-  const f=filters();
-  const r=await api('/api/results',f);
+let SHOWLIM=500,_lastF='';
+async function show(quiet,more){
+  const f=filters();const fk=JSON.stringify(f);if(fk!==_lastF&&!more){SHOWLIM=500;_lastF=fk}
+  const r=await api('/api/results',Object.assign({limit:SHOWLIM},f));
   clearTimeout(window._gpT);
   if(f.guar&&r.guar_pending){window._gpT=setTimeout(()=>{if($('#p-search').classList.contains('on'))show(true)},5000)}
   $('#guarNote').innerHTML=f.guar&&r.guar_pending?`⏳ Проверяю ГОКЗ в карточках ещё у ${r.guar_pending} объявлений — они появятся здесь сами по мере проверки.`:'';
@@ -1363,7 +1364,7 @@ async function show(quiet){
   if(!r.items.length&&closedHtml&&!quiet){$('#resTitle').textContent='Открытых тендеров сейчас нет';
     $('#res').innerHTML=`<div class="note warn" style="margin:0"><b>Открытых тендеров ${f.query?'по запросу «'+esc(f.query)+'»':'в этой категории'} сейчас нет</b>Ниже — прошлые закупки: кто и что покупал. Включите автопроверку в «Настройках» — программа найдёт новые, как только они появятся.</div>`+closedHtml;return}
   if(!r.items.length){if(!quiet)$('#res').innerHTML=`<div class="card empty">${r.total_cached?'<b>Ничего не найдено</b>Попробуйте другое слово или уберите категорию и фильтры. Если поиск на сайтах ещё идёт — результаты появятся сами.':'<b>База объявлений пуста</b>Нажмите «Найти» или «⟳ Обновить».'}</div>`;return}
-  $('#res').innerHTML=r.items.map(t=>rowHtml(t,false)).join('')+closedHtml;
+  $('#res').innerHTML=r.items.map(t=>rowHtml(t,false)).join('')+(r.total_open>r.items.length?`<div style="text-align:center;margin:14px 0"><button class="btn ghost" onclick="SHOWLIM+=500;show(true,true)">Показать ещё (${r.total_open-r.items.length})</button></div>`:'')+closedHtml;
 }
 /* срок подачи прошёл — конверты вскрыты: строка бледная, чтобы отличалась от открытых */
 function dlPassed(t){const m=/(\d\d)\.(\d\d)\.(\d{4})(?:\D+(\d\d):(\d\d))?/.exec((t&&t.deadline)||'');if(!m)return false;
