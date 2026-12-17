@@ -96,7 +96,7 @@ nav .bd{position:absolute;top:2px;left:calc(50% + 6px);background:var(--star);co
 .acts2 .btn{flex-direction:column;gap:3px;min-height:62px;font-size:12px;padding:6px 4px;font-weight:600}
 textarea{width:100%;font:inherit;padding:10px 12px;border:1px solid var(--line2);border-radius:12px;background:var(--field);color:var(--ink);min-height:90px}
 .empty{color:var(--mut);text-align:center;padding:34px 14px}.empty svg{width:42px;height:42px;stroke-width:1.5;display:block;margin:0 auto 8px;opacity:.6}
-.toast{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);background:#15211d;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;transition:.2s;pointer-events:none;z-index:20;max-width:90%;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.toast{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);background:#15211d;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;transition:.2s;pointer-events:none;z-index:20;max-width:90%;box-shadow:0 6px 20px rgba(0,0,0,.25)}
 .toast.on{opacity:1}
 .more{display:flex;margin:14px auto 0}
 .fab{position:fixed;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:7;width:46px;height:46px;border-radius:50%;border:0;background:var(--card);color:var(--ink);box-shadow:0 4px 14px rgba(0,0,0,.2);display:none;align-items:center;justify-content:center}
@@ -126,11 +126,51 @@ textarea{width:100%;font:inherit;padding:10px 12px;border:1px solid var(--line2)
 #acc h2{margin:0;text-align:center;font-size:24px}#acc h2 span{color:var(--acc)}#acc label{display:block;font-size:13px;font-weight:600;color:var(--mut);margin:12px 0 5px}
 #acc input{width:100%;font:inherit;font-size:17px;padding:12px;border:1.5px solid #c9d1ca;border-radius:10px;background:var(--card);color:var(--ink)}
 #acc .btn{width:100%;margin-top:14px}#accE{color:var(--red);font-size:14px;min-height:18px;margin-top:8px}
+/* ===== 1.33: новый вид (один для работы с компьютером и без) ===== */
+:root{--brand:#0b4f3f;--acc:#0b6b54;--acc-d:#0b4f3f;--hd:#0b4f3f;--hd2:#13664f;--hdm:#b7d8cc;--bg:#f4f6f5;--hot:#c2410c;--hot2:#fde3d3}
+[data-theme=dark]{--acc:#5fd0a8;--acc-d:#7fdcaa;--bg:#0e1513;--hd:#0f2a23;--hd2:#1b3a30;--hdm:#9fc4b6;--hot:#ffa877;--hot2:#3d2517}
+body{font-family:Roboto,Inter,"Segoe UI",system-ui,sans-serif}
+header{background:var(--hd);color:#fff;border:0;padding:14px 16px 12px}
+.logo i{display:none}.logo b{font-size:25px;font-weight:800;letter-spacing:-.3px}
+header .ib{background:rgba(255,255,255,.13);color:#fff}
+.st{color:var(--hdm)}.st .dot{display:none}.st b{color:#fff}
+.pcp{display:flex;align-items:center;gap:7px;height:36px;padding:0 12px;border-radius:999px;border:0;background:var(--hd2);color:#fff;font-size:13px;font-weight:600;white-space:nowrap}
+.pcp:before{content:"";width:8px;height:8px;border-radius:50%;background:#5fe0a8}.pcp.off{background:#5b3a1e}.pcp.off:before{background:#f0a35e}
+.card{border:0;border-radius:16px}.card .n{font-size:15.5px}
+.tc .sum{font-size:17px;font-weight:800}
+.dlp.u{background:var(--hot2);color:var(--hot)}
+.hsearch{display:flex;align-items:center;gap:10px;width:100%;min-height:50px;padding:0 16px;border-radius:14px;border:0;background:var(--card);color:var(--mut);font-size:16px;text-align:left;box-shadow:var(--shadow)}
+.hsearch .i{color:var(--acc)}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+.tile{background:var(--card);border:0;border-radius:16px;padding:14px;text-align:left;color:var(--ink);display:flex;flex-direction:column;gap:4px;min-height:84px}
+.tile b{font-size:30px;font-weight:800;line-height:1;color:var(--acc)}.tile.u b{color:var(--hot)}.tile span{font-size:13.5px;color:var(--mut)}
+.h2{display:flex;justify-content:space-between;align-items:baseline;margin:22px 2px 0}.h2 b{font-size:18px;font-weight:800}.h2 button{border:0;background:none;color:var(--acc);font-weight:600;font-size:14px;min-height:36px}
+.grp{font-size:13px;font-weight:700;color:var(--mut);margin:18px 4px 6px}
+.lst{background:var(--card);border-radius:16px;padding:2px 14px}
+.lrow{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;min-height:58px;padding:8px 0;border:0;border-top:1px solid var(--line);background:none;color:var(--ink);text-align:left;font:inherit}
+.lrow:first-child{border-top:0}.lrow>span{display:flex;flex-direction:column;min-width:0}.lrow b{font-weight:600;font-size:15px}.lrow small{color:var(--mut);font-size:13px;margin-top:1px}
+.lrow .cnt{flex:0 0 auto;background:var(--acc2);color:var(--acc);font-weight:700;font-size:12.5px;border-radius:999px;padding:2px 9px}
+.lrow .chev{flex:0 0 auto;color:var(--mut)}
+.bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;background:var(--acc)}
+/* окно тендера */
+.sheet>div{padding-top:0}
+.th{background:var(--hd);color:#fff;margin:0 -16px;padding:8px 18px 16px;border-radius:20px 20px 0 0}
+.th .grab{background:rgba(255,255,255,.35)}.th h3{color:#fff;font-size:21px;line-height:1.2}.th .sub{color:#cfe5dc}.th .sub b{color:#fff!important}
+.kp{display:flex;gap:8px;margin-top:12px}.kp>div{flex:1;background:var(--hd2);border-radius:12px;padding:8px 10px;min-width:0}.kp small{display:block;font-size:12px;color:var(--hdm)}.kp b{font-size:16px}.kp b.u{color:#ffc59e}
+.tseg{position:sticky;top:0;z-index:2;background:var(--bg);margin:0 -16px;padding:8px 16px;border-radius:0}
+.tseg button{min-height:40px;font-size:14px}
+.pbar{position:sticky;bottom:-24px;z-index:2;background:var(--bg);margin:12px -16px -24px;padding:10px 16px calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.pbar .btn{width:100%;min-height:52px;font-size:16px;font-weight:700}
+.step{display:flex;gap:8px;align-items:center;margin-top:8px}
+.step button{flex:0 0 48px;height:48px;border-radius:12px;border:1.5px solid var(--line2);background:var(--card);color:var(--ink);font-size:22px}
+.step input{flex:1;min-width:0;height:48px;border-radius:12px;border:1.5px solid var(--acc);text-align:center;font:inherit;font-size:20px;font-weight:700;background:var(--field);color:var(--ink)}
+.pb{display:flex;flex-direction:column;gap:4px;margin-top:10px}.pb>div:first-child{display:flex;justify-content:space-between;font-size:13.5px;color:var(--mut)}.pb>div:first-child b{color:var(--ink)}
+.pb .t{height:10px;border-radius:5px;background:var(--seg)}.pb .t i{display:block;height:100%;border-radius:5px}
 </style></head><body>
 <header><div class="hb"><div class="logo"><i>T</i><b id="ttl">Поиск тендеров</b></div><span style="display:flex;gap:6px;align-items:center"><span id="hbBtn"></span><button class="ib" data-acc title="Аккаунт и журнал ошибок" aria-label="Аккаунт и журнал ошибок" onclick="accSheet()" style="position:relative"><span data-ic="user"></span></button><button class="ib" title="Настройки" aria-label="Настройки" onclick="openSettings()"><span data-ic="gear"></span></button></span></div>
 <div class="st" id="st"></div></header>
 <main id="main"></main>
-<nav id="nav"><button data-t="list"></button><button data-t="fav"></button><button data-t="finds"></button><button data-t="packs"></button><button data-t="cmd"></button></nav><button class="fab" id="fab" aria-label="Наверх" onclick="scrollTo({top:0,behavior:'smooth'})"></button>
+<nav id="nav"><button data-t="home"></button><button data-t="list"></button><button data-t="fav"></button><button data-t="packs"></button><button data-t="more"></button></nav><button class="fab" id="fab" aria-label="Наверх" onclick="scrollTo({top:0,behavior:'smooth'})"></button>
 <div class="sheet" id="sh" onclick="if(event.target===this)closeSh()"><div id="shb"></div></div>
 <div class="sheet" id="ask" style="z-index:20;align-items:center" onclick="if(event.target===this)this.classList.remove('on')"><div style="background:var(--card);margin:16px;border-radius:14px;padding:16px;width:100%;max-width:520px">
   <div class="n" id="askT"></div><div class="sub" id="askD" style="margin:6px 0 10px"></div>
@@ -153,18 +193,18 @@ const IP={search:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',st
  pc:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',sync:'<path d="M21 12a9 9 0 0 1-15.5 6.3L3 16M3 12a9 9 0 0 1 15.5-6.3L21 8M21 3v5h-5M3 21v-5h5"/>',x:'<path d="M18 6L6 18M6 6l12 12"/>',
  globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',doc:'<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M9 13h6M9 17h6"/>',
  note:'<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',up:'<path d="M12 19V5M5 12l7-7 7 7"/>',inbox:'<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/>',
- stop:'<rect x="6" y="6" width="12" height="12" rx="2"/>',filter:'<path d="M4 6h16M7 12h10M10 18h4"/>'};
+ stop:'<rect x="6" y="6" width="12" height="12" rx="2"/>',home:'<path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',menu:'<path d="M4 7h16M4 12h16M4 17h16"/>',chev:'<path d="m9 5 7 7-7 7"/>',filter:'<path d="M4 6h16M7 12h10M10 18h4"/>'};
 const ic=(n,cls)=>`<svg class="i${cls?' '+cls:''}" viewBox="0 0 24 24" aria-hidden="true">${IP[n]||''}</svg>`;
-const TABS={list:['search','Поиск','Поиск тендеров'],fav:['star','Избранное','Избранное'],finds:['spark','Находки','Находки'],packs:['folder','Пакеты','Готовые пакеты'],cmd:['send','Указания','Указания']};
-function drawNav(){const nf=favIds().size;document.querySelectorAll('#nav button').forEach(b=>{const t=TABS[b.dataset.t];const bd=b.dataset.t==='cmd'&&Q.length?Q.length:b.dataset.t==='fav'&&nf?nf:0;
-  b.innerHTML=ic(t[0])+t[1]+(bd?`<span class="bd">${bd>99?'99+':bd}</span>`:'');b.classList.toggle('on',b.dataset.t===TAB)});$('#ttl').textContent=TABS[TAB][2]}
+const TABS={home:['home','Сегодня','Сегодня'],more:['menu','Ещё','Ещё'],list:['search','Поиск','Поиск'],fav:['star','Избранное','Избранное'],finds:['spark','Находки','Находки'],packs:['folder','Пакеты','Готовые пакеты'],cmd:['send','Указания','Указания']};
+function drawNav(){const nf=favIds().size;document.querySelectorAll('#nav button').forEach(b=>{const t=TABS[b.dataset.t];const bd=b.dataset.t==='more'&&Q.length?Q.length:b.dataset.t==='fav'&&nf?nf:0;
+  b.innerHTML=ic(t[0])+t[1]+(bd?`<span class="bd">${bd>99?'99+':bd}</span>`:'');b.classList.toggle('on',b.dataset.t===TAB||(b.dataset.t==='more'&&(TAB==='finds'||TAB==='cmd')))});$('#ttl').textContent=TABS[TAB][2]}
 /* подсветка слов запроса */
 function hl(text){const q=(F.q||'').trim();if(!q)return esc(text);const ws=q.toLowerCase().replace(/ё/g,'е').split(/[\s,]+/).filter(w=>w.length>=3).map(w=>vars(w)[0]).filter(x=>x&&x.length>=3);
   if(!ws.length)return esc(text);return String(text||'').split(/(\s+)/).map(tk=>{const l=tk.toLowerCase().replace(/ё/g,'е');return ws.some(w=>l.includes(w))?'<mark>'+esc(tk)+'</mark>':esc(tk)}).join('')}
 function daysLeft(t){const d=dlTime(t.deadline);return d>0?Math.ceil((d-Date.now())/86400000):null}
 function dlPill(t){const n=daysLeft(t);if(n==null)return t.deadline?`<span class="dlp x">до ${esc(t.deadline)}</span>`:'';if(n<0)return '<span class="dlp x">приём закрыт</span>';
   const w=n===0?'сегодня':n===1?'1 день':n<5?n+' дня':n+' дней';return `<span class="dlp ${n<=3?'u':n<=7?'s':'k'}">${n===0?'':'ещё '}${w}</span>`}
-let D={tenders:[],fav:[],finds:[],packs:[]},Q=[],DONE=[],TAB='list',F={q:'',nogokz:false,sort:'new'},LIM=60;
+let D={tenders:[],fav:[],finds:[],packs:[]},Q=[],DONE=[],TAB='home',F={q:'',nogokz:false,sort:'new'},LIM=60;
 try{F.q=localStorage.getItem('tb_lastq')||''}catch(e){}
 /* ===== Журнал ошибок телефона: что не так, что делать, подробности. Хранится только на телефоне. ===== */
 /* если хранилище недоступно — держим в памяти, чтобы ничего не ломалось */
@@ -320,7 +360,7 @@ async function pcUpdDo(){PCUPD.busy=1;PCUPD.msg='⏳ Компьютер скач
 function load(){try{D=JSON.parse(TB.snapshot()||'{}')}catch(e){D={}}for(const k of['tenders','fav','finds','packs'])D[k]=D[k]||[];
   try{Q=JSON.parse(TB.queue()||'[]')}catch(e){Q=[]}try{DONE=JSON.parse(TB.done()||'[]')}catch(e){DONE=[]}
   const ON=(()=>{try{return TB.online&&TB.online()}catch(e){return false}})();
-  $('#hbBtn').innerHTML=ON?`<button class="ib" title="Полная программа с компьютера" aria-label="Полная программа" onclick="TB.full()">${ic('pc')}</button>`:`<button class="ib" title="Найти компьютер" aria-label="Подключиться к компьютеру" onclick="TB.retry()">${ic('sync')}</button>`;
+  $('#hbBtn').innerHTML=ON?`<button class="pcp" title="Компьютер на связи" onclick="openSettings()">На связи</button>`:`<button class="pcp off" title="Найти компьютер" onclick="TB.retry();toast('Ищу компьютер…')">Не на связи</button>`;
   $('#st').innerHTML=(ON?'<span class="dot on">Компьютер на связи</span> '+(D.time?`Данные от ${esc(D.time)} · обновляются сами`:'Получаю данные…'):'<span class="dot off">Без компьютера</span> '+(D.time?`Данные с компьютера от ${esc(D.time)}`:'Копии данных с компьютера пока нет')+'')+(Q.length?`<span>· ждут отправки: <b>${Q.length}</b></span>`:'');if(window.drawNav)drawNav()}
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2400)}
 function add(a){TB.add(JSON.stringify(a));load();let on=false;try{on=TB.online&&TB.online()}catch(e){}toast(on?'Отправлено на компьютер':'Запомнил — выполнится на компьютере, когда он включится');render()}
@@ -380,11 +420,11 @@ function ptDraw(){const R=window.PTR,b=$('#ptRes');if(!b||!R)return;const f=PT_F
    <div class="card" style="padding:10px"><div class="sub" style="margin-bottom:6px">Компании — нажмите, чтобы оставить только её:</div><div style="display:flex;flex-wrap:wrap;gap:6px">${f?`<button class="btn sm" onclick="PT_F='';ptDraw()">✕ Все</button>`:''}${R.firms.slice(0,40).map(([n,c])=>`<button class="btn ${f===n?'':'g'} sm" onclick='PT_F=${esc(JSON.stringify(n))};ptDraw()'>${esc(sh(n))} · ${c}</button>`).join('')}</div></div>
    ${it.slice(0,80).map(t=>`<div class="card" onclick="openSite(${esc(JSON.stringify(t.url))})"><div class="n">${esc(t.name)}</div><div class="sub">${esc(t.org)} · ${esc(t.date||'')} · <b>${esc(t.status||'')}</b> · ${fmt(t.amount)} сом</div>
      ${t.parts.map((p,i)=>`<div class="sub" style="${t.matched.includes(p.n)?'font-weight:700;color:var(--acc)':''}">${i+1}. ${esc(sh(p.n))} — ${p.p?fmt(p.p)+' сом':'цена скрыта'}</div>`).join('')}</div>`).join('')}
-   ${it.length>80?`<div class="sub">и ещё ${it.length-80} — в «Полной программе», раздел «Кто участвует»</div>`:''}`}
+   ${it.length>80?`<div class="sub">и ещё ${it.length-80} — в программе на компьютере, раздел «Кто участвует»</div>`:''}`}
 function psBlock(){setTimeout(()=>{if(window.PTR)ptDraw();else if(!window._ptAsked){window._ptAsked=1;ptLoad()}},30);const P=D.psearch;if(!P||!P.q)return '';
   if(!P.done)return `<div class="card" style="border-color:var(--acc)"><div class="n">🔎 Компьютер ищет «${esc(P.q)}»…</div><div class="sub">${esc(D.search_log||('заказано '+(P.asked||'')))}. Результат появится здесь — обновляется раз в минуту.</div></div>`;
   const it=P.items||[];return `<h3 style="margin:16px 4px 4px;font-size:15px">🔎 Найдено компьютером по «${esc(P.q)}»: ${it.length} <span class="sub">(${esc(P.done)})</span></h3>`+
-    (P.error?`<div class="note err">${esc(P.error)}</div>`:'')+(it.length?it.slice(0,60).map((t,i)=>card(t,i,'ps')).join('')+(it.length>60?`<div class="sub">и ещё ${it.length-60} — откройте «Полная программа»</div>`:''):'<div class="sub" style="margin:4px">Открытых объявлений по этому запросу не нашлось.</div>')}
+    (P.error?`<div class="note err">${esc(P.error)}</div>`:'')+(it.length?it.slice(0,60).map((t,i)=>card(t,i,'ps')).join('')+(it.length>60?`<div class="sub">и ещё ${it.length-60} — они в программе на компьютере</div>`:''):'<div class="sub" style="margin:4px">Открытых объявлений по этому запросу не нашлось.</div>')}
 function card(t,i,src){const fv=favIds().has(t.id),op=isOpened(t),o=op&&opOf(t);
   const badges=(t.new?'<span class="b new">новое</span>':'')+(op?(o&&o.parts&&o.parts.length?`<span class="b y">вскрытие: ${o.parts.length} уч.</span>`:'<span class="b n">вскрыт</span>'):'')+(fv?`<span class="star">${ic('star')}</span>`:'');
   const meta=[t.source_name?`<b>${esc(t.source_name)}</b>`:'',t.number?'№ '+esc(t.number):'',t.published&&!t.number?esc(t.published):''].filter(Boolean).join(' · ');
@@ -392,15 +432,55 @@ function card(t,i,src){const fv=favIds().has(t.id),op=isOpened(t),o=op&&opOf(t);
   <div class="n">${hl(t.name)}</div>${t.org?`<div class="o">${hl(t.org)}</div>`:''}${gb(t)?`<div class="m">${gb(t)}</div>`:''}
   <div class="bot"><span class="sum">${t.amount?fmt(t.amount)+' <small>сом</small>':'<small>сумма не указана</small>'}</span>${dlPill(t)}</div></div>`}
 let CUR=[];
+function favList(){const ids=favIds();const extra=Q.filter(a=>a.type==='fav_add'&&a.t&&!D.fav.some(f=>f.id===a.tid)).map(a=>({...a.t,id:a.tid}));return D.fav.concat(extra).filter(t=>ids.has(t.id))}
+function goTab(t){TAB=t;render();scrollTo(0,0)}
+function homeHtml(){const seen=new Set(),pool=[];for(const t of favList().concat(D.tenders,D.finds))if(t&&!seen.has(t.id)){seen.add(t.id);pool.push(t)}
+  const urgent=pool.filter(t=>{const n=daysLeft(t);return n!=null&&n>=0&&n<=3&&!isOpened(t)}).sort((a,b)=>daysLeft(a)-daysLeft(b));
+  const nNew=D.tenders.filter(t=>t.new).length+D.finds.length,wins=D.packs.filter(p=>(((D.openings||{})[p.id]||{}).summary||{}).win).length;
+  const prep=Q.filter(a=>a.type==='prepare'),recent=DONE.slice().reverse().slice(0,3);CUR=urgent.slice(0,6);
+  const tile=(n,l,tab,u)=>`<button class="tile${u?' u':''}" onclick="goTab('${tab}')"><b>${n}</b><span>${l}</span></button>`;
+  return `<button class="hsearch" onclick="goTab('list');setTimeout(()=>$('#q')&&$('#q').focus(),60)">${ic('search')}Что ищете? уголь, картриджи…</button>
+  <div class="tiles">${tile(nNew,'новых объявлений','list')}${tile(urgent.length,'срок до 3 дней','list',urgent.length>0)}${tile(D.packs.length,'пакетов документов','packs')}${tile(wins,wins===1?'победа':'побед по итогам','packs')}</div>
+  ${updCard()}
+  <div class="h2"><b>Срочно подать</b>${urgent.length?`<button onclick="F.sort='dl';goTab('list')">Все</button>`:''}</div>
+  ${CUR.length?CUR.map((t,i)=>card(t,i,'cur')).join(''):'<div class="card sub">Срочных нет: ни у одного объявления срок не кончается в ближайшие 3 дня.</div>'}
+  ${prep.length?`<div class="h2"><b>Ждёт компьютера</b></div>`+prep.map(a=>`<div class="card"><div class="n">${esc((a.t||{}).name||'')}</div><div class="sub">${isOn()?'отправляю на компьютер…':'подготовит, когда компьютер включится'}${a.price?' · цена '+fmt(a.price)+' сом':''}</div><div class="bar"><i style="width:${isOn()?35:8}%"></i></div></div>`).join(''):''}
+  ${recent.length?`<div class="h2"><b>Сделано на компьютере</b><button onclick="goTab('cmd')">Все</button></div><div class="lst">`+recent.map(r=>`<div class="lrow"><span><b>${esc(r.msg)}</b><small>${esc(r.at||'')}</small></span></div>`).join('')+'</div>':''}`}
+function moreHtml(){const row=(on,title,sub,cnt)=>`<button class="lrow" onclick="${on}"><span><b>${title}</b><small>${sub}</small></span>${cnt?`<span class="cnt">${cnt}</span>`:`<span class="chev">${ic('chev')}</span>`}</button>`;
+  return `<div class="grp">Документы и находки</div><div class="lst">
+   ${row("goTab('packs')",'Пакеты документов','готовые пакеты, ГОКЗ, вскрытие',D.packs.length)}
+   ${row("goTab('finds')",'Нашёл автопоиск','новые объявления по вашим словам',D.finds.length)}</div>
+  <div class="grp">Компьютер</div><div class="lst">
+   ${row("goTab('cmd')",'Поручения и поиск на сайтах','указания компьютеру, поиск везде, кто участвует',Q.length?Q.length+' ждут':'')}
+   ${row('profOpen()','Моя компания','реквизиты для документов',0)}
+   ${row('openSettings()','Обновления',isOn()?'телефон и компьютер — одной кнопкой':'телефон; компьютер — когда будет на связи',0)}</div>
+  <div class="grp">Приложение</div><div class="lst">
+   ${row('openSettings()','Настройки','оформление, сайты, слова для поиска',0)}
+   ${row('accSheet()','Аккаунт и журнал ошибок','вход, выгрузка и очистка журнала',0)}</div>`}
+const PFM=[['company_name','Название компании'],['legal_form','Форма собственности'],['inn','ИНН'],['okpo','Код ОКПО'],['reg_number','Регистрационный номер'],['reg_date','Дата регистрации'],
+  ['director_name','ФИО руководителя'],['director_position','Должность'],['basis','Действует на основании'],['site_names','Как вас пишут на сайтах (через ;)'],
+  ['legal_address','Юридический адрес'],['actual_address','Фактический адрес'],['phone','Телефон'],['email','E-mail'],['bank_name','Банк'],['bank_bik','БИК'],['bank_account','Расчётный счёт'],['activity','Основной вид деятельности']];
+async function profOpen(){SETOPEN=false;$('#shb').innerHTML='<div class="grab" onclick="closeSh()"></div><h3>Моя компания</h3><div class="sub">Загружаю с компьютера…</div>';$('#sh').classList.add('on');
+  if(!isOn()){$('#shb').innerHTML='<div class="grab" onclick="closeSh()"></div><h3>Моя компания</h3><div class="note">Реквизиты хранятся на компьютере. Откройте этот раздел, когда он на связи.</div>';return}
+  const P=await pcRaw('GET','/api/profile');if(!$('#sh').classList.contains('on'))return;
+  if(!P||P.error){$('#shb').innerHTML=`<div class="grab" onclick="closeSh()"></div><h3>Моя компания</h3><div class="note">Не получилось загрузить: ${esc((P&&P.error)||'нет ответа')}</div>`;return}
+  window.PROF=P;const n=PFM.filter(([k])=>String(P[k]||'').trim()).length;
+  $('#shb').innerHTML=`<div class="grab" onclick="closeSh()"></div><h3>Моя компания</h3><div class="sub">Заполнено ${Math.round(n/PFM.length*100)}%. Эти данные компьютер вставляет в документы.</div>
+   <div class="card">${PFM.map(([k,l])=>`<label class="sub" for="pf_${k}" style="display:block;margin-top:10px">${l}</label><input class="inp" id="pf_${k}" value="${esc(P[k]||'')}">`).join('')}</div>
+   <div class="pbar"><button class="btn" onclick="profSave(this)">Сохранить на компьютере</button></div>`}
+async function profSave(b){const P=Object.assign({},window.PROF||{});for(const [k] of PFM){const e=$('#pf_'+k);if(e)P[k]=e.value.trim()}
+  b.disabled=true;b.textContent='Сохраняю…';const r=await pcRaw('POST','/api/profile',P);b.disabled=false;
+  if(r&&r.ok){window.PROF=P;b.textContent='Сохранено ✓';toast('Реквизиты сохранены на компьютере')}else{b.textContent='Сохранить на компьютере';toast('Не сохранилось: '+((r&&r.error)||'нет ответа'))}}
 function render(){drawNav();let h='';
+  if(TAB==='home'){$('#main').innerHTML=homeHtml();return}
+  if(TAB==='more'){$('#main').innerHTML=moreHtml();return}
   if(TAB==='list'){let L=D.tenders.filter(t=>match(t,F.q)&&(!F.nogokz||noGokz(t)));
     if(F.sort==='dl')L=L.slice().sort((a,b)=>pd(a.deadline).localeCompare(pd(b.deadline)));if(F.sort==='sum')L=L.slice().sort((a,b)=>(b.amount||0)-(a.amount||0));
     CUR=L;h=`<form class="sbox" onsubmit="event.preventDefault();goSearch()">${ic('search')}<input id="q" type="search" enterkeyhint="search" placeholder="Что ищем: уголь, бумага, ремонт…" aria-label="Что ищем" value="${esc(F.q)}" oninput="F.q=this.value;LIM=60;render2()" onkeydown="if(event.key==='Enter'||event.keyCode===13){event.preventDefault();goSearch()}">${F.q?`<button type="button" class="x" aria-label="Очистить" onclick="F.q='';render()">${ic('x')}</button>`:''}</form>
     <div class="seg" role="group" aria-label="Порядок"><button class="${F.sort==='new'?'on':''}" onclick="F.sort='new';PREF.sort='new';prefSave();render()">Новые</button><button class="${F.sort==='dl'?'on':''}" onclick="F.sort='dl';PREF.sort='dl';prefSave();render()">Срочные</button><button class="${F.sort==='sum'?'on':''}" onclick="F.sort='sum';PREF.sort='sum';prefSave();render()">Дорогие</button></div>
     <div class="chips"><button class="chip ${F.nogokz?'on':''}" onclick="F.nogokz=!F.nogokz;render()">${F.nogokz?'✓ ':''}Без гарантии (ГОКЗ)</button>${PREF.words.map(w=>`<button class="chip" onclick="F.q=${esc(JSON.stringify(w))};render();goSearch()">${esc(w)}</button>`).join('')}</div><div id="lst"></div>`;
     $('#main').innerHTML=h;render2();return}
-  if(TAB==='fav'){const ids=favIds();const extra=Q.filter(a=>a.type==='fav_add'&&a.t&&!D.fav.some(f=>f.id===a.tid)).map(a=>({...a.t,id:a.tid}));
-    CUR=D.fav.concat(extra).filter(t=>ids.has(t.id));h=CUR.length?CUR.map((t,i)=>card(t,i,'cur')).join(''):`<div class="empty">${ic('star')}Избранное пустое.<br>Откройте объявление и нажмите «В избранное».</div>`}
+  if(TAB==='fav'){CUR=favList();h=CUR.length?CUR.map((t,i)=>card(t,i,'cur')).join(''):`<div class="empty">${ic('star')}Избранное пустое.<br>Откройте объявление и нажмите «В избранное».</div>`}
   if(TAB==='finds'){CUR=D.finds;h=CUR.length?`<div class="sect"><b>Нашёл автопоиск</b><span>${CUR.length}</span></div>`+CUR.slice(0,200).map((t,i)=>card(t,i,'cur')).join(''):`<div class="empty">${ic('spark')}Находок пока нет.<br>Их присылает автопоиск с компьютера.</div>`}
   if(TAB==='packs'){h=D.packs.length?`<div class="sect"><b>Пакеты документов и ГОКЗ</b><span>${D.packs.length}</span></div>`+D.packs.map((p,i)=>{const g=p.gokz,ret=g&&qRet(p.id,g.returned);
       const o=(D.openings||{})[p.id],S=o&&o.summary||{},my=(S.my_lots||[])[0];
@@ -655,39 +735,68 @@ function drawLive(){try{elogLive()}catch(e){}if(!$('#live'))return;const vis=LIV
 function open1(src,i){SETOPEN=false;window.LASTOPEN=[src,i];const t=(src==='flt'?window.FLT:src==='live'?LIVE.items:src==='ps'?((D.psearch||{}).items||[]):CUR)[i];if(!t)return;const fv=favIds().has(t.id);window.T1=t;
   const n=daysLeft(t),dk=n==null?'':n<0?'':n<=3?' u':n<=7?' s':'';
   const meta=[t.source_name?`<b style="color:var(--acc)">${esc(t.source_name)}</b>`:'',t.published?'опубликовано '+esc(t.published):''].filter(Boolean).join(' · ');
-  $('#shb').innerHTML=`<div class="grab" onclick="closeSh()"></div><div class="sub">${meta}</div><h3 style="margin-top:6px">${hl(t.name)}</h3><div class="sub" style="font-size:14px">${esc(t.org||'')}</div>
-    <div class="kpis"><div class="kpi"><small>Плановая сумма</small><b>${t.amount?fmt(t.amount)+' сом':'—'}</b></div>
-    <div class="kpi${dk}"><small>Подача до</small><b>${esc(t.deadline||'—')}</b>${n!=null&&n>=0?`<small>${n===0?'сегодня последний день':'осталось '+n+' дн.'}</small>`:n!=null?'<small>приём закрыт</small>':''}</div>
-    <div class="kpi"><small>Гарантия заявки</small><span id="gbx">${gb(t)||'<b>—</b>'}</span></div>
+  const tt=window.TT||'ov',seg=[['ov','Обзор'],['an','Анализ'],['docs','Документы']];
+  $('#shb').innerHTML=`<div class="th"><div class="grab" onclick="closeSh()"></div><div class="sub">${meta}</div><h3 style="margin-top:6px">${hl(t.name)}</h3><div class="sub" style="font-size:14px">${esc(t.org||'')}</div>
+    <div class="kp"><div><small>План</small><b>${t.amount?fmt(t.amount)+' сом':'—'}</b></div><div><small>Подать до ${esc((t.deadline||'—').slice(0,10))}</small><b class="${n!=null&&n>=0&&n<=3?'u':''}">${n==null?'—':n<0?'приём закрыт':n===0?'сегодня последний день':'осталось '+n+' дн.'}</b></div></div></div>
+    <div class="seg tseg" role="tablist">${seg.map(([k,l])=>`<button data-tt="${k}" class="${tt===k?'on':''}" onclick="ttab('${k}')">${l}</button>`).join('')}</div>
+    <div data-tp="ov"${tt==='ov'?'':' hidden'}>
+    <div class="kpis"><div class="kpi"><small>Гарантия заявки</small><span id="gbx">${gb(t)||'<b>—</b>'}</span></div>
     <div class="kpi"><small>${t.number?'Номер':'Вид'}</small><b style="font-size:15px">${esc(t.number||t.type||'—')}</b>${t.number&&t.type?`<small>${esc(t.type)}</small>`:''}</div></div>
     <div id="opBox">${openingHtml(t)}</div>${egzId(t)?'<div id="det"><div class="sub" style="margin:10px 0">Загружаю карточку с портала: лоты, требования, файлы…</div></div>':''}
-    <div class="acts"><button class="btn" onclick="askText('Подготовить документы',(isOn()?'Компьютер сейчас сам откроет объявление и подготовит пакет':'Компьютер подготовит пакет, как только включится')+' по выбранным лотам. Цены он поставит плановые — исправите в документах. Готовый пакет появится во вкладке «Пакеты»: документы там можно открыть и заменить. Что ещё учесть? (можно оставить пустым)','Например: цена 5 500 за единицу, срок поставки 10 дней',true,x=>{add({type:'prepare',tid:T1.id,t:Object.assign({},T1,{_lots:undefined}),lots:(T1._lots?lotState(T1).sel:undefined),text:x+lotsText(T1)});closeSh()})">${ic('doc')}Подготовить документы</button>
-    <button class="btn g" style="width:100%;margin-bottom:8px" onclick="anOpen()">${ic('spark')}Анализ: цены победителей, кто участвует</button>
-    <div class="acts2">${t.url?`<button class="btn g" onclick="openSite(T1.url)">${ic('globe')}На сайте</button>`:''}
+    <div class="acts2" style="margin-top:12px">${t.url?`<button class="btn g" onclick="openSite(T1.url)">${ic('globe')}На сайте</button>`:''}
     <button class="btn g" onclick="add({type:'${fv?'fav_del':'fav_add'}',tid:T1.id,t:T1});closeSh()">${fv?`<span class="star" style="color:var(--star)">${ic('star')}</span>Убрать`:ic('star')+'В избранное'}</button>
-    <button class="btn g" onclick="askText('Указание по тендеру','Ваша заметка или поручение по этому тендеру. Когда компьютер включится, она появится в программе в уведомлениях «📱 Указание с телефона» вместе с названием тендера.','Например: узнать цену у поставщика, позвонить заказчику до пятницы',false,x=>{add({type:'note',tid:T1.id,text:x+' — '+T1.name});closeSh()})">${ic('note')}Указание</button></div>
-    <div class="sub" style="text-align:center">Документы готовит компьютер${isOn()?' — он на связи, начнёт сразу':', как только включится'}.</div></div>`;$('#sh').classList.add('on');if(egzId(t))loadDet(t);if(isOpened(t))loadResults(t)}
+    <button class="btn g" onclick="askText('Указание по тендеру','Ваша заметка или поручение по этому тендеру. Когда компьютер включится, она появится в программе в уведомлениях «📱 Указание с телефона» вместе с названием тендера.','Например: узнать цену у поставщика, позвонить заказчику до пятницы',false,x=>{add({type:'note',tid:T1.id,text:x+' — '+T1.name});closeSh()})">${ic('note')}Указание</button></div></div>
+    <div data-tp="an"${tt==='an'?'':' hidden'}><div id="pcard">${priceCard(t)}</div><div id="anBody"></div></div>
+    <div data-tp="docs"${tt==='docs'?'':' hidden'}><div id="tdocs"></div></div>
+    <div class="pbar"><button class="btn" id="prepBtn" onclick="prepGo()">${prepLabel(t)}</button><div class="sub" style="text-align:center;margin-top:6px">Документы готовит компьютер${isOn()?' — он на связи, начнёт сразу':', как только включится'}.</div></div>`;
+  $('#sh').classList.add('on');if(egzId(t))loadDet(t);if(isOpened(t))loadResults(t);if(tt!=='ov')ttab(tt)}
+/* вкладки окна тендера, цена и подготовка */
+function ttab(k){window.TT=k;document.querySelectorAll('[data-tt]').forEach(b=>b.classList.toggle('on',b.dataset.tt===k));document.querySelectorAll('[data-tp]').forEach(d=>d.hidden=d.dataset.tp!==k);
+  const t=window.T1;if(!t)return;if(k==='an'&&!$('#anBody').dataset.done){$('#anBody').dataset.done=1;anOpen()}if(k==='docs')tdocs(t)}
+const PRICE={};
+function tPrice(t){const v=PRICE[t.id];return v!=null?v:Math.round(+t.amount||0)}
+function anAdvice(t){const a=anAll()[String(t.id)];if(!a)return 0;const L=(a.lots||[]).filter(l=>l.advice);if(L.length&&L.length===(a.lots||[]).length)return Math.round(L.reduce((s,l)=>s+l.advice,0));
+  const d=(a.stats||{}).disc;return d&&t.amount?Math.round(t.amount*(1-d/100)/100)*100:0}
+function prepLabel(t){const p=tPrice(t);return 'Подготовить документы'+(p?' · '+fmt(p)+' сом':'')}
+function pNote(t){const p=tPrice(t),pl=+t.amount||0;if(!p||!pl)return 'Впишите цену за все выбранные лоты — компьютер поставит её в документы.';const pc=Math.round((1-p/pl)*100);
+  const a=anAll()[String(t.id)],d=a&&a.stats&&a.stats.disc;return pc<=0?'Не ниже плановой суммы — шансов мало.':`На ${pc}% ниже плана.`+(d!=null?(pc>=Math.abs(d)?' Как обычно у победителей — хорошие шансы.':` Обычно побеждают ниже — на ${Math.abs(d)}%.`):'')}
+function priceCard(t){const adv=anAdvice(t);return `<div class="card"><label for="pIn" class="n">Ваша цена</label><div class="step"><button onclick="pStep(-1)" aria-label="Меньше">−</button><input id="pIn" inputmode="numeric" value="${fmt(tPrice(t))}" oninput="pSet(this.value)"><button onclick="pStep(1)" aria-label="Больше">+</button></div>
+  ${adv?`<button class="btn g" style="width:100%;margin-top:8px" onclick="pUse(${adv})">Подставить советуемую: ${fmt(adv)} сом</button>`:''}<div class="sub" id="pNote" style="margin-top:8px">${pNote(t)}</div></div>`}
+function pUpd(){const t=window.T1;if(!t)return;const b=$('#prepBtn');if(b)b.textContent=prepLabel(t);const n=$('#pNote');if(n)n.textContent=pNote(t);const bb=$('#pbars');if(bb)bb.outerHTML=pBars(t)}
+function pSet(v){const t=window.T1;if(!t)return;const x=+String(v).replace(/[^0-9]/g,'');PRICE[t.id]=x;pUpd()}
+function pStep(k){const t=window.T1;if(!t)return;const p=tPrice(t),st=p>=100000?1000:100;PRICE[t.id]=Math.max(0,p+k*st);const e=$('#pIn');if(e)e.value=fmt(PRICE[t.id]);pUpd()}
+function pUse(v){const t=window.T1;if(!t)return;PRICE[t.id]=v;const e=$('#pIn');if(e)e.value=fmt(v);pUpd();toast('Цена подставлена')}
+function pBars(t){const a=anAll()[String(t.id)],w=a&&a.stats&&a.stats.win_avg,pl=+t.amount||0,p=tPrice(t);if(!pl)return '<div id="pbars"></div>';
+  const mx=Math.max(pl,w||0,p),bar=(l,v,c)=>`<div class="pb"><div><span>${l}</span><b>${v?fmt(v)+' сом':'—'}</b></div><div class="t"><i style="width:${v?Math.max(4,Math.round(v/mx*100)):0}%;background:${c}"></i></div></div>`;
+  return `<div id="pbars" class="card" style="margin-top:10px"><div class="n">Цены</div>${bar('План заказчика',pl,'var(--line2)')}${w?bar('Средняя цена победителя',w,'var(--acc)'):''}${bar('Ваша цена',p,'var(--hot)')}</div>`}
+function prepGo(){const t=window.T1;if(!t)return;const p=PRICE[t.id];
+  askText('Подготовить документы',(isOn()?'Компьютер сейчас сам откроет объявление и подготовит пакет':'Компьютер подготовит пакет, как только включится')+' по выбранным лотам'+(p?`, цена ${fmt(p)} сом (поделит по лотам)`:', цены — плановые')+'. Готовый пакет появится во вкладке «Пакеты». Что ещё учесть? (можно оставить пустым)','Например: срок поставки 10 дней',true,
+   x=>{add({type:'prepare',tid:t.id,t:Object.assign({},t,{_lots:undefined}),lots:(t._lots?lotState(t).sel:undefined),price:p||undefined,text:x+lotsText(t)});closeSh()})}
+function tdocs(t){const b=$('#tdocs');if(!b)return;const i=D.packs.findIndex(p=>p.id===t.id);
+  if(i<0){b.innerHTML='<div class="card"><div class="n">Документов пока нет</div><div class="sub" style="margin-top:4px">После подготовки здесь будут заявка, ценовое предложение, анкета и ZIP-архив. Любой файл можно открыть, заменить исправленным или добавить свой.</div></div>';return}
+  b.innerHTML=`<div class="card"><div class="n">Пакет готов</div><div class="sub" style="margin-top:4px">${esc(D.packs[i].date||'')}</div><button class="btn" style="width:100%;margin-top:10px" onclick="openPack(${i})">${ic('folder')}Открыть документы</button></div>`}
 /* анализ тендера — считает компьютер (итоги Портала ЭГЗ), телефон хранит последний результат */
 const AN_K='tb_an';
 function anAll(){try{return JSON.parse(sget(AN_K)||'{}')}catch(e){return {}}}
 function anPut(id,res){const a=anAll();a[id]=res;const ks=Object.keys(a);if(ks.length>30)ks.sort((x,y)=>(a[x]._t||0)-(a[y]._t||0)).slice(0,ks.length-30).forEach(k=>delete a[k]);sset(AN_K,JSON.stringify(a))}
 const anP=x=>x==null?'—':(x>0?'+':x<0?'−':'')+Math.abs(x)+'%';
+function AB(){return $('#anBody')||$('#shb')}
 function anHead(t){return `<div class="grab" onclick="closeSh()"></div><button class="btn g sm" onclick="anBack()">← Назад к тендеру</button><h3 style="margin-top:8px">Анализ</h3><div class="sub">${esc(t.name||'')}<br>${esc(t.org||'')}</div>`}
 function anBack(){const l=window.LASTOPEN;if(l)open1(l[0],l[1]);else closeSh()}
 async function anOpen(force){const t=window.T1;if(!t)return;const id=String(t.id);const c=anAll()[id];
   if(c&&!force){anShow(t,c,true);return}
-  if(!isOn()){$('#shb').innerHTML=anHead(t)+(c?'':'<div class="note">Анализ считает компьютер: он смотрит итоги прошлых тендеров (цены, участников, победителей). Сейчас он не на связи — откройте анализ, когда он подключится.</div>');if(c)anShow(t,c,true);return}
-  $('#shb').innerHTML=anHead(t)+'<div class="note" id="anLog">⏳ Компьютер смотрит прошлые тендеры… Первый раз до 2 минут.</div>';
+  if(!isOn()){AB().innerHTML=(c?'':'<div class="note">Анализ считает компьютер: он смотрит итоги прошлых тендеров (цены, участников, победителей). Сейчас он не на связи — откройте анализ, когда он подключится.</div>');if(c)anShow(t,c,true);return}
+  AB().innerHTML='<div class="note" id="anLog">⏳ Компьютер смотрит прошлые тендеры… Первый раз до 2 минут.</div>';
   const body={force:!!force,tender:{id,name:t.name,org:t.org,amount:t.amount,number:t.number,deadline:t.deadline,source_name:t.source_name,lots:t.lots}};
   let r=await pcRaw('POST','/api/analysis/'+encodeURIComponent(id),body);
   for(let i=0;i<200&&r&&r.busy;i++){const l=$('#anLog');if(l&&r.log)l.textContent='⏳ '+r.log;await new Promise(z=>setTimeout(z,1500));if(window.T1!==t)return;r=await pcRaw('GET','/api/analysis/'+encodeURIComponent(id))}
   if(window.T1!==t)return;
-  if(!r||!r.res){$('#shb').innerHTML=anHead(t)+`<div class="note">Анализ не получился: ${esc((r&&r.error)||'нет ответа')}</div><button class="btn" onclick="anOpen(true)">Повторить</button>`;if(r&&r.error)elog('Анализ',r.error,'Анализ не получился','Повторите, когда компьютер на связи.');return}
+  if(!r||!r.res){AB().innerHTML=`<div class="note">Анализ не получился: ${esc((r&&r.error)||'нет ответа')}</div><button class="btn" onclick="anOpen(true)">Повторить</button>`;if(r&&r.error)elog('Анализ',r.error,'Анализ не получился','Повторите, когда компьютер на связи.');return}
   r.res._t=Date.now();anPut(id,r.res);anShow(t,r.res,false)}
 function anShow(t,a,cached){const S=a.stats||{},o=a.org||{},me=a.me||{};
   const row=(l,v)=>`<div style="display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--line)"><span style="min-width:0">${l}</span><span style="text-align:right;flex:0 0 auto">${v}</span></div>`;
-  $('#shb').innerHTML=anHead(t)+`<div class="sub" style="margin-top:4px">Анализ от ${esc(a.time||'')}${cached?' (сохранён)':''} · похожих тендеров: ${S.n_sim||0}</div>
-  <div class="note ok" style="font-size:14px;line-height:1.5">${esc(a.summary||'')}</div>
+  AB().innerHTML=`<div class="sub" style="margin-top:4px">Анализ от ${esc(a.time||'')}${cached?' (сохранён)':''} · похожих тендеров: ${S.n_sim||0}</div>
+  <div class="note ok" style="font-size:14px;line-height:1.5">${esc(a.summary||'')}</div>${pBars(t)}
   <div class="kpis"><div class="kpi"><small>Сумма победителя</small><b>${S.win_avg?fmt(S.win_avg)+' сом':'—'}</b></div><div class="kpi"><small>Ниже плановой</small><b>${anP(S.disc)}</b></div>
    <div class="kpi"><small>Участников обычно</small><b>${S.parts||'—'}</b></div><div class="kpi"><small>Тендеров у заказчика за год</small><b>${S.org_n||0}</b></div></div>
   <div class="sect"><b>Цены по лотам</b></div><div class="card">${(a.lots||[]).map(l=>`<div style="padding:6px 0;border-top:1px solid var(--line)"><b>${esc(l.name)}</b><div class="sub">план ${fmt(l.plan)} · побеждают ${anP(l.disc)}${l.n?' ('+l.n+' лотов)':''}</div><div>Советуемая цена: <b>${l.advice?fmt(l.advice)+' сом':'—'}</b></div></div>`).join('')}</div>
@@ -696,7 +805,7 @@ function anShow(t,a,cached){const S=a.stats||{},o=a.org||{},me=a.me||{};
   <div class="sect"><b>Вы у этого заказчика</b></div><div class="card">${me.n?`Участвовали: <b>${me.n}</b>, выиграли: <b>${me.won}</b>`+(me.items||[]).map(x=>`<div class="sub" style="margin-top:4px">${x.won?'✓':'✗'} ${esc(x.date)} · ${esc(x.name)} — ${esc(x.res)}</div>`).join(''):'<div class="sub">Вашу компанию у этого заказчика программа не нашла</div>'}</div>
   <div class="sect"><b>Похожие прошедшие тендеры</b></div><div class="card">${(a.similar||[]).slice(0,10).map(x=>row(`<a href="#" onclick="event.preventDefault();openSite('${esc(x.url)}')">${esc(x.name)}</a><div class="sub">${esc(x.date)} · ${esc(x.org)}</div>`,`${x.winner?esc(x.winner)+'<div class="sub">'+fmt(x.price)+' сом</div>':'<span class="sub">итогов нет</span>'}`)).join('')||'<div class="sub">Не нашлось</div>'}</div>
   ${isOn()?'<button class="btn g" style="width:100%;margin-top:10px" onclick="anOpen(true)">'+ic('sync')+'Обновить анализ</button>':''}
-  <div class="sub" style="margin:10px 0 20px">${esc(a.source||'')}</div>`}
+  <div class="sub" style="margin:10px 0 20px">${esc(a.source||'')}</div>`;const pc=$('#pcard');if(pc&&window.T1===t)pc.innerHTML=priceCard(t)}
 /* вскрытие и итоги — из копии данных компьютера (он проверяет сайты сам), без захода на сайты */
 /* вскрытие и итоги портала ЭГЗ — прямо с телефона (открытые данные портала) */
 async function loadEgzOpening(t){const id=egzId(t),box=$('#opBox');if(box)box.innerHTML='<div class="sub" style="margin:10px 0">⏳ Загружаю протокол вскрытия с портала…</div>';
@@ -907,7 +1016,7 @@ document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>{if(TAB===b.da
 document.querySelectorAll('[data-ic]').forEach(e=>e.outerHTML=ic(e.dataset.ic));$('#fab').innerHTML=ic('up');
 addEventListener('scroll',()=>$('#fab').classList.toggle('on',scrollY>900),{passive:true});
 /* «Назад» на телефоне: закрыть окно → вернуться на «Поиск» → выйти */
-window.__back=()=>{for(const id of['ask','sh']){const e=$('#'+id);if(e&&e.classList.contains('on')){e.classList.remove('on');return 'closed'}}if(TAB!=='list'){TAB='list';render();scrollTo(0,0);return 'closed'}return 'none'};
+window.__back=()=>{for(const id of['ask','sh']){const e=$('#'+id);if(e&&e.classList.contains('on')){e.classList.remove('on');return 'closed'}}if(TAB==='finds'||TAB==='cmd'){TAB='more';render();scrollTo(0,0);return 'closed'}if(TAB!=='home'){TAB='home';render();scrollTo(0,0);return 'closed'}return 'none'};
 /* окно тендера закрывается свайпом вниз */
 (()=>{let y0=null;const sh=$('#sh');sh.addEventListener('touchstart',e=>{const b=$('#shb');y0=(b.scrollTop<=0)?e.touches[0].clientY:null},{passive:true});
   sh.addEventListener('touchmove',e=>{if(y0==null)return;const d=e.touches[0].clientY-y0;if(d>0)$('#shb').style.transform=`translateY(${d}px)`},{passive:true});

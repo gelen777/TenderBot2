@@ -102,7 +102,7 @@ public class MainActivity extends Activity {
     /** Выбираем путь: Wi-Fi или интернет. */
     private void connect() {
         if (!Account.ok(this)) { showLocal(); return; }
-        if (!"pc".equals(prefs.getString("view", "phone"))) {
+        if (true) {   // с 1.33 всегда один телефонный вид: компьютер работает в фоне
             // телефонный вид: экран открывается сразу, компьютер ищем в фоне — без заставки «Подключаюсь…»
             if (web == null || !local) showLocal();
             new Thread(new Runnable() { @Override public void run() {
@@ -457,7 +457,7 @@ public class MainActivity extends Activity {
                 try {
                     String b = onlineBase, token = Link.prefs(getApplicationContext()).getString("token", "");
                     if (b == null) throw new Exception("компьютер не на связи");
-                    if (path == null || !(path.startsWith("/api/docs/") || path.startsWith("/api/analysis/") || path.equals("/api/participants") || path.equals("/api/errors")
+                    if (path == null || !(path.startsWith("/api/docs/") || path.startsWith("/api/analysis/") || path.equals("/api/profile") || path.equals("/api/participants") || path.equals("/api/errors")
                             || path.startsWith("/api/update")) || path.contains("..")) throw new Exception("адрес не разрешён");
                     java.net.HttpURLConnection con = Net.open(b + path);
                     con.setConnectTimeout(10000); con.setReadTimeout(120000);
@@ -503,7 +503,8 @@ public class MainActivity extends Activity {
         }
         /** «🖥 Полная программа» — экран программы с компьютера (как раньше); «Назад» возвращает телефонный вид. */
         @JavascriptInterface public void full() {
-            runOnUiThread(new Runnable() { @Override public void run() { if (onlineBase != null) { fromLocal = true; openWeb(onlineBase, null); } } });
+            // с 1.33 страницы программы компьютера на телефоне не открываются — всё есть в телефонном виде
+            runOnUiThread(new Runnable() { @Override public void run() { if (onlineBase != null) syncNow(); } });
         }
         @JavascriptInterface public void remove(String id) { Store.remove(getApplicationContext(), id); }
         /** Открыть сайт закупок внутри приложения — со входом, перенесённым с компьютера (куки + localStorage). */
@@ -977,7 +978,6 @@ public class MainActivity extends Activity {
     private boolean fromLocal = false;
 
     private void goOnline(final String b) {
-        if ("pc".equals(prefs.getString("view", "phone"))) { openWeb(b, null); return; }
         onlineBase = b;
         if (web == null || !local) showLocal();   // экран не закрываем: данные с компьютера подтянутся в фоне
         new Thread(new Runnable() { @Override public void run() {

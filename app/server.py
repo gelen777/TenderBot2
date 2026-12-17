@@ -3635,12 +3635,26 @@ def _phone_prepare(a, txt=""):
             if not lots:
                 lots = [{"number": "1", "name": t.get("name", ""), "qty": 1, "unit": "компл.",
                          "price": float(t.get("amount") or 0), "planned": float(t.get("amount") or 0)}]
+            # цена, которую вписали на телефоне (за все выбранные лоты): делим по лотам пропорционально плановым суммам
+            try:
+                want_total = float(a.get("price") or 0)
+            except (TypeError, ValueError):
+                want_total = 0
+            plan_total = sum(float(l.get("planned") or 0) for l in lots)
+            if want_total > 0:
+                if plan_total > 0:
+                    k = want_total / plan_total
+                    for l in lots:
+                        l["price"] = round(float(l.get("planned") or 0) * k, 2)
+                else:
+                    lots[0]["price"] = want_total
             r = c.post(f"/api/prepare/{tid}", json={"lots": lots, "gopp": t.get("gopp_prefill") or {}, "download": True})
             j = r.get_json() or {}
             if r.status_code != 200 or j.get("error"):
                 raise RuntimeError(j.get("error") or f"код {r.status_code}")
             push_notice("phone", tid, "📱 Пакет документов готов (заказан с телефона)",
-                        f"{name}. Лотов: {len(lots)}. Цены поставлены плановые — проверьте и исправьте перед подачей."
+                        f"{name}. Лотов: {len(lots)}. " + (f"Цена: {want_total:,.0f} сом (как вписали на телефоне)".replace(",", " ")
+                                                             if want_total > 0 else "Цены поставлены плановые — проверьте и исправьте перед подачей.")
                         + (f" Указание: {txt}" if txt else ""))
             notify(f"📱 Пакет документов готов: {name}")
         except Exception as e:
