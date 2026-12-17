@@ -3447,7 +3447,17 @@ def analysis_start(tid):
     t = _find_tender(tid) or (b.get("tender") if isinstance(b.get("tender"), dict) and b["tender"].get("name") else None)
     if not t:
         return jsonify(error="Тендер не найден"), 404
-    j = analytics.start(tid, t, DATA, tresults.my_names(load(F_PROFILE, {})), F_ANALYSIS, force=bool(b.get("force")))
+    # лоты с телефона (он уже открыл карточку на портале) — чтобы считать цену по каждому лоту отдельно
+    bt = b.get("tender") if isinstance(b.get("tender"), dict) else {}
+    plots = [l for l in ((bt.get("detail") or {}).get("lots") or []) if isinstance(l, dict) and (l.get("name") or "").strip()]
+    force = bool(b.get("force"))
+    if plots and len((t.get("detail") or {}).get("lots") or []) < len(plots):
+        t = dict(t, detail=dict(t.get("detail") or {}, lots=plots))
+    if len(plots) > 1:
+        saved = load(F_ANALYSIS, {}).get(tid) or {}
+        if saved and len(saved.get("lots") or []) != len(plots):
+            force = True   # старый анализ считался одной суммой, без лотов
+    j = analytics.start(tid, t, DATA, tresults.my_names(load(F_PROFILE, {})), F_ANALYSIS, force=force)
     return jsonify(busy=j.get("busy"), log=j.get("log", ""), res=j.get("res"), error=j.get("error", ""))
 
 
@@ -3641,7 +3651,19 @@ def _phone_prepare(a, txt=""):
             except (TypeError, ValueError):
                 want_total = 0
             plan_total = sum(float(l.get("planned") or 0) for l in lots)
-            if want_total > 0:
+            lp = a.get("lot_prices") if isinstance(a.get("lot_prices"), dict) else {}
+            got = 0
+            for l in lots:   # цена по каждому лоту, как поставили на телефоне
+                try:
+                    v = float(lp.get(l["number"]) or 0)
+                except (TypeError, ValueError):
+                    v = 0
+                if v > 0:
+                    l["price"] = round(v, 2)
+                    got += 1
+            if got:
+                want_total = sum(float(l["price"] or 0) for l in lots)
+            elif want_total > 0:
                 if plan_total > 0:
                     k = want_total / plan_total
                     for l in lots:

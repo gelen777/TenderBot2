@@ -749,29 +749,51 @@ function open1(src,i){SETOPEN=false;window.LASTOPEN=[src,i];const t=(src==='flt'
     <div data-tp="an"${tt==='an'?'':' hidden'}><div id="pcard">${priceCard(t)}</div><div id="anBody"></div></div>
     <div data-tp="docs"${tt==='docs'?'':' hidden'}><div id="tdocs"></div></div>
     <div class="pbar"><button class="btn" id="prepBtn" onclick="prepGo()">${prepLabel(t)}</button><div class="sub" style="text-align:center;margin-top:6px">Документы готовит компьютер${isOn()?' — он на связи, начнёт сразу':', как только включится'}.</div></div>`;
-  $('#sh').classList.add('on');if(egzId(t))loadDet(t);if(isOpened(t))loadResults(t);if(tt!=='ov')ttab(tt)}
+  $('#sh').classList.add('on');window.DETP=egzId(t)?loadDet(t):null;if(isOpened(t))loadResults(t);if(tt!=='ov')ttab(tt)}
 /* вкладки окна тендера, цена и подготовка */
 function ttab(k){window.TT=k;document.querySelectorAll('[data-tt]').forEach(b=>b.classList.toggle('on',b.dataset.tt===k));document.querySelectorAll('[data-tp]').forEach(d=>d.hidden=d.dataset.tp!==k);
-  const t=window.T1;if(!t)return;if(k==='an'&&!$('#anBody').dataset.done){$('#anBody').dataset.done=1;anOpen()}if(k==='docs')tdocs(t)}
+  const t=window.T1;if(!t)return;if(k==='an'&&!$('#anBody').dataset.done){$('#anBody').dataset.done=1;anOpen()}if(k==='docs')tdocs(t);if(k==='ov'&&t._lots)drawLots(t)}
 const PRICE={};
-function tPrice(t){const v=PRICE[t.id];return v!=null?v:Math.round(+t.amount||0)}
+function multi(t){return !!(t._lots&&t._lots.length>1)}
+function lotAdv(t,l){const a=anAll()[String(t.id)];if(!a||!a.lots)return null;const n=(l.name||'').trim();return a.lots.find(x=>(x.name||'').trim()===n)||null}
+const LP={};
+function lotPrice(t,l){const m=LP[t.id]||{};if(m[l.num]!=null)return m[l.num];const a=lotAdv(t,l);return a&&a.advice?Math.round(a.advice):Math.round(l.amount||0)}
+function lotSel(t){const st=lotState(t);return t._lots.filter(l=>st.sel.includes(l.num))}
+function tPrice(t){if(multi(t))return lotSel(t).reduce((s,l)=>s+lotPrice(t,l),0);const v=PRICE[t.id];if(v!=null)return v;const ad=anAdvice(t);return ad||Math.round(+t.amount||0)}
+function planSel(t){return multi(t)?lotSel(t).reduce((s,l)=>s+(l.amount||0),0):(+t.amount||0)}
 function anAdvice(t){const a=anAll()[String(t.id)];if(!a)return 0;const L=(a.lots||[]).filter(l=>l.advice);if(L.length&&L.length===(a.lots||[]).length)return Math.round(L.reduce((s,l)=>s+l.advice,0));
   const d=(a.stats||{}).disc;return d&&t.amount?Math.round(t.amount*(1-d/100)/100)*100:0}
 function prepLabel(t){const p=tPrice(t);return 'Подготовить документы'+(p?' · '+fmt(p)+' сом':'')}
-function pNote(t){const p=tPrice(t),pl=+t.amount||0;if(!p||!pl)return 'Впишите цену за все выбранные лоты — компьютер поставит её в документы.';const pc=Math.round((1-p/pl)*100);
+function pNote(t){const p=tPrice(t),pl=planSel(t);if(!p||!pl)return 'Впишите цену за все выбранные лоты — компьютер поставит её в документы.';const pc=Math.round((1-p/pl)*100);
   const a=anAll()[String(t.id)],d=a&&a.stats&&a.stats.disc;return pc<=0?'Не ниже плановой суммы — шансов мало.':`На ${pc}% ниже плана.`+(d!=null?(pc>=Math.abs(d)?' Как обычно у победителей — хорошие шансы.':` Обычно побеждают ниже — на ${Math.abs(d)}%.`):'')}
-function priceCard(t){const adv=anAdvice(t);return `<div class="card"><label for="pIn" class="n">Ваша цена</label><div class="step"><button onclick="pStep(-1)" aria-label="Меньше">−</button><input id="pIn" inputmode="numeric" value="${fmt(tPrice(t))}" oninput="pSet(this.value)"><button onclick="pStep(1)" aria-label="Больше">+</button></div>
+function lotCards(t){const st=lotState(t);
+  return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><span class="n">Цена по лотам</span><span class="sub">итого <b id="pTot">${fmt(tPrice(t))}</b> сом</span></div>
+  ${anAll()[String(t.id)]?`<button class="btn g" style="width:100%;margin-top:8px" onclick="lpAll()">Поставить советуемые во все лоты</button>`:'<div class="sub" style="margin-top:6px">Советуемые цены по каждому лоту появятся, когда компьютер посчитает анализ.</div>'}
+  ${t._lots.filter(l=>!st.hid.includes(l.num)).map(l=>{const on=st.sel.includes(l.num),a=lotAdv(t,l),p=lotPrice(t,l),pc=l.amount?Math.round((1-p/l.amount)*100):null;
+   return `<div style="border-top:1px solid var(--line);margin-top:10px;padding-top:10px;${on?'':'opacity:.5'}">
+    <div class="sub">${esc(l.num)}${on?'':' · не участвуете (отметьте лот на «Обзоре»)'}</div><div style="font-weight:600">${esc(l.name)}</div>
+    <div class="sub">план ${fmt(l.amount)} сом${a&&a.advice?` · советую <b style="color:var(--acc)">${fmt(Math.round(a.advice))}</b> (${anP(a.disc)}${a.n?', по '+a.n+' похожим лотам':', по всем похожим'})`:''}</div>
+    ${on?`<div class="step"><button onclick="lpStep('${esc(l.num)}',-1)" aria-label="Меньше">−</button><input id="lp_${esc(l.num)}" inputmode="numeric" value="${fmt(p)}" oninput="lpSet('${esc(l.num)}',this.value)"><button onclick="lpStep('${esc(l.num)}',1)" aria-label="Больше">+</button></div>
+    <div class="sub" id="lpn_${esc(l.num)}" style="margin-top:4px">${pc==null?'':pc>0?'на '+pc+'% ниже плана':'не ниже плана'}</div>`:''}</div>`}).join('')}
+  <div class="sub" id="pNote" style="margin-top:10px">${pNote(t)}</div></div>`}
+function lpGet(num){const t=window.T1;return t&&t._lots?t._lots.find(l=>l.num===num):null}
+function lpPut(num,v){const t=window.T1,l=lpGet(num);if(!l)return;(LP[t.id]=LP[t.id]||{})[num]=Math.max(0,v);const e=$('#lp_'+CSS.escape(num));if(e&&document.activeElement!==e)e.value=fmt(LP[t.id][num]);
+  const n=$('#lpn_'+CSS.escape(num));if(n&&l.amount){const pc=Math.round((1-LP[t.id][num]/l.amount)*100);n.textContent=pc>0?'на '+pc+'% ниже плана':'не ниже плана'}const tt=$('#pTot');if(tt)tt.textContent=fmt(tPrice(t));pUpd()}
+function lpSet(num,v){lpPut(num,+String(v).replace(/[^0-9]/g,''))}
+function lpStep(num,k){const t=window.T1,l=lpGet(num);if(!l)return;const p=lotPrice(t,l),st=p>=100000?1000:100;lpPut(num,p+k*st)}
+function lpAll(){const t=window.T1;if(!t)return;LP[t.id]={};const pc=$('#pcard');if(pc)pc.innerHTML=priceCard(t);pUpd();drawLots(t);toast('Советуемые цены поставлены')}
+function priceCard(t){if(multi(t))return lotCards(t);const adv=anAdvice(t);return `<div class="card"><label for="pIn" class="n">Ваша цена</label><div class="step"><button onclick="pStep(-1)" aria-label="Меньше">−</button><input id="pIn" inputmode="numeric" value="${fmt(tPrice(t))}" oninput="pSet(this.value)"><button onclick="pStep(1)" aria-label="Больше">+</button></div>
   ${adv?`<button class="btn g" style="width:100%;margin-top:8px" onclick="pUse(${adv})">Подставить советуемую: ${fmt(adv)} сом</button>`:''}<div class="sub" id="pNote" style="margin-top:8px">${pNote(t)}</div></div>`}
 function pUpd(){const t=window.T1;if(!t)return;const b=$('#prepBtn');if(b)b.textContent=prepLabel(t);const n=$('#pNote');if(n)n.textContent=pNote(t);const bb=$('#pbars');if(bb)bb.outerHTML=pBars(t)}
-function pSet(v){const t=window.T1;if(!t)return;const x=+String(v).replace(/[^0-9]/g,'');PRICE[t.id]=x;pUpd()}
-function pStep(k){const t=window.T1;if(!t)return;const p=tPrice(t),st=p>=100000?1000:100;PRICE[t.id]=Math.max(0,p+k*st);const e=$('#pIn');if(e)e.value=fmt(PRICE[t.id]);pUpd()}
+function pSet(v){const t=window.T1;if(!t||multi(t))return;const x=+String(v).replace(/[^0-9]/g,'');PRICE[t.id]=x;pUpd()}
+function pStep(k){const t=window.T1;if(!t||multi(t))return;const p=tPrice(t),st=p>=100000?1000:100;PRICE[t.id]=Math.max(0,p+k*st);const e=$('#pIn');if(e)e.value=fmt(PRICE[t.id]);pUpd()}
 function pUse(v){const t=window.T1;if(!t)return;PRICE[t.id]=v;const e=$('#pIn');if(e)e.value=fmt(v);pUpd();toast('Цена подставлена')}
-function pBars(t){const a=anAll()[String(t.id)],w=a&&a.stats&&a.stats.win_avg,pl=+t.amount||0,p=tPrice(t);if(!pl)return '<div id="pbars"></div>';
+function pBars(t){const a=anAll()[String(t.id)],w=a&&a.stats&&a.stats.win_avg&&!multi(t)?a.stats.win_avg:(a&&multi(t)?lotSel(t).reduce((s,l)=>{const x=lotAdv(t,l);return s+(x&&x.advice?x.advice:0)},0):0),pl=planSel(t),p=tPrice(t);if(!pl)return '<div id="pbars"></div>';
   const mx=Math.max(pl,w||0,p),bar=(l,v,c)=>`<div class="pb"><div><span>${l}</span><b>${v?fmt(v)+' сом':'—'}</b></div><div class="t"><i style="width:${v?Math.max(4,Math.round(v/mx*100)):0}%;background:${c}"></i></div></div>`;
-  return `<div id="pbars" class="card" style="margin-top:10px"><div class="n">Цены</div>${bar('План заказчика',pl,'var(--line2)')}${w?bar('Средняя цена победителя',w,'var(--acc)'):''}${bar('Ваша цена',p,'var(--hot)')}</div>`}
-function prepGo(){const t=window.T1;if(!t)return;const p=PRICE[t.id];
-  askText('Подготовить документы',(isOn()?'Компьютер сейчас сам откроет объявление и подготовит пакет':'Компьютер подготовит пакет, как только включится')+' по выбранным лотам'+(p?`, цена ${fmt(p)} сом (поделит по лотам)`:', цены — плановые')+'. Готовый пакет появится во вкладке «Пакеты». Что ещё учесть? (можно оставить пустым)','Например: срок поставки 10 дней',true,
-   x=>{add({type:'prepare',tid:t.id,t:Object.assign({},t,{_lots:undefined}),lots:(t._lots?lotState(t).sel:undefined),price:p||undefined,text:x+lotsText(t)});closeSh()})}
+  return `<div id="pbars" class="card" style="margin-top:10px"><div class="n">Цены</div>${bar('План заказчика',pl,'var(--line2)')}${w?bar(multi(t)?'Советуемая (как у победителей)':'Средняя цена победителя',w,'var(--acc)'):''}${bar('Ваша цена',p,'var(--hot)')}</div>`}
+function prepGo(){const t=window.T1;if(!t)return;const p=tPrice(t)||undefined;const lpx=multi(t)?Object.fromEntries(lotSel(t).map(l=>[l.num,lotPrice(t,l)])):undefined;
+  askText('Подготовить документы',(isOn()?'Компьютер сейчас сам откроет объявление и подготовит пакет':'Компьютер подготовит пакет, как только включится')+' по выбранным лотам'+(p?(lpx?`, цены по каждому лоту как вы поставили (всего ${fmt(p)} сом)`:`, цена ${fmt(p)} сом`):', цены — плановые')+'. Готовый пакет появится во вкладке «Пакеты». Что ещё учесть? (можно оставить пустым)','Например: срок поставки 10 дней',true,
+   x=>{add({type:'prepare',tid:t.id,t:Object.assign({},t,{_lots:undefined}),lots:(t._lots?lotState(t).sel:undefined),price:p,lot_prices:lpx,text:x+lotsText(t)});closeSh()})}
 function tdocs(t){const b=$('#tdocs');if(!b)return;const i=D.packs.findIndex(p=>p.id===t.id);
   if(i<0){b.innerHTML='<div class="card"><div class="n">Документов пока нет</div><div class="sub" style="margin-top:4px">После подготовки здесь будут заявка, ценовое предложение, анкета и ZIP-архив. Любой файл можно открыть, заменить исправленным или добавить свой.</div></div>';return}
   b.innerHTML=`<div class="card"><div class="n">Пакет готов</div><div class="sub" style="margin-top:4px">${esc(D.packs[i].date||'')}</div><button class="btn" style="width:100%;margin-top:10px" onclick="openPack(${i})">${ic('folder')}Открыть документы</button></div>`}
@@ -783,11 +805,13 @@ const anP=x=>x==null?'—':(x>0?'+':x<0?'−':'')+Math.abs(x)+'%';
 function AB(){return $('#anBody')||$('#shb')}
 function anHead(t){return `<div class="grab" onclick="closeSh()"></div><button class="btn g sm" onclick="anBack()">← Назад к тендеру</button><h3 style="margin-top:8px">Анализ</h3><div class="sub">${esc(t.name||'')}<br>${esc(t.org||'')}</div>`}
 function anBack(){const l=window.LASTOPEN;if(l)open1(l[0],l[1]);else closeSh()}
-async function anOpen(force){const t=window.T1;if(!t)return;const id=String(t.id);const c=anAll()[id];
+async function anOpen(force){const t=window.T1;if(!t)return;const id=String(t.id);
+  if(window.DETP&&!t._lots){AB().innerHTML='<div class="note">⏳ Загружаю лоты с портала…</div>';await Promise.race([window.DETP,new Promise(z=>setTimeout(z,8000))]);if(window.T1!==t)return}
+  const c=anAll()[id];if(c&&t._lots&&t._lots.length>1&&(c.lots||[]).length!==t._lots.length&&isOn())force=true;
   if(c&&!force){anShow(t,c,true);return}
   if(!isOn()){AB().innerHTML=(c?'':'<div class="note">Анализ считает компьютер: он смотрит итоги прошлых тендеров (цены, участников, победителей). Сейчас он не на связи — откройте анализ, когда он подключится.</div>');if(c)anShow(t,c,true);return}
   AB().innerHTML='<div class="note" id="anLog">⏳ Компьютер смотрит прошлые тендеры… Первый раз до 2 минут.</div>';
-  const body={force:!!force,tender:{id,name:t.name,org:t.org,amount:t.amount,number:t.number,deadline:t.deadline,source_name:t.source_name,lots:t.lots}};
+  const body={force:!!force,tender:{id,name:t.name,org:t.org,amount:t.amount,number:t.number,deadline:t.deadline,source_name:t.source_name,detail:t._lots?{lots:t._lots.map(l=>({number:l.num,name:l.name,amount:l.amount}))}:undefined}};
   let r=await pcRaw('POST','/api/analysis/'+encodeURIComponent(id),body);
   for(let i=0;i<200&&r&&r.busy;i++){const l=$('#anLog');if(l&&r.log)l.textContent='⏳ '+r.log;await new Promise(z=>setTimeout(z,1500));if(window.T1!==t)return;r=await pcRaw('GET','/api/analysis/'+encodeURIComponent(id))}
   if(window.T1!==t)return;
@@ -799,13 +823,12 @@ function anShow(t,a,cached){const S=a.stats||{},o=a.org||{},me=a.me||{};
   <div class="note ok" style="font-size:14px;line-height:1.5">${esc(a.summary||'')}</div>${pBars(t)}
   <div class="kpis"><div class="kpi"><small>Сумма победителя</small><b>${S.win_avg?fmt(S.win_avg)+' сом':'—'}</b></div><div class="kpi"><small>Ниже плановой</small><b>${anP(S.disc)}</b></div>
    <div class="kpi"><small>Участников обычно</small><b>${S.parts||'—'}</b></div><div class="kpi"><small>Тендеров у заказчика за год</small><b>${S.org_n||0}</b></div></div>
-  <div class="sect"><b>Цены по лотам</b></div><div class="card">${(a.lots||[]).map(l=>`<div style="padding:6px 0;border-top:1px solid var(--line)"><b>${esc(l.name)}</b><div class="sub">план ${fmt(l.plan)} · побеждают ${anP(l.disc)}${l.n?' ('+l.n+' лотов)':''}</div><div>Советуемая цена: <b>${l.advice?fmt(l.advice)+' сом':'—'}</b></div></div>`).join('')}</div>
   <div class="sect"><b>Кто участвует у заказчика</b></div><div class="card">${(a.companies||[]).slice(0,10).map(c=>row(`${c.me?'<b>Вы</b> · ':''}${esc(c.name)}<div class="sub">${c.on?'выигрывает: '+esc(c.on):''}</div>`,`${c.org_w} из ${c.org_n}<div class="sub">${c.pct==null?'':c.pct+'% · '}${anP(c.disc)}</div>`)).join('')||'<div class="sub">Нет данных</div>'}</div>
   <div class="sect"><b>Заказчик покупал за год</b></div><div class="card">${(o.cats||[]).map(c=>row(`${esc(c.name)}<div class="sub">${esc(c.top)}</div>`,`${c.n} раз<div class="sub">${fmt(c.sum)}</div>`)).join('')||'<div class="sub">Прошлых тендеров заказчика на Портале ЭГЗ нет</div>'}</div>
   <div class="sect"><b>Вы у этого заказчика</b></div><div class="card">${me.n?`Участвовали: <b>${me.n}</b>, выиграли: <b>${me.won}</b>`+(me.items||[]).map(x=>`<div class="sub" style="margin-top:4px">${x.won?'✓':'✗'} ${esc(x.date)} · ${esc(x.name)} — ${esc(x.res)}</div>`).join(''):'<div class="sub">Вашу компанию у этого заказчика программа не нашла</div>'}</div>
   <div class="sect"><b>Похожие прошедшие тендеры</b></div><div class="card">${(a.similar||[]).slice(0,10).map(x=>row(`<a href="#" onclick="event.preventDefault();openSite('${esc(x.url)}')">${esc(x.name)}</a><div class="sub">${esc(x.date)} · ${esc(x.org)}</div>`,`${x.winner?esc(x.winner)+'<div class="sub">'+fmt(x.price)+' сом</div>':'<span class="sub">итогов нет</span>'}`)).join('')||'<div class="sub">Не нашлось</div>'}</div>
   ${isOn()?'<button class="btn g" style="width:100%;margin-top:10px" onclick="anOpen(true)">'+ic('sync')+'Обновить анализ</button>':''}
-  <div class="sub" style="margin:10px 0 20px">${esc(a.source||'')}</div>`;const pc=$('#pcard');if(pc&&window.T1===t)pc.innerHTML=priceCard(t)}
+  <div class="sub" style="margin:10px 0 20px">${esc(a.source||'')}</div>`;const pc=$('#pcard');if(pc&&window.T1===t){pc.innerHTML=priceCard(t);pUpd();if(t._lots)drawLots(t)}}
 /* вскрытие и итоги — из копии данных компьютера (он проверяет сайты сам), без захода на сайты */
 /* вскрытие и итоги портала ЭГЗ — прямо с телефона (открытые данные портала) */
 async function loadEgzOpening(t){const id=egzId(t),box=$('#opBox');if(box)box.innerHTML='<div class="sub" style="margin:10px 0">⏳ Загружаю протокол вскрытия с портала…</div>';
@@ -876,12 +899,12 @@ async function loadDet(t){const id=egzId(t);let j=DCACHE[id];
   if(atts.length)h+=`<div class="card" style="cursor:default;margin:10px 0"><div class="n">📎 Файлы</div>${atts.map(a=>`<div style="border-top:1px solid #eee;padding:7px 0"><a href="#" onclick="event.preventDefault();dl(this,${esc(JSON.stringify(a.url))},${esc(JSON.stringify(a.name))})">📥 ${esc(a.name)}</a></div>`).join('')}</div>`;
   box.innerHTML=h;if(t._lots)drawLots(t)}
 /* лоты — как на компьютере: список строк, галочки (в каких участвуем), раскрыть подробности, убрать лишние */
-function lotState(t){let st;try{st=JSON.parse(localStorage.getItem('tb_lots_'+t.id)||'null')}catch(e){}return st||{sel:t._lots.map(l=>l.num),hid:[],open:[]}}
+function lotState(t){if(window._lotSt&&window._lotSt._id===t.id)return window._lotSt;let st;try{st=JSON.parse(localStorage.getItem('tb_lots_'+t.id)||'null')}catch(e){}return Object.assign(st||{sel:t._lots.map(l=>l.num),hid:[],open:[]},{_id:t.id})}
 function lotSave(t,st){try{localStorage.setItem('tb_lots_'+t.id,JSON.stringify(st))}catch(e){}window._lotSt=st}
 function lotAct(a,num){const t=window.T1;if(!t||!t._lots)return;const st=(window._lotSt&&window._lotSt._id===t.id)?window._lotSt:Object.assign(lotState(t),{_id:t.id});const tg=(arr,v)=>arr.includes(v)?arr.splice(arr.indexOf(v),1):arr.push(v);
   if(a==='sel')tg(st.sel,num);if(a==='open')tg(st.open,num);if(a==='hide'){tg(st.hid,num);st.sel=st.sel.filter(x=>x!==num)}
   if(a==='all')st.sel=t._lots.filter(l=>!st.hid.includes(l.num)).map(l=>l.num);if(a==='none')st.sel=[];if(a==='unhide')st.hid=[];
-  lotSave(t,st);drawLots(t)}
+  lotSave(t,st);drawLots(t);if(a==='sel'||a==='all'||a==='none'||a==='hide'){const pc=$('#pcard');if(pc)pc.innerHTML=priceCard(t);pUpd()}}
 function drawLots(t){const b=$('#lotsBox');if(!b)return;const st=window._lotSt&&window._lotSt._id===t.id?window._lotSt:Object.assign(lotState(t),{_id:t.id});window._lotSt=st;
   const vis=t._lots.filter(l=>!st.hid.includes(l.num)),sel=t._lots.filter(l=>st.sel.includes(l.num)),sum=sel.reduce((a,l)=>a+l.amount,0);
   b.innerHTML=`<div class="card" style="cursor:default;margin:10px 0;padding:12px 10px">
@@ -894,7 +917,7 @@ function drawLots(t){const b=$('#lotsBox');if(!b)return;const st=window._lotSt&&
         <div style="flex:1;min-width:0" onclick="lotAct('open','${esc(l.num)}')">
           <div style="font-size:12px;color:var(--mut,#7a8682)">${esc(l.num)}</div>
           <div style="font-weight:600;${op?'':'display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden'}">${esc(l.name)}</div>
-          <div class="sub">${l.amount?'<b>'+fmt(l.amount)+' сом</b>':''}${l.prods.length?' · '+(l.prods.length===1&&l.prods[0].qty?fmt(l.prods[0].qty)+' '+esc(l.prods[0].unit):l.prods.length+' поз.'):''} · <span style="color:var(--acc)">${op?'скрыть ▲':'подробнее ▼'}</span></div>
+          <div class="sub">${l.amount?'<b>'+fmt(l.amount)+' сом</b>':''}${(()=>{const a=lotAdv(t,l);if(!on||!a||!a.advice&&!(LP[t.id]||{})[l.num])return '';const p=lotPrice(t,l);return ` · <span style="color:var(--hot);font-weight:700" onclick="event.stopPropagation();ttab('an')">ваша ${fmt(p)}${l.amount?' (−'+Math.max(0,Math.round((1-p/l.amount)*100))+'%)':''}</span>`})()}${l.prods.length?' · '+(l.prods.length===1&&l.prods[0].qty?fmt(l.prods[0].qty)+' '+esc(l.prods[0].unit):l.prods.length+' поз.'):''} · <span style="color:var(--acc)">${op?'скрыть ▲':'подробнее ▼'}</span></div>
         </div>
         <button class="chip" title="Убрать лот" onclick="lotAct('hide','${esc(l.num)}')" style="flex:0 0 auto;padding:4px 9px">✕</button>
       </div>
