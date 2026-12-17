@@ -3868,6 +3868,72 @@ def errors_clear():
     return jsonify(ok=True)
 
 
+# ------------------------------------------------------------------ MCP: Claude пользуется программой
+def _mcp_cmd():
+    py = sys.executable
+    if os.path.basename(py).lower() == "pythonw.exe":
+        py = os.path.join(os.path.dirname(py), "python.exe")
+    return py, os.path.join(os.path.dirname(os.path.abspath(__file__)), "mcp_server.py")
+
+
+def _claude_cfg_paths():
+    """Где Claude Desktop хранит настройки: обычная установка и установка из Microsoft Store (MSIX)."""
+    out = []
+    ad, la = os.environ.get("APPDATA", ""), os.environ.get("LOCALAPPDATA", "")
+    pk = os.path.join(la, "Packages")
+    if la and os.path.isdir(pk):
+        for d in os.listdir(pk):
+            if d.lower().startswith("claude_"):
+                out.append(os.path.join(pk, d, "LocalCache", "Roaming", "Claude", "claude_desktop_config.json"))
+    if ad and (os.path.isdir(os.path.join(ad, "Claude")) or not out):
+        out.append(os.path.join(ad, "Claude", "claude_desktop_config.json"))
+    return out
+
+
+@app.get("/api/mcp")
+def mcp_info():
+    py, srv = _mcp_cmd()
+    entry = {"command": py, "args": ["-I", srv]}
+    done = []
+    for f in _claude_cfg_paths():
+        try:
+            if (json.load(open(f, encoding="utf-8")).get("mcpServers") or {}).get("tenderbot"):
+                done.append(f)
+        except Exception:
+            pass
+    return jsonify(entry=entry, json=json.dumps({"mcpServers": {"tenderbot": entry}}, ensure_ascii=False, indent=2),
+                   code=f'claude mcp add tenderbot --scope user -- "{py}" -I "{srv}"', installed=done)
+
+
+@app.post("/api/mcp/install")
+def mcp_install():
+    """Добавить TenderBot в настройки Claude Desktop (остальные настройки не трогаем, старый файл — в .bak)."""
+    if PH[0] is not None and PH[0].is_remote(request):
+        return jsonify(error="Только на компьютере"), 403
+    py, srv = _mcp_cmd()
+    entry = {"command": py, "args": ["-I", srv]}
+    written, errs = [], []
+    for f in _claude_cfg_paths():
+        try:
+            cfg = {}
+            if os.path.exists(f):
+                raw = open(f, encoding="utf-8").read()
+                cfg = json.loads(raw) if raw.strip() else {}
+                shutil.copy2(f, f + ".bak")
+            cfg.setdefault("mcpServers", {})["tenderbot"] = entry
+            os.makedirs(os.path.dirname(f), exist_ok=True)
+            tmp = f + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as fh:
+                json.dump(cfg, fh, ensure_ascii=False, indent=2)
+            os.replace(tmp, f)
+            written.append(f)
+        except Exception as e:
+            errs.append(f"{f}: {e}")
+    if not written:
+        return jsonify(error="Не получилось записать настройки Claude: " + "; ".join(errs)), 500
+    return jsonify(ok=True, files=written, errors=errs)
+
+
 @app.get("/api/errors/file")
 def errors_file():
     """Журнал ошибок текстовым файлом (UTF-8 с BOM — Блокнот откроет кириллицу)."""
