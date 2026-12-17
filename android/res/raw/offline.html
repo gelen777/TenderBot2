@@ -40,8 +40,13 @@ textarea{width:100%;font:inherit;padding:10px 12px;border:1px solid var(--line);
 .toast{position:fixed;left:50%;bottom:78px;transform:translateX(-50%);background:#17231f;color:#fff;padding:9px 14px;border-radius:10px;font-size:14px;opacity:0;transition:.2s;pointer-events:none;z-index:20;max-width:90%}
 .toast.on{opacity:1}
 .more{display:block;margin:12px auto 0}
+#acc{position:fixed;inset:0;z-index:30;background:#14201c;display:none;align-items:center;justify-content:center;padding:16px}#acc.on{display:flex}
+#acc>div{background:var(--card);color:var(--ink);border-radius:16px;padding:26px 22px;width:100%;max-width:380px}
+#acc h2{margin:0;text-align:center;font-size:24px}#acc h2 span{color:var(--acc)}#acc label{display:block;font-size:13px;font-weight:600;color:var(--mut);margin:12px 0 5px}
+#acc input{width:100%;font:inherit;font-size:17px;padding:12px;border:1.5px solid #c9d1ca;border-radius:10px;background:var(--card);color:var(--ink)}
+#acc .btn{width:100%;margin-top:14px}#accE{color:var(--red);font-size:14px;min-height:18px;margin-top:8px}
 </style></head><body>
-<header><div class="hb"><b>Tender<span>Bot</span></b><span style="display:flex;gap:6px"><span id="hbBtn"><button class="btn w sm" onclick="TB.retry()">↻ Подключиться</button></span> <button class="btn sm" style="background:#24332e" title="Подключить заново: QR, код, адрес" onclick="TB.setup()">⚙</button></span></div>
+<header><div class="hb"><b>Tender<span>Bot</span></b><span style="display:flex;gap:6px"><span id="hbBtn"><button class="btn w sm" onclick="TB.retry()">↻ Подключиться</button></span> <button class="btn sm" style="background:#24332e" title="Аккаунт" onclick="accSheet()">👤</button><button class="btn sm" style="background:#24332e" title="Подключить заново: QR, код, адрес" onclick="TB.setup()">⚙</button></span></div>
 <div class="st" id="st"></div></header>
 <main id="main"></main>
 <nav id="nav"><button data-t="list"><i>🔍</i>Объявления</button><button data-t="fav"><i>⭐</i>Избранное</button><button data-t="finds"><i>🤖</i>Находки</button><button data-t="packs"><i>📁</i>Пакеты</button><button data-t="cmd"><i>📝</i>Указания</button></nav>
@@ -51,6 +56,11 @@ textarea{width:100%;font:inherit;padding:10px 12px;border:1px solid var(--line);
   <textarea id="askX" style="width:100%;min-height:90px;font:inherit;padding:10px;border:1px solid var(--line);border-radius:10px;box-sizing:border-box"></textarea>
   <div style="display:flex;gap:8px;margin-top:10px"><button class="btn g" style="flex:1" onclick="$('#ask').classList.remove('on')">Отмена</button><button class="btn" style="flex:1" id="askOk">Отправить на компьютер</button></div></div></div>
 <div class="toast" id="toast"></div>
+<div id="acc"><div><h2>Tender<span>Bot</span></h2><div class="sub" style="text-align:center;margin-top:4px">Вход в аккаунт</div>
+  <form onsubmit="accGo(event)"><label for="accL">Логин</label><input id="accL" autocomplete="username" autocapitalize="off" spellcheck="false">
+  <label for="accP">Пароль</label><input id="accP" type="password" autocomplete="current-password">
+  <div id="accE"></div><button class="btn" id="accB">Войти</button></form>
+  <div class="sub" style="margin-top:12px;text-align:center">Логин и пароль — те же, что в программе на компьютере. Войдите в один аккаунт на телефоне и компьютере — они найдут друг друга сами, без QR-кода.</div></div></div>
 <script>
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -565,6 +575,18 @@ function closeSh(){$('#sh').classList.remove('on')}
 function sendCmd(){const v=$('#cmd').value.trim();if(!v){toast('Напишите указание');return}add({type:'note',text:v})}
 document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>{TAB=b.dataset.t;render()});
 load();render();
+/* вход в аккаунт: без него приложение не работает; тот же аккаунт на ПК — связь с компьютером сама */
+function accCheck(){let a={};try{a=JSON.parse(TB.accStatus())}catch(e){}
+  if(a.ok){$('#acc').classList.remove('on');window.ACC=a;return true}
+  $('#accE').textContent=a.msg||'';$('#acc').classList.add('on');return false}
+function accGo(ev){ev.preventDefault();const b=$('#accB');b.disabled=true;b.textContent='Проверяю…';$('#accE').textContent='';
+  const id='a'+(++cbn);CB[id]=txt=>{let j={};try{j=JSON.parse(txt)}catch(e){}b.disabled=false;b.textContent='Войти';
+    if(j.ok){$('#accP').value='';accCheck();toast('Вы вошли как '+j.login+'. Ищу компьютер…');TB.retry()}else{$('#accE').textContent=j.error||j.msg||'Не удалось войти';$('#accP').select()}};
+  TB.accLogin($('#accL').value,$('#accP').value,id)}
+function accSheet(){const a=window.ACC||{};$('#shb').innerHTML=`<h3>Аккаунт</h3><div class="kv"><span>Логин</span><b>${esc(a.login||'—')}</b><span>Проверен</span><span>${esc(a.checked||'—')}</span><span>Без интернета</span><span>ещё ${esc(a.days_left??'—')} дн.</span></div>
+  <div class="sub">Компьютер, вошедший в этот же аккаунт, находится сам — по Wi-Fi или через интернет.</div>
+  <div class="acts"><button class="btn g" onclick="closeSh();TB.retry()">↻ Найти компьютер</button><button class="btn g" style="color:var(--red);border-color:var(--red)" onclick="TB.accLogout()">Выйти из аккаунта</button></div>`;$('#sh').classList.add('on')}
+if(window.TB&&TB.accStatus){accCheck();setInterval(accCheck,600000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)accCheck()})}
 
 /* если экран всё-таки сдвинулся вбок — вернуть */
 addEventListener('scroll',()=>{if(scrollX)scrollTo(0,scrollY)},{passive:true});

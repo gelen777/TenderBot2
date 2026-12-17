@@ -161,9 +161,15 @@ class PhoneAccess:
         return request.remote_addr or "?"
 
 
+    extra_token = None   # ключ телефона того же аккаунта (задаёт server.py)
+
     def authorized(self, request) -> bool:
+        got = request.cookies.get(COOKIE, "")
         tok = self.cfg.get("token")
-        return bool(tok) and secrets.compare_digest(request.cookies.get(COOKIE, ""), tok)
+        if tok and got and secrets.compare_digest(got, tok):
+            return True
+        acc = self.extra_token() if self.extra_token else ""
+        return bool(acc) and bool(got) and secrets.compare_digest(got, acc)
 
     def try_code(self, request, code: str) -> bool:
         ip = self._key(request)

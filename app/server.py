@@ -278,6 +278,7 @@ PH: list = [None]
 def phone_access():
     if PH[0] is None:
         PH[0] = phone.PhoneAccess(app, DATA)
+        PH[0].extra_token = ACC.phone_token
     return PH[0]
 
 
@@ -352,6 +353,54 @@ def _beacon_push(url):
         return False
 
 
+def _acc_beacon_push():
+    """Маяк аккаунта: телефон, вошедший в тот же аккаунт, находит компьютер сам (без QR и кода).
+    Адреса подписаны секретом аккаунта; без ключа телефона они ничего не открывают."""
+    try:
+        topic = ACC.beacon_topic()
+        ph = phone_access()
+        if not topic or not ph.enabled or not ACC.active():
+            return False
+        url, lan, t = _inet_url(), ph.lan_urls(), int(time.time())
+        msg = {"url": url, "lan": lan, "t": t, "sig": ACC.sign(f"{url}|{','.join(lan)}|{t}")}
+        return requests.post(f"{BEACON_HOST}/{topic}", data=json.dumps(msg).encode(), headers={"Cache": "yes"}, timeout=15).ok
+    except Exception:
+        return False
+
+
+def _acc_link_up():
+    """После входа в аккаунт: включаем доступ телефона (Wi-Fi и через интернет) и публикуем адреса в маяк аккаунта."""
+    try:
+        ph = phone_access()
+        if not ACC.active() or ph.cfg.get("acc_link") is False:
+            return
+        if not ph.enabled:
+            ph.start()
+        if not ph.cfg.get("inet"):
+            ph.set_opt(inet=True)
+        _inet_apply()
+        _acc_beacon_push()
+    except Exception:
+        errlog.exc(source="Связь с телефоном через аккаунт", cat="phone", level="warn")
+
+
+def _acc_beacon_loop():
+    """Раз в 10 минут проверяем адреса: изменились — сразу в маяк, иначе повторяем раз в 6 часов."""
+    time.sleep(15)
+    _acc_link_up()
+    last, sent = None, 0.0
+    while True:
+        try:
+            ph = phone_access()
+            cur = (_inet_url(), tuple(ph.lan_urls()), ACC.beacon_topic())
+            if ACC.active() and ph.enabled and (cur != last or time.time() - sent > 6 * 3600):
+                if _acc_beacon_push():
+                    last, sent = cur, time.time()
+        except Exception:
+            pass
+        time.sleep(600)
+
+
 def _beacon_loop():
     """Маяк хранит сообщения ~12 часов — повторяем текущий адрес каждые 6 часов."""
     while True:
@@ -367,6 +416,7 @@ def _beacon_loop():
 def _inet_new_url(url):
     ph = phone_access()
     threading.Thread(target=_beacon_push, args=(url,), daemon=True).start()
+    threading.Thread(target=_acc_beacon_push, daemon=True).start()
     pushed = _relay_push(url)
     last = ph.cfg.get("last_inet_url")
     ph.set_opt(last_inet_url=url)
@@ -478,6 +528,7 @@ def account_login():
     ok, err = ACC.login(b.get("login", ""), b.get("password", ""))
     if not ok:
         return jsonify(ok=False, error=err), 400
+    threading.Thread(target=_acc_link_up, daemon=True).start()
     return jsonify(ACC.status())
 
 
@@ -676,8 +727,11 @@ def phone_set():
         b = request.json or {}
         if act == "enable":
             ph.start()
+            ph.set_opt(acc_link=True)
+            threading.Thread(target=_acc_beacon_push, daemon=True).start()
         elif act == "disable":
             ph.stop()
+            ph.set_opt(acc_link=False)   # выключили сами — не включать снова при входе в аккаунт
         elif act == "newcode":
             ph.new_code()
         elif act == "inet_on":
@@ -4885,6 +4939,7 @@ def main():
     threading.Thread(target=_trash_purge, daemon=True).start()
     threading.Thread(target=results_loop, daemon=True).start()
     threading.Thread(target=_beacon_loop, daemon=True).start()
+    threading.Thread(target=_acc_beacon_loop, daemon=True).start()
     threading.Thread(target=update_loop, daemon=True).start()
     threading.Thread(target=_awake_loop, daemon=True).start()
     threading.Thread(target=license_loop, daemon=True).start()

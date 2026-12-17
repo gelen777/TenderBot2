@@ -40,7 +40,40 @@ final class Link {
 
     static boolean configured(Context c) {
         SharedPreferences p = prefs(c);
-        return !p.getString("lan", "").isEmpty() || !p.getString("inet", "").isEmpty();
+        return !p.getString("lan", "").isEmpty() || !p.getString("inet", "").isEmpty() || !Account.lk(c).isEmpty();
+    }
+
+    /** Маяк аккаунта: компьютер, вошедший в тот же аккаунт, публикует свои адреса (подпись — секретом аккаунта).
+     *  Телефон берёт оттуда адреса и ключ доступа — без QR-кода и кода. true — адреса обновлены. */
+    static boolean accountBeacon(Context c) {
+        try {
+            String topic = Account.topic(c), lk = Account.lk(c);
+            if (topic.isEmpty()) return false;
+            String s = getRaw("https://ntfy.sh/" + topic + "/json?poll=1&since=72h", 10000);
+            if (s == null) return false;
+            JSONObject best = null; long bestT = 0;
+            for (String line : s.split("\n")) {
+                try {
+                    JSONObject ev = new JSONObject(line);
+                    if (!"message".equals(ev.optString("event"))) continue;
+                    JSONObject m = new JSONObject(ev.optString("message"));
+                    JSONArray lan = m.optJSONArray("lan");
+                    StringBuilder ls = new StringBuilder();
+                    for (int i = 0; lan != null && i < lan.length(); i++) { if (i > 0) ls.append(','); ls.append(lan.optString(i)); }
+                    long t = m.optLong("t");
+                    if (!Account.hmac(lk, m.optString("url") + "|" + ls + "|" + t).equals(m.optString("sig"))) continue;
+                    if (t > bestT) { best = m; bestT = t; }
+                } catch (Exception ignored) { }
+            }
+            if (best == null) return false;
+            SharedPreferences.Editor e = prefs(c).edit().putString("token", Account.phoneToken(c));
+            String url = best.optString("url");
+            if (url.startsWith("https://")) e.putString("inet", url);
+            JSONArray lan = best.optJSONArray("lan");
+            if (lan != null && lan.length() > 0 && lan.optString(0).startsWith("http://")) e.putString("lan", lan.optString(0));
+            e.apply();
+            return true;
+        } catch (Exception e) { return false; }
     }
 
     static String get(String url, String token, int timeoutMs) {
@@ -164,6 +197,7 @@ final class Link {
     /** Найти рабочий адрес. null — компьютер недоступен ни одним путём. */
     static String pick(Context c) {
         SharedPreferences p = prefs(c);
+        if (p.getString("lan", "").isEmpty() && p.getString("inet", "").isEmpty()) accountBeacon(c);   // первый запуск: адреса — из аккаунта
         String lan = p.getString("lan", ""), inet = p.getString("inet", "");
         if (alive(lan, 1500)) {
             refresh(c, lan);
@@ -188,6 +222,11 @@ final class Link {
             refresh(c, lan);
             p.edit().putString("via", "wifi").apply();
             return lan;
+        }
+        if (accountBeacon(c)) {   // адреса компьютера через аккаунт
+            String l2 = p.getString("lan", ""), i2 = p.getString("inet", "");
+            if (alive(l2, 2500)) { p.edit().putString("via", "wifi").apply(); return l2; }
+            if (alive(i2, 8000)) { p.edit().putString("via", "inet").apply(); return i2; }
         }
         return null;
     }

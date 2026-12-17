@@ -2163,7 +2163,7 @@ document.addEventListener('input',e=>{if(e.target.id==='lkHue')setLook('hue',+e.
 document.addEventListener('click',e=>{const b=e.target.closest('.seg[data-k] button');if(b){setLook(b.closest('.seg').dataset.k,b.dataset.v);return}
   const q=e.target.closest('#lkQuick button');if(q){const h=+q.dataset.h;setLook('hue',h)}});
 if(window.matchMedia)matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',()=>{if(curLook().mode==='auto')applyLook()});
-async function loadAcc(){try{const a=await api('/api/account');$('#accLogin').textContent=a.name?a.name+' ('+a.login+')':(a.login||'—');$('#accInfo').textContent=a.ok?('Аккаунт проверен '+(a.checked||'')+'. Без интернета программа работает ещё '+a.offline_days_left+' дн.'):(a.msg||'')}catch(e){}}
+async function loadAcc(){try{const a=await api('/api/account');$('#accLogin').textContent=a.name?a.name+' ('+a.login+')':(a.login||'—');$('#accInfo').textContent=a.ok?('Аккаунт проверен '+(a.checked||'')+'. Без интернета программа работает ещё '+a.offline_days_left+' дн.'):(a.msg||'');if(a.ok)$('#accInfo').textContent+=' Телефон с этим же аккаунтом подключается к компьютеру сам — без QR-кода.'}catch(e){}}
 async function accLogout(){if(!confirm('Выйти из аккаунта? Чтобы снова пользоваться программой, понадобятся логин и пароль.'))return;await api('/api/account/logout',{});location.href='/login'}
 async function loadSettingsPage(){applyLook();loadAcc();
   const st=await api('/api/status');const l=st.lic||{};$('#licTile').textContent=l.state==='free'?'сейчас бесплатно':(licBadge(l)||'оплата картой');

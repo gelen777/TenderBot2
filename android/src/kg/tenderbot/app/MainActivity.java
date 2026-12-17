@@ -79,9 +79,10 @@ public class MainActivity extends Activity {
         Poller.schedule(this);
         pendingTid = getIntent() != null ? getIntent().getStringExtra("tid") : null;
         Uri data = getIntent() != null ? getIntent().getData() : null;
+        if (!Account.ok(this)) { showLocal(); return; }   // сначала вход в аккаунт (экран входа — в телефонном виде)
         if (data != null && data.getPath() != null && data.getPath().startsWith("/m/connect")) pairWith(data);
         else if (Link.configured(this)) connect();
-        else showSetup(null);
+        else showLocal();
     }
 
     /** Подключение по ссылке из QR-кода. */
@@ -100,6 +101,7 @@ public class MainActivity extends Activity {
 
     /** Выбираем путь: Wi-Fi или интернет. */
     private void connect() {
+        if (!Account.ok(this)) { showLocal(); return; }
         showWait("Подключаюсь к компьютеру…");
         new Thread(new Runnable() { @Override public void run() {
             final String b = Link.pick(getApplicationContext());
@@ -703,6 +705,21 @@ public class MainActivity extends Activity {
                 runOnUiThread(new Runnable() { @Override public void run() { if (web != null && local) web.evaluateJavascript(js, null); } });
             } }).start();
         }
+        /** Аккаунт: состояние (сразу), вход (ответ — в window.__cb), выход. */
+        @JavascriptInterface public String accStatus() { return Account.status(getApplicationContext()).toString(); }
+        @JavascriptInterface public void accLogin(final String login, final String password, final String id) {
+            new Thread(new Runnable() { @Override public void run() {
+                String err = Account.login(getApplicationContext(), login, password), res;
+                try { res = err.isEmpty() ? Account.status(getApplicationContext()).toString() : new org.json.JSONObject().put("ok", false).put("error", err).toString(); }
+                catch (Exception e) { res = "{\"ok\":false}"; }
+                final String js = "window.__cb(" + org.json.JSONObject.quote(id) + "," + org.json.JSONObject.quote(res) + ")";
+                runOnUiThread(new Runnable() { @Override public void run() { if (web != null && local) web.evaluateJavascript(js, null); } });
+            } }).start();
+        }
+        @JavascriptInterface public void accLogout() {
+            Account.logout(getApplicationContext());
+            runOnUiThread(new Runnable() { @Override public void run() { onlineBase = null; showLocal(); } });
+        }
         @JavascriptInterface public void retry() {
             runOnUiThread(new Runnable() { @Override public void run() { retried = false; showingError = false; connect(); } });
         }
@@ -918,6 +935,7 @@ public class MainActivity extends Activity {
     private void watchForPc() {
         root.postDelayed(new Runnable() { @Override public void run() {
             if (!local || isFinishing()) return;
+            if (!Account.ok(getApplicationContext())) { watchForPc(); return; }   // без входа в аккаунт компьютер не ищем
             if (onlineBase != null) {   // на связи: раз в минуту свежие данные и отправка указаний
                 syncNow();
                 watchForPc();

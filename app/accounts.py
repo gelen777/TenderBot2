@@ -62,6 +62,11 @@ def norm_login(s: str) -> str:
     return (s or "").strip().lower()
 
 
+def link_key(password: str, login: str) -> str:
+    """Общий секрет телефона и компьютера одного аккаунта. Считается из пароля при входе, в открытом списке его нет."""
+    return hmac.new(password.encode("utf-8"), ("tenderbot-link:" + norm_login(login)).encode("utf-8"), hashlib.sha256).hexdigest()
+
+
 def login_id(s: str) -> str:
     """В открытом списке логины не хранятся — только их хэш."""
     return hashlib.sha256(("tenderbot:" + norm_login(s)).encode("utf-8")).hexdigest()[:32]
@@ -159,7 +164,7 @@ class Accounts:
         if a.get("disabled"):
             return False, "Этот аккаунт отключён. Свяжитесь с тем, кто его выдал."
         self._write(self.f_session, {"login": norm_login(login), "since": time.time(),
-                                     "pw": a["hash"][:16]})
+                                     "pw": a["hash"][:16], "lk": link_key(password, login)})
         return True, ""
 
     def logout(self):
@@ -176,6 +181,9 @@ class Accounts:
         s = self.session()
         if not s.get("login"):
             return {"ok": False, "reason": "login"}
+        if not s.get("lk"):   # вошли в 1.29.0 — нужен повторный вход, чтобы связать телефон через аккаунт
+            return {"ok": False, "reason": "login",
+                    "msg": "Войдите ещё раз: теперь телефон и компьютер связываются через аккаунт."}
         doc, checked = self._list()
         if time.time() - checked > REFRESH_SEC:
             threading.Thread(target=self.refresh, daemon=True).start()
@@ -196,6 +204,22 @@ class Accounts:
         return {"ok": True, "login": s["login"],
                 "checked": time.strftime("%d.%m.%Y %H:%M", time.localtime(checked)),
                 "offline_days_left": max(0, round(OFFLINE_DAYS - age / 86400, 1))}
+
+    # ---- связь телефона и компьютера через аккаунт
+    def _lk(self) -> str:
+        return self.session().get("lk", "")
+
+    def phone_token(self) -> str:
+        """Ключ доступа телефона этого аккаунта к компьютеру (вместо кода/QR)."""
+        lk = self._lk()
+        return hmac.new(lk.encode(), b"phone-token", hashlib.sha256).hexdigest() if lk else ""
+
+    def beacon_topic(self) -> str:
+        lk = self._lk()
+        return ("tb-acc-" + hashlib.sha256(("topic:" + lk).encode()).hexdigest()[:28]) if lk else ""
+
+    def sign(self, msg: str) -> str:
+        return hmac.new(self._lk().encode(), msg.encode("utf-8"), hashlib.sha256).hexdigest()
 
     def active(self) -> bool:
         return bool(self.status().get("ok"))
