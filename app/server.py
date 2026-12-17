@@ -804,7 +804,10 @@ def icon():
 # ---------------------------------------------------------------- страницы
 @app.route("/")
 def index():
-    return send_from_directory(app.static_folder, "index.html")
+    # без кэша: после обновления окно программы сразу показывает новый интерфейс, а не сохранённую старую страницу
+    r = send_from_directory(app.static_folder, "index.html", max_age=0)
+    r.headers["Cache-Control"] = "no-store, must-revalidate"
+    return r
 
 
 @app.get("/api/settings")
