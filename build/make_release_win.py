@@ -59,8 +59,12 @@ def build_apk(ver):
         glob.glob(os.path.join(w, "gen", "kg", "tenderbot", "app", "R.java"))
     run([os.path.join(jdk, "bin", "javac.exe"), "-encoding", "UTF-8", "--release", "8", "-nowarn",
          "-classpath", jar, "-d", os.path.join(w, "classes")] + srcs, env=env)
-    classes = glob.glob(os.path.join(w, "classes", "**", "*.class"), recursive=True)
-    run([os.path.join(bt, "d8.bat"), "--release", "--min-api", "21", "--lib", jar, "--output", w] + classes, env=env)
+    cjar = os.path.join(w, "classes.jar")   # одним архивом: список файлов не влезает в командную строку Windows
+    import zipfile
+    with zipfile.ZipFile(cjar, "w") as z:
+        for f in glob.glob(os.path.join(w, "classes", "**", "*.class"), recursive=True):
+            z.write(f, os.path.relpath(f, os.path.join(w, "classes")).replace(os.sep, "/"))
+    run([os.path.join(bt, "d8.bat"), "--release", "--min-api", "21", "--lib", jar, "--output", w, cjar], env=env)
     un = os.path.join(w, "app.unaligned.apk")
     run([aapt, "package", "-f", "-M", man, "-S", os.path.join(a, "res"), "-I", jar, "-F", un])
     run([aapt, "add", "app.unaligned.apk", "classes.dex"], cwd=w, stdout=subprocess.DEVNULL)
