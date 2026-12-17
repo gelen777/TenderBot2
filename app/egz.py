@@ -94,7 +94,7 @@ _CA = []
 
 def ca_bundle():
     """Сертификат портала выдан Sectigo R36 — его корня (R46) нет в старых списках, и обычный запрос падает
-    «unable to get local issuer». Добавляем к обычному списку (certifi) вшитые корни из списка Mozilla (portal_ca.pem).
+    «unable to get local issuer». Добавляем к обычному списку (certifi) вшитые корни из списка Mozilla (portal_roots.crt).
     Проверка сертификата при этом не отключается."""
     if _CA:
         return _CA[0]
@@ -103,7 +103,7 @@ def ca_bundle():
     try:
         import certifi
         base = open(certifi.where(), "rb").read()
-        extra = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "portal_ca.pem"), "rb").read()
+        extra = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "portal_roots.crt"), "rb").read()
         f = os.path.join(tempfile.gettempdir(), "tenderbot_ca.pem")
         with open(f, "wb") as fh:
             fh.write(base + b"\n" + extra)
