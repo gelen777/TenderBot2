@@ -533,13 +533,15 @@ async function tkLive(q){TK_DIAG='';const my=LIVE;my.busy++;drawLive();const bas
   }catch(e){err=String(e)}
   my.busy--;if(LIVE!==my)return;
   const all=rows.length;rows=rows.filter(r=>!isOpened(r)&&(!r.status||/при[её]м/i.test(r.status)));
-  if(err)my.err.push(`<b>Tenders.kg:</b> не получилось — ${esc(err)}.`);
+  if(err)my.err.push(`<b>Tenders.kg:</b> не получилось — ${esc(niceErr(err))}.`);
   else if(!all&&TK_DIAG){const li=/вход/.test(TK_DIAG);const i=sites().findIndex(x=>x.kind==='tenderskg');
     my.err.push(`<b>Tenders.kg:</b> ${li?'сайт не пускает без входа. Войдите один раз своим логином — дальше телефон будет искать под вашим аккаунтом.':'сайт ответил страницей без списка объявлений.'}
       ${li&&i>=0?`<button class="btn sm" style="width:100%;margin-top:8px" onclick="siteLogin(${i})">🔑 Войти в Tenders.kg</button>`:''}
       <a href="#" onclick="event.preventDefault();openSite('${base}Announcements_list.php?orderby=dPublishDate&qs=${encodeURIComponent(q)}')">Открыть поиск в браузере</a><div class="sub" style="font-size:11px;word-break:break-word">Подробно: ${esc(TK_DIAG)}</div>`)}
   else if(all&&!rows.length)my.err.push(`<b>Tenders.kg:</b> нашлось ${all}, но все уже закрыты или вскрыты.`);
   my.src.tk=addItems(my,rows).length;drawLive()}
+function niceErr(e){e=String(e||'');return /Failed to fetch|NetworkError|ERR_INTERNET|ERR_NAME|ERR_CONNECTION/i.test(e)?'нет связи с сайтом (пробовали 2 раза) — проверьте интернет на телефоне и повторите поиск'
+  :/полей ввода: 0|страница «»/.test(e)?'сайт открылся пустой страницей (пробовали 2 раза) — он сейчас не отвечает или слабый интернет; повторите поиск позже':e}
 function hostOf(u){try{return new URL(u).host.replace(/^www\./,'')}catch(e){return ''}}
 /* старые порталы (popp, JSF): поиск в невидимом браузере телефона — как вы на сайте: поле поиска → «Найти» → таблица (до 4 страниц) */
 function poppCall(host,script,collect){return new Promise(res=>{const id='p'+(++cbn);CB[id]=res;TB.popp(host,script,collect,id)})}
@@ -568,7 +570,7 @@ async function poppLive(host,name,q){const my=LIVE;my.busy++;drawLive();
   let html='';try{html=await poppCall(host,script,collect)}catch(e){html=JSON.stringify({error:String(e)})}
   my.busy--;if(LIVE!==my)return;
   if(/^\{"error"/.test(html)){let e='';try{e=JSON.parse(html).error}catch(x){e=html}
-    my.err.push(`<b>${esc(name)}:</b> не получилось — ${esc(e)}. <a href="#" onclick="event.preventDefault();openSite('https://${host}/popp/view/order/list.xhtml')">Открыть сайт</a>`);drawLive();return}
+    my.err.push(`<b>${esc(name)}:</b> не получилось — ${esc(niceErr(e))}. <a href="#" onclick="event.preventDefault();openSite('https://${host}/popp/view/order/list.xhtml')">Открыть сайт</a>`);drawLive();return}
   const seen=new Set();const rows=[];const pages=html.split('<!--tbpage-->');
   pages.forEach(h=>poppParse(h,host,name).forEach(r=>{if(!seen.has(r.id)){seen.add(r.id);rows.push(r)}}));
   const first=poppParse(pages[0],host,name).map(r=>r.id.split(':').pop()).slice(0,15);if(first.length){my.newMark[host]=first;my.done[host]=1}
