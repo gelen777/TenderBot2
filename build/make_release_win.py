@@ -78,9 +78,12 @@ def build_apk(ver):
 
 
 def build_update(ver):
-    upd = os.path.join(B, "upd")
-    shutil.rmtree(upd, ignore_errors=True)
+    nw = os.path.join(WORK, "nsis")            # makensis тоже собираем по пути латиницей
+    shutil.rmtree(nw, ignore_errors=True)
+    upd = os.path.join(nw, "upd")
     os.makedirs(upd)
+    for f in ("update.nsi", "TenderBot.ico"):
+        shutil.copy2(os.path.join(B, f), nw)
     data = subprocess.run(["git", "-C", ROOT, "archive", "--format=tar", "HEAD", "app"], check=True,
                           capture_output=True).stdout
     with tarfile.open(fileobj=io.BytesIO(data)) as t:
@@ -93,10 +96,10 @@ def build_update(ver):
     if got != ver:
         sys.exit(f"В коммите версия {got}, а в app/version.txt — {ver}. Сначала закоммитьте.")
     nsis = one("nsis-3*")
-    run([os.path.join(nsis, "makensis.exe"), "/V2", f"/DVER={ver}", "update.nsi"], cwd=B)
+    run([os.path.join(nsis, "makensis.exe"), "/V2", f"/DVER={ver}", "update.nsi"], cwd=nw)
     exe = os.path.join(OUT, f"TenderBot_Update_{ver}.exe")
-    shutil.move(os.path.join(B, "TenderBot_Update.exe"), exe)
-    shutil.rmtree(upd, ignore_errors=True)
+    shutil.move(os.path.join(nw, "TenderBot_Update.exe"), exe)
+    shutil.rmtree(nw, ignore_errors=True)
     return exe
 
 
