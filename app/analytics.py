@@ -307,7 +307,8 @@ def analyze(tender: dict, data_dir: str, mine: list, say=lambda m: None) -> dict
             plan = items[i]["total"]
             for p in parts(i):
                 k = key(p["n"])
-                c = comp.setdefault(k, {"name": p["n"], "org_n": 0, "org_w": 0, "sim_n": 0, "sim_w": 0, "r": [], "on": {}, "me": results.is_me(p["n"], mine)})
+                c = comp.setdefault(k, {"name": p["n"], "org_n": 0, "org_w": 0, "sim_n": 0, "sim_w": 0, "r": [], "on": {}, "me": results.is_me(p["n"], mine), "inn": ""})
+                c["inn"] = c["inn"] or p.get("inn") or ""
                 c[scope + "_n"] += 1
                 if k in winners:
                     c[scope + "_w"] += 1
@@ -323,7 +324,7 @@ def analyze(tender: dict, data_dir: str, mine: list, say=lambda m: None) -> dict
         companies.append({"name": short_name(c["name"]), "org_n": c["org_n"], "org_w": c["org_w"],
                           "pct": round(100 * c["org_w"] / c["org_n"]) if c["org_n"] else None,
                           "disc": _pct(_median(c["r"])), "on": ", ".join(k for k, _ in sorted(c["on"].items(), key=lambda z: -z[1])[:3]),
-                          "sim_n": c["sim_n"], "sim_w": c["sim_w"], "me": c["me"]})
+                          "sim_n": c["sim_n"], "sim_w": c["sim_w"], "me": c["me"], "inn": c["inn"]})
     companies.sort(key=lambda c: (-c["org_n"], -c["org_w"]))
     companies = companies[:15]
     sim_comp = sorted((c for c in comp.values() if c["sim_n"] + c["org_n"] >= 2),

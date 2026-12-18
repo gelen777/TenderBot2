@@ -3639,6 +3639,105 @@ def analysis_get(tid):
                    stopped=bool(j.get("stopped")))
 
 
+# ------------------------------------------------------------------ контакты участников (телефон, WhatsApp, почта)
+F_CONTACTS = os.path.join(DATA, "contacts.json")
+_contacts_lock = threading.Lock()
+_contacts_busy = {}
+
+
+def _contact_inns(tid):
+    """Участники из анализа тендера: [(название, ИНН)]. В старых анализах ИНН нет — ищем по названию в истории Портала ЭГЗ."""
+    import analytics
+    res = (analytics.JOBS.get(tid) or {}).get("res") or load(F_ANALYSIS, {}).get(tid) or {}
+    comps = [c for c in (res.get("companies") or []) if not c.get("me")][:15]
+    need = [c for c in comps if not c.get("inn")]
+    by_name = {}
+    if need:
+        try:
+            det = analytics._load(os.path.join(DATA, "egz_hist_det.json"), {})
+            for rec in det.values():
+                for p in rec.get("parts") or []:
+                    if p.get("inn"):
+                        by_name.setdefault(tresults.norm_name(analytics.short_name(p.get("n", ""))), p["inn"])
+        except Exception:  # noqa: BLE001
+            pass
+    out = []
+    for c in comps:
+        inn = c.get("inn") or by_name.get(tresults.norm_name(c.get("name", "")), "")
+        out.append((c.get("name", ""), str(inn)))
+    return out
+
+
+def _contacts_fill(tid, inns, names=()):
+    """Фоном: ИНН по названию (если не знаем), быстрые карточки Портала ЭГЗ (телефон, адрес), потом почта из реестра zakupki.gov.kg."""
+    import analytics
+    import contacts
+    import egz
+    try:
+        e = egz.Egz()
+        if names:
+            norm = lambda s: tresults.norm_name(analytics.short_name(s))
+            found = {}
+            for n in names:
+                try:
+                    found[n] = contacts.egz_find_inn(e, n, norm)
+                except Exception:  # noqa: BLE001
+                    continue
+            with _contacts_lock:
+                db = load(F_CONTACTS, {})
+                db.setdefault("_names", {}).update(found)
+                save(F_CONTACTS, db)
+            inns = sorted(set(inns) | {i for i in found.values() if i and not contacts.fresh(db.get(i))})
+        quick = {}
+        for inn in inns:
+            try:
+                quick[inn] = contacts.egz_card(e, inn)
+            except Exception:  # noqa: BLE001
+                quick[inn] = {}
+        with _contacts_lock:
+            db = load(F_CONTACTS, {})
+            for inn, a in quick.items():
+                if not contacts.fresh(db.get(inn)):
+                    db[inn] = dict(contacts.merge(a, {}), ts=time.time(), full=False)
+            save(F_CONTACTS, db)
+        try:
+            full = contacts.popp_cards(inns)
+        except Exception:  # noqa: BLE001 — нет браузера или сайт недоступен: остаются данные ЭГЗ
+            full = {}
+        with _contacts_lock:
+            db = load(F_CONTACTS, {})
+            for inn in inns:
+                b = full.get(inn)
+                if b is None:   # реестр не открылся — попробуем в следующий раз
+                    continue
+                db[inn] = dict(contacts.merge(quick.get(inn) or {}, b), ts=time.time(), full=True)
+            save(F_CONTACTS, db)
+    finally:
+        _contacts_busy.pop(tid, None)
+
+
+@app.get("/api/contacts")
+def contacts_get():
+    """Контакты участников из анализа тендера: {contacts: {название: {phones:[{n,tel,wa}], email, address, site}}, busy}."""
+    import contacts
+    tid = request.args.get("tid", "")
+    db = load(F_CONTACTS, {})
+    known = db.get("_names") or {}
+    pairs = [(n, inn or known.get(n, "")) for n, inn in _contact_inns(tid)]
+    names = [n for n, inn in pairs if not inn and n not in known]
+    todo = sorted({inn for _, inn in pairs if inn and not contacts.fresh(db.get(inn))})
+    if (todo or names) and tid not in _contacts_busy:
+        _contacts_busy[tid] = True
+        threading.Thread(target=_contacts_fill, args=(tid, todo, names), daemon=True).start()
+    if names:
+        todo = todo or ["?"]
+    out = {}
+    for name, inn in pairs:
+        rec = db.get(inn) if inn else None
+        out[name] = {k: rec.get(k) for k in ("phones", "email", "address", "site")} if rec else ({} if inn or name in names else {"none": True})
+    return jsonify(contacts=out, busy=bool(todo) or tid in _contacts_busy)
+
+
 # ------------------------------------------------------------------ рынок и точность анализа
 F_MARKET = os.path.join(DATA, "market.json")
 _market_lock = threading.Lock()

@@ -2532,7 +2532,7 @@ function renderAnalysis(id,r,t){
   const S=a.stats||{},o=a.org||{},me=a.me||{};
   const lots=(a.lots||[]).map(l=>`<tr><td>${esc(l.name)}</td><td class="num">${money(l.plan)}</td><td class="num">${pctS(l.disc)}${l.n?` <span class="sub">(${l.n})</span>`:''}</td><td class="num">${l.min!=null?pctS(l.min)+' … '+pctS(l.max):'—'}</td><td class="num"><b>${l.advice?fmt(l.advice):'—'}</b></td></tr>`).join('');
   const cats=(o.cats||[]).map(c=>`<tr><td>${esc(c.name)}</td><td class="num">${c.n}</td><td class="num">${fmt(c.sum)}</td><td>${esc(c.top)}</td></tr>`).join('');
-  const comp=(a.companies||[]).map(c=>`<tr class="${c.me?'me':''}"><td>${c.me?'<b>Вы</b> · ':''}${esc(c.name)}</td><td class="num">${c.org_n}</td><td class="num">${c.org_w}</td><td class="num">${c.pct==null?'—':c.pct+'%'}</td><td class="num">${pctS(c.disc)}</td><td>${esc(c.on||'—')}</td><td class="num">${c.sim_n?`${c.sim_n} / ${c.sim_w} побед`:'—'}</td></tr>`).join('');
+  const comp=(a.companies||[]).map(c=>`<tr class="${c.me?'me':''}"><td>${c.me?'<b>Вы</b> · ':''}${esc(c.name)}${c.me?'':`<div class="ct" data-cn="${esc(c.name)}"><span class="sub">контакты…</span></div>`}</td><td class="num">${c.org_n}</td><td class="num">${c.org_w}</td><td class="num">${c.pct==null?'—':c.pct+'%'}</td><td class="num">${pctS(c.disc)}</td><td>${esc(c.on||'—')}</td><td class="num">${c.sim_n?`${c.sim_n} / ${c.sim_w} побед`:'—'}</td></tr>`).join('');
   const sim=(a.similar||[]).map(x=>`<tr><td>${esc(x.date.split('-').reverse().join('.'))}</td><td>${esc(x.org)}</td><td><a href="${esc(x.url)}" target="_blank">${esc(x.name)}</a></td><td class="num">${money(x.plan)}</td><td class="num">${x.winner?esc(x.winner)+' · '+money(x.price):'итогов нет'}</td><td class="num">${x.parts}</td></tr>`).join('');
   const mine=(me.items||[]).map(x=>`<div>${x.won?'✓':'✗'} ${esc(x.date.split('-').reverse().join('.'))} · <a href="${esc(x.url)}" target="_blank">${esc(x.name)}</a> — ${x.won?'<b>'+esc(x.res)+'</b>':esc(x.res)}</div>`).join('');
   $('#anmodal').innerHTML=`<div class="mh"><div><div class="sub">${esc(t.source_name||'')}${t.number?' · № '+esc(t.number):''}${t.deadline?' · подать до '+esc(t.deadline):''}</div><h2>${esc(t.name||'Анализ тендера')}</h2><div class="sub">${esc(t.org||o.name||'')}${t.amount?' · плановая сумма <b>'+fmt(t.amount)+' сом</b>':''}</div></div>
@@ -2558,7 +2558,16 @@ function renderAnalysis(id,r,t){
       <div class="sub">«Цена обычно» — насколько их цена ниже плановой суммы тендера.</div>`:'<div class="sub">Нет данных об участниках у этого заказчика.</div>'}
     <h3 class="ansec">Похожие прошедшие тендеры</h3>
     ${sim?`<div class="anbox"><table><thead><tr><th>Дата</th><th>Заказчик</th><th>Что</th><th class="num">Плановая</th><th class="num">Победитель · цена</th><th class="num">Участников</th></tr></thead><tbody>${sim}</tbody></table></div>`:'<div class="sub">Похожих прошедших тендеров не нашлось.</div>'}
-    <div class="sub" style="margin-top:12px">${esc(a.source)} Тендеры Госзакупок КР и Муниципальных порталов в анализ пока не входят.</div>`}
+    <div class="sub" style="margin-top:12px">${esc(a.source)} Тендеры Госзакупок КР и Муниципальных порталов в анализ пока не входят.</div>`;
+  ctLoad(id)}
+/* контакты участников: телефон, WhatsApp, почта, адрес — из открытых реестров поставщиков (компьютер дочитывает почту фоном) */
+function ctHtml(c){if(!c)return '<span class="sub">контакты…</span>';if(c.none)return '<span class="sub">контактов в реестре не нашлось</span>';
+  const p=(c.phones||[]).map(x=>`📞 <a href="tel:${esc(x.tel)}">${esc(x.n)}</a>${x.wa?` · <a href="https://wa.me/${esc(x.wa)}" target="_blank" rel="noopener" style="color:#1a9e53">WhatsApp</a>`:''}`);
+  const parts=[...p];if(c.email)parts.push(`✉ <a href="mailto:${esc(c.email)}">${esc(c.email)}</a>`);if(c.site)parts.push(`🌐 <a href="${/^https?:/.test(c.site)?esc(c.site):'http://'+esc(c.site)}" target="_blank" rel="noopener">${esc(c.site)}</a>`);
+  return (parts.length?`<div style="font-size:12.5px;margin-top:3px;line-height:1.6">${parts.join(' &nbsp;')}</div>`:'<span class="sub">контактов в реестре нет</span>')+(c.address?`<div class="sub" style="font-size:12px">📍 ${esc(c.address)}</div>`:'')}
+async function ctLoad(id,n){if(AN_ID!==id)return;let r;try{r=await api('/api/contacts?tid='+encodeURIComponent(id))}catch(e){return}
+  const C=r.contacts||{};document.querySelectorAll('#anmodal .ct').forEach(el=>{const c=C[el.dataset.cn];if((c&&(c.none||c.phones))||!r.busy)el.innerHTML=ctHtml(c||{none:true})});
+  if(r.busy&&(n||0)<40)setTimeout(()=>ctLoad(id,(n||0)+1),4000)}
 /* блок анализа в окне подготовки: вывод + подставить советуемые цены */
 async function prepAnalysis(id){
   const box=()=>$('#prepAn');
