@@ -518,6 +518,7 @@ paintLook(lookFromStore());
     <button data-p="fav" id="nv-fav"><span class="ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg></span><span class="t">Избранное</span><span class="bd" id="favCount"></span></button>
     <button data-p="packs" id="nv-packs"><span class="ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><span class="t">Готовые пакеты</span></button>
     <button data-p="res" id="nv-res"><span class="ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></span><span class="t">Вскрытие и итоги</span><span class="bd" id="resCount"></span></button>
+    <button data-p="mkt" id="nv-mkt" class="dsk"><span class="ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span><span class="t">Рынок и точность</span></button>
     <button data-p="auto" id="nv-auto" class="dsk"><span class="ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01"/></svg></span><span class="t">Автопоиск</span><span class="bd" id="autoBadge"></span></button>
     <button data-p="more" id="nv-more" class="mob-only"><span class="ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></span><span class="t">Ещё</span></button>
     <div class="nav-h">Инструменты</div>
@@ -807,6 +808,17 @@ paintLook(lookFromStore());
     <button class="btn g" onclick="partsGo($('#partsQ').value)">Искать среди участников</button></div>
     <div id="partsSt" class="sub" style="margin-top:8px"></div></div>
   <div id="partsRes"></div>
+</section>
+<section class="page" id="p-mkt">
+  <div class="ph"><h1 class="h1row">Рынок и точность <a class="btn ghost sm" href="/api/market.csv" download title="Все цены участников по лотам — таблица для Excel">⬇ Excel</a></h1>
+    <p>После каждого вскрытия программа сама сверяет советуемую цену анализа с итогом и сохраняет цены всех участников.
+      «Верно» — наша цена была бы первой или выше цены победителя не больше чем на 3%. Анализ, сделанный уже после вскрытия, в счёт не идёт.</p></div>
+  <div class="card"><div class="row" style="gap:10px;align-items:center;flex-wrap:wrap">
+    <div class="seg" id="mktSeg" role="group" aria-label="Раздел"><button data-t="acc" class="on">Точность</button><button data-t="price">Цены</button><button data-t="org">Заказчики</button><button data-t="part">Участники</button></div>
+    <input id="mktQ" type="text" placeholder="Товар или заказчик: масло, этикетки, Мэрия…" style="flex:1;min-width:220px" onkeydown="if(event.key==='Enter')mktLoad()">
+    <button class="btn sm" onclick="mktLoad()">Показать</button></div>
+    <div class="sub" id="mktSub" style="margin-top:8px"></div></div>
+  <div id="mktBody"></div>
 </section>
 <section class="page" id="p-res">
   <div class="ph"><h1 class="h1row">Вскрытие и итоги <button class="btn ghost sm del" onclick="cleanupOld(['track'])">🧹 Удалить старые</button></h1>
@@ -1217,14 +1229,14 @@ function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clea
 /* ---------- навигация ---------- */
 const PARENT={finds:'auto',notif:'settings',sec:'settings',phone:'settings',license:'settings',fb:'settings'};
 function go(p){$$('.nav button,.side-links button').forEach(b=>b.classList.toggle('on',b.dataset.p===(PARENT[p]||p)));$$('.page').forEach(x=>x.classList.toggle('on',x.id==='p-'+p));
-  $('main').scrollTop=0; if(p==='files')loadFiles(); if(p==='sites')loadSites(); if(p==='fav')loadFav(); if(p==='phone')loadPhone(); if(p==='packs')loadHist(); if(p==='res')loadRes(); if(p==='parts')partsLoad(); if(p==='notif')loadNotif(); if(p==='license')loadLicense(); if(p==='rq')rqSaved(); if(p==='fb')fbList(); if(p==='sec')loadSec(); if(p==='search')openSearch(); if(p==='errors')loadErrors(); if(p==='settings'){mcpState();loadSettingsPage();loadFolders();loadDD();loadAi()} if(p==='auto'){if(!CATS)api('/api/categories').then(c=>{CATS=c;loadAuto()}).catch(()=>loadAuto());else loadAuto()} if(p==='finds')loadFinds(); if(p==='wiz')loadWiz()}
+  $('main').scrollTop=0; if(p==='files')loadFiles(); if(p==='sites')loadSites(); if(p==='fav')loadFav(); if(p==='phone')loadPhone(); if(p==='packs')loadHist(); if(p==='res')loadRes(); if(p==='mkt')mktLoad(); if(p==='parts')partsLoad(); if(p==='notif')loadNotif(); if(p==='license')loadLicense(); if(p==='rq')rqSaved(); if(p==='fb')fbList(); if(p==='sec')loadSec(); if(p==='search')openSearch(); if(p==='errors')loadErrors(); if(p==='settings'){mcpState();loadSettingsPage();loadFolders();loadDD();loadAi()} if(p==='auto'){if(!CATS)api('/api/categories').then(c=>{CATS=c;loadAuto()}).catch(()=>loadAuto());else loadAuto()} if(p==='finds')loadFinds(); if(p==='wiz')loadWiz()}
 $$('.nav button,.side-links button').forEach(b=>b.onclick=()=>go(b.dataset.p));
 /* значки меню — линейные, одного стиля (вместо эмодзи) */
 const NAVI={search:'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-3.5-3.5',fav:'M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z',
   packs:'M3 7h6l2 2h10v10H3zM3 7V5h6l2 2',wiz:'M4 20L16 8M14 4l1 2 2 1-2 1-1 2-1-2-2-1 2-1z',
   rq:'M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18',auto:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
   parts:'M16 21v-2a4 4 0 0 0-8 0v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
-  res:'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4',more:'M4 6h16M4 12h16M4 18h16',
+  res:'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4',more:'M4 6h16M4 12h16M4 18h16',mkt:'M4 20V10M10 20V4M16 20v-7M22 20H2',
   settings:'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12h2M3 12h2M12 3v2M12 19v2M17 7l1.4-1.4M5.6 18.4L7 17M17 17l1.4 1.4M5.6 5.6L7 7',
   errors:'M12 3l10 18H2zM12 10v5M12 18v.5',help:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17v.5'};
 $$('.nav button').forEach(b=>{const d=NAVI[b.dataset.p],ic=b.querySelector('.ic');if(d&&ic)ic.innerHTML=`<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`});
@@ -1413,6 +1425,33 @@ function renderRegs(r){if(!r.regions)return;const on=new Set($$('#regChips .chip
   const con=new Set($$('#cityChips .chip.on').map(c=>c.dataset.v).concat(window._wantCities||[])),cc=r.city_counts||{},cl=(r.cities||[]).filter(c=>cc[c.name]||con.has(c.name));window._wantCities=null;
   $('#cityBar').style.display=cl.length?'':'none';
   $('#cityChips').innerHTML=cl.map(c=>`<span class="chip ${con.has(c.name)?'on':''}" data-v="${esc(c.name)}">${esc(c.name)} <span class="sub">${cc[c.name]||0}</span></span>`).join('')}
+
+/* ---- Рынок и точность ---- */
+let MKT=null,MKT_T='acc';
+document.addEventListener('click',e=>{const b=e.target.closest('#mktSeg button');if(!b)return;MKT_T=b.dataset.t;$$('#mktSeg button').forEach(x=>x.classList.toggle('on',x===b));mktDraw()});
+async function mktLoad(){$('#mktBody').innerHTML='<div class="card sub">Считаю…</div>';
+  try{MKT=await api('/api/market?q='+encodeURIComponent(($('#mktQ')||{}).value||''))}catch(e){$('#mktBody').innerHTML='<div class="card">Не получилось: '+esc(String(e))+'</div>';return}mktDraw()}
+function mkPct(x){return x==null?'—':(x>0?'+':'')+String(x).replace('.',',')+'%'}
+function mktDraw(){const M=MKT;if(!M)return;const T=M.total||{};
+  $('#mktSub').textContent=`В базе: ${T.tenders||0} тендеров, ${T.lots||0} лотов (своих вскрытий — ${T.own||0}, остальное — прошлые тендеры, найденные анализом).`;
+  let h='';const tbl=(head,rows)=>`<div class="card" style="overflow-x:auto"><table><thead><tr>${head.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.join('')||`<tr><td colspan="${head.length}" class="sub">Пока нет данных</td></tr>`}</tbody></table></div>`;
+  if(MKT_T==='acc'){const A=M.acc;
+    h=`<div class="card"><div class="sub">Советуемая цена после вскрытия</div><div style="display:flex;gap:10px;align-items:baseline;margin:6px 0"><b style="font-size:34px;color:var(--acc)">${A.pct==null?'—':A.pct+'%'}</b><span>верных · ${A.ok} из ${A.n}</span>${A.miss!=null?`<span class="sub">· средняя разница с победителем ${String(A.miss).replace('.',',')}%</span>`:''}</div>
+      ${A.n?'':'<div class="sub">Сверок пока нет: анализы, сделанные до срока подачи, сверятся сами после вскрытия. Программа теперь следит за каждым тендером, по которому вы делали анализ.</div>'}</div>`+
+      tbl(['Период','Верных','Наша цена от победителя (в среднем)','Разрыв 1-го и 2-го места'],(A.periods||[]).map(p=>`<tr><td><b>${p.name}</b></td><td>${p.n?`<b>${p.ok} из ${p.n}</b> (${p.pct}%)`:'<span class="sub">сверок нет</span>'}</td><td>${p.n?`${String(p.gap).replace('.',',')}% · ${fmt(p.som)} сом`:'—'}</td><td>${p.spread!=null?String(p.spread).replace('.',',')+'%':'—'}</td></tr>`))+
+      tbl(['Заказчик','Сверок','Верных','%'],A.by_org.map(o=>`<tr><td>${esc(o.org)}</td><td>${o.n}</td><td>${o.ok}</td><td><b>${Math.round(o.ok*100/o.n)}%</b></td></tr>`))+
+      tbl(['Дата','Лот','Заказчик','Совет','Победитель','Наша цена от победителя','2-е место','Итог'],A.last.map(r=>`<tr><td>${esc(r.date)}</td><td>${esc(r.name)}</td><td class="sub">${esc(r.org)}</td><td>${fmt(r.advice)}</td><td>${fmt(r.win)}<div class="sub">${esc(r.winner||'')}</div></td><td><b>${r.diff>0?'+':''}${fmt(r.diff)} сом</b><div class="sub">${mkPct(r.gap)}</div></td><td>${r.second?fmt(r.second)+`<div class="sub">разрыв ${fmt(r.spread)} сом · ${mkPct(r.spread_pct)}</div>`:'<span class="sub">один участник</span>'}</td><td><b style="color:${r.ok?'var(--acc)':'var(--warn)'}">${esc(r.text)}</b></td></tr>`))+
+      (A.late.length?`<h3 style="margin:16px 0 6px">Анализ сделан после вскрытия — не в счёт</h3>`+tbl(['Дата','Лот','Совет','Победитель','Было бы'],A.late.map(r=>`<tr><td>${esc(r.date)}</td><td>${esc(r.name)}</td><td>${fmt(r.advice)}</td><td>${fmt(r.win)}</td><td>${esc(r.text)}</td></tr>`)):'')}
+  if(MKT_T==='price'){const P=M.price;
+    h=`<div class="card"><b>${P.q?'«'+esc(P.q)+'»: ':''}цена победителя к плану в среднем ${mkPct(P.disc)}</b> <span class="sub">· участников в среднем ${P.parts==null?'—':String(P.parts).replace('.',',')} · лотов ${P.n}</span></div>`+
+      tbl(['Товар (группа)','Лотов','Победитель к плану (в среднем)','От … до','Участников'],P.goods.map(g=>`<tr><td>${esc(g.name)}</td><td>${g.n}</td><td><b>${mkPct(g.disc)}</b></td><td class="sub">${mkPct(g.max)} … ${mkPct(g.min)}</td><td>${g.parts==null?'—':String(g.parts).replace('.',',')}</td></tr>`))+
+      (P.lots.length?tbl(['Дата','Лот','Заказчик','План','Цены участников','К плану'],P.lots.map(l=>`<tr><td>${esc(l.date)}</td><td>${esc(l.name)}</td><td class="sub">${esc(l.org)}</td><td>${fmt(l.plan)}</td><td>${l.parts.map(p=>`<div${p.win?' style="font-weight:700;color:var(--acc)"':''}>${fmt(p.price)} — ${esc(p.name)}${p.me?' (вы)':''}</div>`).join('')}</td><td>${mkPct(l.disc)}</td></tr>`)):'<div class="sub" style="margin:6px 2px">Напишите товар в поле сверху — покажу все цены участников по нему.</div>')}
+  if(MKT_T==='org'){
+    h=tbl(['Заказчик','Тендеров','Победитель к плану','Побеждает самая низкая цена','Кому чаще отдаёт','За что отклоняет / отменяет'],M.orgs.map(o=>`<tr><td>${esc(o.org)}<div class="sub">${esc(o.cats.join(', '))}</div></td><td>${o.n}</td><td><b>${mkPct(o.disc)}</b></td><td>${o.ev?o.lowest+' из '+o.ev:'—'}</td><td>${o.winners.map(w=>`<div>${esc(w.name)} <span class="sub">${w.c}</span></div>`).join('')||'—'}</td><td class="sub">${o.why.map(w=>`<div>${esc(w.text)} (${w.c})</div>`).join('')||'—'}</td></tr>`))}
+  if(MKT_T==='part'){
+    h=tbl(['Участник','Участвовал','Побед','Цена к плану','Что поставляет','Где','У кого'],M.parts.map(p=>`<tr><td>${esc(p.name)}${p.me?' <b>(вы)</b>':''}</td><td>${p.n}</td><td><b>${p.win}</b></td><td>${mkPct(p.disc)}</td><td class="sub">${esc(p.cats.join(', '))}</td><td class="sub">${esc(p.regs.map(r=>REGN[r]||r).join(', '))}</td><td class="sub">${esc(p.orgs.join('; '))}</td></tr>`))}
+  $('#mktBody').innerHTML=h}
+const REGN={bish:'Бишкек',osh:'Ош',chui:'Чуйская',jal:'Джалал-Абадская',issyk:'Иссык-Кульская',naryn:'Нарынская',talas:'Таласская',batken:'Баткенская',rep:'Республиканские',none:'не указано'};
 /* ---- наборы фильтров («Мои наборы») ---- */
 let PRESETS=[];
 async function loadPresets(){try{PRESETS=(await api('/api/presets')).items||[]}catch(e){PRESETS=[]}drawPresets()}
@@ -2499,7 +2538,7 @@ function renderAnalysis(id,r,t){
     <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">${t.deadline&&!dlPassed(t)?`<button class="btn sm" style="flex:0 0 auto" onclick="closeAnalysis();openPrep('${id}')">Подготовить документы →</button>`:''}
       <button class="btn ghost sm" style="flex:0 0 auto" onclick="openAnalysis('${id}',true)">↻ Обновить анализ</button>
       <span class="sub">Анализ от ${esc(a.time)} · проверено прошлых тендеров: ${fmt(a.checked)}, похожих: ${S.n_sim||0}</span></div>
-    <div class="anv"><small>Вывод</small>${esc(a.summary)}</div>
+    <div class="anv"><small>Вывод</small>${esc(a.summary)}${a.market_hint?`<div class="sub" style="margin-top:6px">📈 Ваша база: ${esc(a.market_hint)}</div>`:''}</div>
     <div class="kpis"><div class="kpi"><small>Средняя сумма победителя</small><b>${S.win_avg?fmt(S.win_avg)+' сом':'—'}</b><small>по ${S.n_dec||0} похожим тендерам</small></div>
       <div class="kpi"><small>Снижение от плановой</small><b>${pctS(S.disc)}</b><small>${S.disc_min!=null?'от '+pctS(S.disc_max)+' до '+pctS(S.disc_min):''}</small></div>
       <div class="kpi"><small>Участников обычно</small><b>${S.parts||'—'}</b><small>${S.parts_min!=null?'от '+S.parts_min+' до '+S.parts_max:''}</small></div>

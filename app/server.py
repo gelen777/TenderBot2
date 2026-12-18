@@ -28,6 +28,7 @@ import phone  # noqa: E402
 import tunnel as tunnel_mod  # noqa: E402
 import scraper  # noqa: E402
 import categories as catlib  # noqa: E402
+import market  # noqa: E402
 import autosearch as autos  # noqa: E402
 import guar as guarlib  # noqa: E402
 import pdfconv  # noqa: E402
@@ -3390,6 +3391,10 @@ def check_results(tid, manual=False, owned=False):
     tr = load(F_TRACK, {})
     tr[tid] = {**tr.get(tid, {}), **rec}
     save(F_TRACK, tr)
+    try:
+        market_refresh([tid])
+    except Exception:
+        errlog.exc()
     return {"ok": True, **tr[tid]}
 
 
@@ -3519,15 +3524,95 @@ def analysis_start(tid):
         if saved and len(saved.get("lots") or []) != len(plots):
             force = True   # старый анализ считался одной суммой, без лотов
     j = analytics.start(tid, t, DATA, tresults.my_names(load(F_PROFILE, {})), F_ANALYSIS, force=force)
-    return jsonify(busy=j.get("busy"), log=j.get("log", ""), res=j.get("res"), error=j.get("error", ""))
+    try:   # после вскрытия программа сама сверит советуемую цену с итогом («Рынок и точность»)
+        if tid not in load(F_TRACK, {}) and (scraper.parse_date(t.get("deadline", "")) or datetime(2100, 1, 1)) > datetime.now():
+            track_add(tid, t, auto=True)
+    except Exception:
+        errlog.exc()
+    return jsonify(busy=j.get("busy"), log=j.get("log", ""), res=_with_hint(j.get("res"), t), error=j.get("error", ""))
+
+
+def _with_hint(res, t):
+    """К анализу — подсказка из своей базы «Рынок и точность» (как снижают у заказчика и по похожему товару)."""
+    if not isinstance(res, dict):
+        return res
+    try:
+        h = market.hint(load(F_MARKET, {}), (t or {}).get("org") or (res.get("org") or {}).get("name", ""), (t or {}).get("name", ""))
+    except Exception:
+        errlog.exc()
+        h = ""
+    return {**res, "market_hint": h}
 
 
 @app.get("/api/analysis/<tid>")
 def analysis_get(tid):
     import analytics
     j = analytics.JOBS.get(tid) or {"busy": False, "res": load(F_ANALYSIS, {}).get(tid)}
-    return jsonify(busy=j.get("busy"), log=j.get("log", ""), res=j.get("res"), error=j.get("error", ""),
-                   tender=_find_tender(tid) or {})
+    t = _find_tender(tid) or {}
+    return jsonify(busy=j.get("busy"), log=j.get("log", ""), res=_with_hint(j.get("res"), t), error=j.get("error", ""), tender=t)
+
+
+# ------------------------------------------------------------------ рынок и точность анализа
+F_MARKET = os.path.join(DATA, "market.json")
+_market_lock = threading.Lock()
+
+
+def _market_extra(t):
+    reg, city = place_of(t)
+    try:
+        cats = catlib.tags(t)
+    except Exception:
+        cats = []
+    return {"reg": reg, "city": city, "cats": cats, "amount": t.get("amount") or 0}
+
+
+def market_refresh(tids=None):
+    """Положить в базу итоги вскрытий (из слежки) и прошлые тендеры из анализов. Без tids — всё, что есть."""
+    with _market_lock:
+        db = load(F_MARKET, {})
+        tr, an = load(F_TRACK, {}), load(F_ANALYSIS, {})
+        for tid in (tids if tids is not None else list(tr)):
+            rec = tr.get(tid)
+            if not rec or not (rec.get("opening") or rec.get("evaluation")):
+                continue
+            t = _find_tender(tid) or {}
+            market.ingest(db, tid, rec, an.get(tid), _market_extra({**rec, **t}))
+        for a in an.values():
+            market.ingest_history(db, a, _market_extra)
+        save(F_MARKET, db)
+        return db
+
+
+@app.get("/api/market")
+def market_get():
+    db = market_refresh()
+    return jsonify(market.summary(db, request.args.get("q", ""), request.args.get("reg", "")))
+
+
+@app.get("/api/market.csv")
+def market_csv():
+    """Все цены участников по лотам — таблица для Excel."""
+    db = load(F_MARKET, {})
+    rows = [["Дата вскрытия", "Заказчик", "Область", "Объявление", "Лот", "План, сом", "Участник", "Цена, сом",
+             "% к плану", "Победитель", "Отметка", "Советуемая цена", "Сверка анализа"]]
+    names = {k: n for k, n, _ in REGIONS}
+    names.update(dict(REG_EXTRA))
+    for t in sorted((db.get("tenders") or {}).values(), key=lambda x: -x.get("opened", 0)):
+        for L in t["lots"]:
+            v = L.get("verdict") or {}
+            for p in L["parts"] or [{"name": "", "price": 0, "win": False, "mark": ""}]:
+                pct = round((p["price"] / L["plan"] - 1) * 100, 1) if p.get("price") and L.get("plan") else ""
+                rows.append([t.get("date", ""), t.get("org", ""), names.get(t.get("reg", ""), ""), t.get("name", ""), L.get("name", ""),
+                             L.get("plan") or "", p.get("name", ""), p.get("price") or "", pct, "да" if p.get("win") else "",
+                             p.get("mark", "") or L.get("cancel", ""), L.get("advice") or "", v.get("text", "")])
+    import csv
+    import io
+    buf = io.StringIO()
+    csv.writer(buf, delimiter=";").writerows(rows)
+    r = make_response("\ufeff" + buf.getvalue())
+    r.headers["Content-Type"] = "text/csv; charset=utf-8"
+    r.headers["Content-Disposition"] = "attachment; filename=TenderBot_rynok.csv"
+    return r
 
 
 @app.get("/api/opening/<tid>")
