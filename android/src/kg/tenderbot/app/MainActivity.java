@@ -614,8 +614,9 @@ public class MainActivity extends Activity {
                         for (String part : c.split(";")) {
                             String name = part.split("=", 2)[0].trim();
                             if (name.isEmpty()) continue;
-                            cm.setCookie(u, name + "=; Max-Age=0; path=/popp");
-                            cm.setCookie(u, name + "=; Max-Age=0; path=/");
+                            for (String dom : new String[]{"", "; Domain=" + host, "; Domain=." + host})   // и перенесённые с компьютера (с привязкой к домену)
+                                for (String path : new String[]{"/popp", "/", "/popp/"})
+                                    cm.setCookie(u, name + "=; Max-Age=0; path=" + path + dom);
                         }
                     }
                     cm.flush();

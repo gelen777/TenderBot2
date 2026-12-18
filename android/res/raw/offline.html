@@ -730,10 +730,14 @@ async function poppLive(host,name,q){const my=LIVE;my.busy++;drawLive();
     ${POPP_PAGER}`;
   const collect=`${KN}const sig=()=>[...document.querySelectorAll('a[href*="view.xhtml?id="]')].map(a=>a.getAttribute('href')).join('|');const sleep=ms=>new Promise(r=>setTimeout(r,ms));await sleep(1500);${POPP_PAGER}`;
   const tiny=h=>h.replace(/<!--tbdiag:[\s\S]*?-->/,'').length<3000&&!/^\{"error"/.test(h);
-  let html='';try{html=await poppCall(host,script,collect);
+  let html='';try{if(localStorage.getItem('pclean_'+host)&&TB.poppClean){TB.poppClean(host);await new Promise(r=>setTimeout(r,300))}   /* сайт уже ломался от перенесённого входа — сразу ищем начисто */
+    html=await poppCall(host,script,collect);
+    if(tiny(html))localStorage.setItem('pclean_'+host,'1');
     for(let a=0;a<2&&tiny(html)&&LIVE===my;a++){if(TB.poppClean)TB.poppClean(host);my.note=name+': сайт дал сбой, пробую ещё раз ('+(a+2)+'/3)…';drawLive();await new Promise(r=>setTimeout(r,a?25000:8000));if(LIVE===my)html=await poppCall(host,script,collect)}   /* обрывок или страница ошибки сайта — чистим кэш и куки этого сайта, ждём и ещё раз (всего 3 попытки) */
     if(tiny(html)&&LIVE===my&&isOn()){my.note=name+': телефону сайт не отвечает, ищу через компьютер…';drawLive();   /* запасной путь: с компьютера сайт обычно открывается */
-      const r=await pcCall('POST','/api/phone/popp',{host,q});if(LIVE===my&&r&&r.html){html=r.html;my.viaPc=(my.viaPc||[]).concat(name)}}
+      let r=await pcCall('POST','/api/phone/popp',{host,q});   /* компьютер ищет фоном — спрашиваем, готово ли, до 3 минут */
+      for(let k=0;k<45&&r&&r.busy&&LIVE===my;k++){await new Promise(z=>setTimeout(z,4000));r=await pcCall('POST','/api/phone/popp',{host,q,poll:1})}
+      if(LIVE===my&&r&&r.html){html=r.html;my.viaPc=(my.viaPc||[]).concat(name)}}
     my.note='';
   }catch(e){html=JSON.stringify({error:String(e)})}
   my.busy--;if(LIVE!==my)return;

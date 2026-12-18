@@ -3475,22 +3475,46 @@ F_PHONEDET = os.path.join(DATA, "phone_detail.json")
 _popp_lock = threading.Lock()
 
 
+_popp_jobs = {}
+
+
 @app.post("/api/phone/popp")
 def phone_popp():
     """Запасной поиск для телефона: если сайт госзакупок (popp) отдаёт телефону свою страницу ошибки,
-    компьютер ищет сам в невидимом браузере и возвращает страницы списка — телефон разберёт их как обычно."""
+    компьютер ищет сам в невидимом браузере (фоном) и отдаёт страницы списка — телефон разберёт их как обычно.
+    Ответ сразу: {busy: true} — телефон спрашивает ещё раз, пока не придёт {html} или {error}."""
     b = request.json or {}
     host = str(b.get("host") or "")
     if host not in ("zakupki.gov.kg", "zakupki.okmot.kg"):
         return jsonify(error="неизвестный сайт"), 400
     q = str(b.get("q") or "")[:200]
+    key = host + "|" + q
+    j = _popp_jobs.get(key)
+    if j and not j["busy"] and time.time() - j["ts"] < 300:
+        if b.get("poll"):
+            _popp_jobs.pop(key, None)
+        return jsonify(j["res"])
+    if not (j and j["busy"]):
+        _popp_jobs[key] = {"busy": True, "ts": time.time()}
+
+        def work():
+            try:
+                res = _popp_search(host, q)
+            except Exception as e:  # noqa: BLE001
+                res = {"error": f"компьютер не смог открыть сайт: {e.__class__.__name__}"}
+            _popp_jobs[key] = {"busy": False, "ts": time.time(), "res": res}
+        threading.Thread(target=work, daemon=True).start()
+    return jsonify(busy=True)
+
+
+def _popp_search(host, q):
     maxp = 30 if q.strip() else 10
     if not _popp_lock.acquire(timeout=200):
-        return jsonify(error="компьютер занят другим поиском")
+        return {"error": "компьютер занят другим поиском"}
     try:
         import time as _t
         from playwright.sync_api import sync_playwright
-        t_end = _t.time() + 85
+        t_end = _t.time() + 150
         out = []
         with sync_playwright() as pw:
             br = scraper.launch_browser(pw, True)
@@ -3531,7 +3555,7 @@ def phone_popp():
                 quiet = 0 if opn() else 1
                 for _ in range(maxp):
                     nx = pg.query_selector("a.ui-paginator-next:not(.ui-state-disabled)")
-                    if not nx or quiet >= 4 or _t.time() > t_end:   # телефон ждёт ответ не дольше 2 минут
+                    if not nx or quiet >= 4 or _t.time() > t_end:   # телефон ждёт не дольше 3 минут
                         break
                     before = sig()
                     nx.click()
@@ -3547,10 +3571,8 @@ def phone_popp():
                 br.close()
         if not any("view.xhtml?id=" in h for h in out):
             txt = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", out[0] if out else ""))[:150]
-            return jsonify(error="сайт и компьютеру ответил без списка: " + txt.strip())
-        return jsonify(html="\n<!--tbpage-->\n".join(out), pages=len(out))
-    except Exception as e:  # noqa: BLE001
-        return jsonify(error=f"компьютер не смог открыть сайт: {e.__class__.__name__}")
+            return {"error": "сайт и компьютеру ответил без списка: " + txt.strip()}
+        return {"html": "\n<!--tbpage-->\n".join(out), "pages": len(out)}
     finally:
         _popp_lock.release()
 
