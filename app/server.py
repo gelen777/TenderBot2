@@ -1125,24 +1125,40 @@ def _in_cat(t, cat, user_cats):
     return bool(c and scraper.match_tender(t, c.get("keywords", []), c.get("exclude", [])))
 
 
-REGIONS = [("bish", "Бишкек", r"бишкек"), ("chui", "Чуйская", r"чуй|токмок|кант\b|кара-балт|сокулук|аламедин|жайыл|панфилов|кемин|ыссык-ата"),
-           ("osh", "Ош", r"\bош\b|ошск|кара-суу|узген|ноокат|алай|араван|чон-алай|кара-кулж"),
-           ("jal", "Джалал-Абадская", r"джалал|жалал|базар-коргон|сузак|ноокен|аксы|токтогул|таш-кумыр|майлуу|кербен|чаткал|тогуз-торо"),
-           ("issyk", "Иссык-Кульская", r"иссык|ысык|ыссык|каракол|балыкчы|чолпон|тюп|тон\b|жети-огуз"),
-           ("naryn", "Нарынская", r"нарын|ат-баш|кочкор|жумгал|ак-талаа"),
-           ("talas", "Таласская", r"талас|бакай-ата|кара-буур|манас"),
-           ("batken", "Баткенская", r"баткен|кызыл-кия|сулюкт|лейлек|кадамжай")]
-_REG_RX = [(k, n, re.compile(rx, re.I)) for k, n, rx in REGIONS]
+_PLACES = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "places.json"), encoding="utf-8"))
+REGIONS = [(r["id"], r["name"], r["rx"]) for r in _PLACES["regions"]]
+REG_EXTRA = [("rep", "Республиканские"), ("none", "Не указано")]
+_REG_RX = [(r["id"], re.compile(r["rx"], re.I), [(c[0], re.compile(c[1], re.I)) for c in r["cities"]]) for r in _PLACES["regions"]]
+_REP_RX = re.compile(_PLACES["rep_rx"], re.I)
+_PLACE_IDX = {}   # копия справочника на запрос: id → порядок, для сортировки «по месту»
+for _i, (_k, _n, _r) in enumerate(REGIONS + [(x[0], x[1], "") for x in REG_EXTRA]):
+    _PLACE_IDX[_k] = _i
+
+
+def place_of(t):
+    """(область, город) тендера: город по любому полю (он однозначно даёт область), иначе область по полю
+    «Город / область», заказчику, названию; без области — «rep» (республиканские: министерства, национальные) или «none»."""
+    srcs = [(x or "").lower().replace("ё", "е") for x in (t.get("region"), t.get("org"), t.get("name"))]
+    reg = ""
+    for low in srcs:
+        for k, rx, cities in _REG_RX:
+            for cn, crx in cities:
+                if crx.search(low):
+                    return k, cn
+            if not reg and rx.search(low):
+                reg = k
+        if reg:
+            break
+    if reg:
+        return reg, ""
+    if _REP_RX.search(srcs[1] + " " + srcs[2]):
+        return "rep", ""
+    return "none", ""
 
 
 def region_of(t):
-    """Область тендера: по полю «Город / область», а если пусто — по названию заказчика."""
-    for src in (t.get("region") or "", t.get("org") or "", t.get("name") or ""):
-        low = src.lower().replace("ё", "е")
-        for k, _n, rx in _REG_RX:
-            if rx.search(low):
-                return k
-    return ""
+    """Область тендера (bish, osh, …, rep, none)."""
+    return place_of(t)[0]
 
 
 @app.post("/api/results")
@@ -1180,13 +1196,21 @@ def results():
     max_days = float(b.get("max_days") or 0)
     if max_days:
         uniq = [t for t in uniq if t.get("days_left") is not None and t["days_left"] <= max_days]
-    reg_counts = {}
-    for t in uniq:
-        t["reg"] = region_of(t)
-        reg_counts[t["reg"] or "none"] = reg_counts.get(t["reg"] or "none", 0) + 1
+    reg_counts, city_counts = {}, {}
     want_reg = b.get("regions") or []
+    for t in uniq:
+        t["reg"], t["city"] = place_of(t)
+        reg_counts[t["reg"]] = reg_counts.get(t["reg"], 0) + 1
+        if t["city"] and t["reg"] in want_reg:
+            city_counts[t["city"]] = city_counts.get(t["city"], 0) + 1
     if want_reg:
         uniq = [t for t in uniq if t["reg"] in want_reg]
+    want_city = b.get("cities") or []
+    if want_city:
+        uniq = [t for t in uniq if t["city"] in want_city]
+    if b.get("sort") == "place":   # по месту: области по порядку, внутри — по сроку
+        uniq.sort(key=lambda x: (_PLACE_IDX.get(x["reg"], 99), x.get("city") == "", x.get("city") or "",
+                                 x.get("days_left") if x.get("days_left") is not None else 9999))
     gstore = load(F_GUAR, {})
     attach_guar(uniq, gstore)
     gf = b.get("guar") or ""
@@ -1219,13 +1243,15 @@ def results():
     return jsonify(items=open_[:lim], total_open=len(open_), closed=closed[:150], total_cached=len(tenders), query=query, cat=cat,
                    src_counts=src_counts, sources=[{"id": x["id"], "name": x["name"]} for x in search_sources(False)],
                    guar_pending=guar_pending, reg_counts=reg_counts,
-                   regions=[{"id": k, "name": n} for k, n, _ in REGIONS])
+                   regions=[{"id": k, "name": n} for k, n, _ in REGIONS] + [{"id": k, "name": n} for k, n in REG_EXTRA],
+                   city_counts=city_counts,
+                   cities=[{"reg": r["id"], "name": c[0]} for r in _PLACES["regions"] for c in r["cities"] if r["id"] in want_reg])
 
 
 # ---------------------------------------------------------------- наборы фильтров поиска («Мои наборы»)
 F_PRESETS = os.path.join(DATA, "search_presets.json")
 _PRESET_KEYS = ("query", "cat", "sources", "types", "guar", "min_amount", "max_amount", "exclude", "only_open", "sort",
-                "max_days", "regions")
+                "max_days", "regions", "cities")
 
 
 @app.get("/api/presets")

@@ -564,6 +564,7 @@ paintLook(lookFromStore());
       <button type="button" class="ddb" id="moreLink" onclick="$('#moreF').hidden=!$('#moreF').hidden;this.classList.toggle('on',!$('#moreF').hidden)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg>Сумма и исключения</button>
     </div>
     <div class="fbar" id="regBar" style="display:none"><span class="flbl">Область:</span><div class="chips" id="regChips"></div></div>
+    <div class="fbar" id="cityBar" style="display:none"><span class="flbl">Город, район:</span><div class="chips" id="cityChips"></div></div>
     <div class="presets" id="presets"></div>
     <div class="filters" id="moreF" hidden>
       <div><label class="f">Сумма от, сом</label><input type="number" id="minA" min="0" placeholder="0"></div>
@@ -578,9 +579,9 @@ paintLook(lookFromStore());
   <div id="resHead" class="rhead">
     <div><h2 id="resTitle">Результаты</h2><div class="sub" id="guarNote" style="color:var(--warn)"></div><div class="sub" id="resSub">Введите запрос и нажмите «Найти»</div></div>
     <div class="row" style="align-items:center;gap:8px;flex:0 1 auto">
-      <div class="seg" id="sortSeg" role="group" aria-label="Сортировка"><button data-s="relevance" class="on">По точности</button><button data-s="amount_desc">По сумме</button><button data-s="deadline">По сроку</button><button data-s="published">Новые</button></div>
+      <div class="seg" id="sortSeg" role="group" aria-label="Сортировка"><button data-s="relevance" class="on">По точности</button><button data-s="amount_desc">По сумме</button><button data-s="deadline">По сроку</button><button data-s="published">Новые</button><button data-s="place">По месту</button></div>
       <select id="sort" hidden><option value="relevance">Самые подходящие</option><option value="deadline">Сначала срочные</option>
-          <option value="published">Сначала новые</option><option value="amount_desc">Сначала крупные</option><option value="amount_asc">Сначала мелкие</option></select>
+          <option value="published">Сначала новые</option><option value="amount_desc">Сначала крупные</option><option value="amount_asc">Сначала мелкие</option><option value="place">По месту</option></select>
       <button class="btn ghost sm" onclick="exportRes()" title="Скачать найденное таблицей для Excel"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg> Excel</button><button class="btn ghost sm" id="btnRefresh" title="Загрузить свежие объявления и обновить результаты"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.6-4.5M4 4v4h4M4 13a8 8 0 0 0 14.6 4.5M20 20v-4h-4"/></svg> Обновить</button></div>
   </div>
   <div id="res" class="rlist"><div class="card empty"><b>Здесь появятся тендеры</b>Напишите, что ищете, и нажмите «Найти».</div></div>
@@ -1394,7 +1395,7 @@ document.addEventListener('click',e=>{
   const t=e.target.closest('#catTiles .ctile[data-cat]');if(t){CAT=CAT===t.dataset.cat?'':t.dataset.cat;$$('#catTiles .ctile').forEach(x=>x.classList.toggle('on',x.dataset.cat===CAT));show();return}
   const c=e.target.closest('#srcChips .chip, #typeChips .chip');if(c){c.classList.toggle('on');show()}});
 function filters(){return{query:$('#q').value.trim(),cat:CAT,sources:$$('#srcChips .chip.on').map(c=>c.dataset.v),exclude:$('#excl').value,
-  min_amount:$('#minA').value,max_amount:$('#maxA').value,types:$$('#typeChips .chip.on').map(c=>c.dataset.v),only_open:$('#onlyOpen').checked,sort:$('#sort').value,max_days:(($('#dlChips .chip.on')||{dataset:{}}).dataset.v||0),regions:$$('#regChips .chip.on').map(c=>c.dataset.v),
+  min_amount:$('#minA').value,max_amount:$('#maxA').value,types:$$('#typeChips .chip.on').map(c=>c.dataset.v),only_open:$('#onlyOpen').checked,sort:$('#sort').value,max_days:(($('#dlChips .chip.on')||{dataset:{}}).dataset.v||0),regions:$$('#regChips .chip.on').map(c=>c.dataset.v),cities:window._wantCities||$$('#cityChips .chip.on').map(c=>c.dataset.v),
   guar:(($('#guarChips .chip.on')||{dataset:{}}).dataset.v||'')}}
 document.addEventListener('click',e=>{const c=e.target.closest('#guarChips .chip');if(!c)return;const was=c.classList.contains('on');$$('#guarChips .chip').forEach(x=>x.classList.remove('on'));if(!was)c.classList.add('on');show()});
 $('#q').addEventListener('keydown',e=>{if(e.key==='Enter'){clearTimeout(qTimer);find()}});
@@ -1404,10 +1405,14 @@ $('#btnFind').onclick=find;
 $('#btnRefresh').onclick=()=>fetchSite('refresh');
 $$('#sortSeg button').forEach(b=>b.onclick=()=>{$('#sort').value=b.dataset.s;$$('#sortSeg button').forEach(x=>x.classList.toggle('on',x===b));show()});
 document.addEventListener('click',e=>{const c=e.target.closest('#dlChips .chip');if(!c)return;const was=c.classList.contains('on');$$('#dlChips .chip').forEach(x=>x.classList.remove('on'));if(!was)c.classList.add('on');show()});
-document.addEventListener('click',e=>{const c=e.target.closest('#regChips .chip');if(!c)return;c.classList.toggle('on');show()});
+document.addEventListener('click',e=>{const c=e.target.closest('#regChips .chip');if(!c)return;c.classList.toggle('on');if(!c.classList.contains('on'))$$('#cityChips .chip.on').forEach(x=>x.classList.toggle('on',false));show()});
+document.addEventListener('click',e=>{const c=e.target.closest('#cityChips .chip');if(!c)return;c.classList.toggle('on');show()});
 function renderRegs(r){if(!r.regions)return;const on=new Set($$('#regChips .chip.on').map(c=>c.dataset.v)),rc=r.reg_counts||{};
   const list=r.regions.filter(x=>rc[x.id]||on.has(x.id));$('#regBar').style.display=list.length?'':'none';
-  $('#regChips').innerHTML=list.map(x=>`<span class="chip ${on.has(x.id)?'on':''}" data-v="${x.id}">${esc(x.name)} <span class="sub">${rc[x.id]||0}</span></span>`).join('')}
+  $('#regChips').innerHTML=list.map(x=>`<span class="chip ${on.has(x.id)?'on':''}" data-v="${x.id}">${esc(x.name)} <span class="sub">${rc[x.id]||0}</span></span>`).join('');
+  const con=new Set($$('#cityChips .chip.on').map(c=>c.dataset.v).concat(window._wantCities||[])),cc=r.city_counts||{},cl=(r.cities||[]).filter(c=>cc[c.name]||con.has(c.name));window._wantCities=null;
+  $('#cityBar').style.display=cl.length?'':'none';
+  $('#cityChips').innerHTML=cl.map(c=>`<span class="chip ${con.has(c.name)?'on':''}" data-v="${esc(c.name)}">${esc(c.name)} <span class="sub">${cc[c.name]||0}</span></span>`).join('')}
 /* ---- наборы фильтров («Мои наборы») ---- */
 let PRESETS=[];
 async function loadPresets(){try{PRESETS=(await api('/api/presets')).items||[]}catch(e){PRESETS=[]}drawPresets()}
@@ -1421,7 +1426,7 @@ async function delPreset(i){const r=await api('/api/presets/del',{i});PRESETS=r.
 function applyPreset(i){const f=(PRESETS[i]||{}).f;if(!f)return;$('#q').value=f.query||'';CAT=f.cat||'';
   $$('#catTiles .ctile').forEach(x=>x.classList.toggle('on',x.dataset.cat===CAT));
   const setChips=(sel,vals)=>$$(sel+' .chip').forEach(c=>c.classList.toggle('on',(vals||[]).map(String).includes(c.dataset.v)));
-  setChips('#srcChips',f.sources);setChips('#typeChips',f.types);setChips('#guarChips',f.guar?[f.guar]:[]);setChips('#dlChips',f.max_days?[f.max_days]:[]);setChips('#regChips',f.regions);
+  setChips('#srcChips',f.sources);setChips('#typeChips',f.types);setChips('#guarChips',f.guar?[f.guar]:[]);setChips('#dlChips',f.max_days?[f.max_days]:[]);setChips('#regChips',f.regions);window._wantCities=f.cities||[];
   $('#minA').value=f.min_amount||'';$('#maxA').value=f.max_amount||'';$('#excl').value=f.exclude||'';$('#onlyOpen').checked=f.only_open!==false;
   $('#sort').value=f.sort||'relevance';$$('#sortSeg button').forEach(x=>x.classList.toggle('on',x.dataset.s===$('#sort').value));find()}
 async function find(){
@@ -1476,7 +1481,8 @@ async function show(quiet,more){
   if(!r.items.length&&closedHtml&&!quiet){$('#resTitle').textContent='Открытых тендеров сейчас нет';
     $('#res').innerHTML=`<div class="note warn" style="margin:0"><b>Открытых тендеров ${f.query?'по запросу «'+esc(f.query)+'»':'в этой категории'} сейчас нет</b>Ниже — прошлые закупки: кто и что покупал. Включите автопроверку в «Настройках» — программа найдёт новые, как только они появятся.</div>`+closedHtml;return}
   if(!r.items.length){if(!quiet)$('#res').innerHTML=`<div class="card empty">${r.total_cached?'<b>Ничего не найдено</b>Попробуйте другое слово или уберите категорию и фильтры. Если поиск на сайтах ещё идёт — результаты появятся сами.':'<b>База объявлений пуста</b>Нажмите «Найти» или «⟳ Обновить».'}</div>`;return}
-  $('#res').innerHTML=r.items.map(t=>rowHtml(t,false)).join('')+(r.total_open>r.items.length?`<div style="text-align:center;margin:14px 0"><button class="btn ghost" onclick="SHOWLIM+=500;show(true,true)">Показать ещё (${r.total_open-r.items.length})</button></div>`:'')+closedHtml;
+  let _pg='';const _rn={};(r.regions||[]).forEach(x=>_rn[x.id]=x.name);
+  $('#res').innerHTML=r.items.map(t=>{let h='';if(f.sort==='place'){const g=t.reg+'|'+(t.city||'');if(g!==_pg){_pg=g;const n=r.items.filter(x=>x.reg===t.reg&&(x.city||'')===(t.city||'')).length;h=`<div class="rsep">${esc(_rn[t.reg]||'Не указано')}${t.city?' · '+esc(t.city):''} <span class="sub" style="font-weight:400">${n}</span></div>`}}return h+rowHtml(t,false)}).join('')+(r.total_open>r.items.length?`<div style="text-align:center;margin:14px 0"><button class="btn ghost" onclick="SHOWLIM+=500;show(true,true)">Показать ещё (${r.total_open-r.items.length})</button></div>`:'')+closedHtml;
 }
 /* срок подачи прошёл — конверты вскрыты: строка бледная, чтобы отличалась от открытых */
 function dlPassed(t){const m=/(\d\d)\.(\d\d)\.(\d{4})(?:\D+(\d\d):(\d\d))?/.exec((t&&t.deadline)||'');if(!m)return false;
