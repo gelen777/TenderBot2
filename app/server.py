@@ -3510,6 +3510,9 @@ def phone_detail():
 def analysis_start(tid):
     import analytics
     b = request.json or {}
+    if b.get("stop"):   # кнопка «Остановить анализ»
+        j = analytics.stop(tid)
+        return jsonify(busy=j.get("busy"), stopping=True, log=j.get("log", ""), res=None, error="")
     t = _find_tender(tid) or (b.get("tender") if isinstance(b.get("tender"), dict) and b["tender"].get("name") else None)
     if not t:
         return jsonify(error="Тендер не найден"), 404
@@ -3549,7 +3552,8 @@ def analysis_get(tid):
     import analytics
     j = analytics.JOBS.get(tid) or {"busy": False, "res": load(F_ANALYSIS, {}).get(tid)}
     t = _find_tender(tid) or {}
-    return jsonify(busy=j.get("busy"), log=j.get("log", ""), res=_with_hint(j.get("res"), t), error=j.get("error", ""), tender=t)
+    return jsonify(busy=j.get("busy"), log=j.get("log", ""), res=_with_hint(j.get("res"), t), error=j.get("error", ""), tender=t,
+                   stopped=bool(j.get("stopped")))
 
 
 # ------------------------------------------------------------------ рынок и точность анализа

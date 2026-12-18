@@ -897,15 +897,38 @@ function anBack(){const l=window.LASTOPEN;if(l)open1(l[0],l[1]);else closeSh()}
 async function anOpen(force){const t=window.T1;if(!t)return;const id=String(t.id);
   if(window.DETP&&!t._lots){AB().innerHTML='<div class="note">⏳ Загружаю лоты с портала…</div>';await Promise.race([window.DETP,new Promise(z=>setTimeout(z,egzId(t)?8000:70000))]);if(window.T1!==t)return}
   const c=anAll()[id];if(c&&t._lots&&t._lots.length>1&&(c.lots||[]).length!==t._lots.length&&isOn())force=true;
+  if(AJ[id]&&AJ[id].state==='run'){anDraw(id);return}   // анализ уже идёт в фоне — показываем ход
   if(c&&!force){anShow(t,c,true);return}
   if(!isOn()){AB().innerHTML=(c?'':'<div class="note">Анализ считает компьютер: он смотрит итоги прошлых тендеров (цены, участников, победителей). Сейчас он не на связи — откройте анализ, когда он подключится.</div>');if(c)anShow(t,c,true);return}
-  AB().innerHTML='<div class="note" id="anLog">⏳ Компьютер смотрит прошлые тендеры… Первый раз до 2 минут.</div>';
   const body={force:!!force,tender:{id,name:t.name,org:t.org,amount:t.amount,number:t.number,deadline:t.deadline,source_name:t.source_name,detail:t._lots?{lots:t._lots.map(l=>({number:l.num,name:l.name,amount:l.amount}))}:undefined}};
-  let r=await pcRaw('POST','/api/analysis/'+encodeURIComponent(id),body);
-  for(let i=0;i<200&&r&&r.busy;i++){const l=$('#anLog');if(l&&r.log)l.textContent='⏳ '+r.log;await new Promise(z=>setTimeout(z,1500));if(window.T1!==t)return;r=await pcRaw('GET','/api/analysis/'+encodeURIComponent(id))}
-  if(window.T1!==t)return;
-  if(!r||!r.res){AB().innerHTML=`<div class="note">Анализ не получился: ${esc((r&&r.error)||'нет ответа')}</div><button class="btn" onclick="anOpen(true)">Повторить</button>`;if(r&&r.error)elog('Анализ',r.error,'Анализ не получился','Повторите, когда компьютер на связи.');return}
-  r.res._t=Date.now();anPut(id,r.res);anShow(t,r.res,false)}
+  anJob(id,t,body);anDraw(id)}
+/* Анализ идёт в фоне: окно можно закрыть — компьютер досчитает, телефон дождётся и сохранит результат.
+   Связь с компьютером может пропасть на время — не сдаёмся сразу, пробуем ещё. */
+const AJ={};
+function anOnShow(id){const t=window.T1;return !!(t&&String(t.id)===id&&$('#anBody')&&$('#sh').classList.contains('on'))}
+function anDraw(id){const j=AJ[id];if(!j||!anOnShow(id))return;
+  if(j.state==='run')AB().innerHTML=`<div class="note" id="anLog">⏳ ${esc(j.log||'Компьютер смотрит прошлые тендеры… Первый раз до 2 минут.')}</div>
+    <div class="sub" style="margin:6px 2px">Можно закрыть окно — анализ досчитается в фоне, результат сохранится.</div>
+    <button class="btn g" style="width:100%;margin-top:8px" onclick="anStop('${esc(id)}')">${ic('x')}Остановить анализ</button>`;
+  else if(j.state==='stopped')AB().innerHTML=`<div class="note">Анализ остановлен.</div><button class="btn" style="width:100%" onclick="anOpen(true)">Начать анализ заново</button>`;
+  else if(j.state==='err')AB().innerHTML=`<div class="note">Анализ не получился: ${esc(j.err)}</div><button class="btn" style="width:100%" onclick="anOpen(true)">Повторить</button>`}
+async function anJob(id,t,body){if(AJ[id]&&AJ[id].state==='run')return;const j=AJ[id]={state:'run',log:'',t};
+  const net=r=>!r||(r.error&&!('busy' in r)&&!r.res);  // нет ответа от компьютера — связь, а не ошибка анализа
+  let r=null,miss=0;
+  for(let i=0;i<8;i++){r=await pcRaw('POST','/api/analysis/'+encodeURIComponent(id),body);if(!net(r)||j.state!=='run')break;miss++;j.log='Нет связи с компьютером, пробую ещё раз… ('+(i+1)+')';anDraw(id);await new Promise(z=>setTimeout(z,4000))}
+  const t0=Date.now();miss=0;
+  while(j.state==='run'&&Date.now()-t0<20*60000){
+    if(net(r)){if(++miss>40)break;j.log='Нет связи с компьютером, жду… Анализ на компьютере идёт дальше.'}
+    else{miss=0;if(!r.busy)break;if(r.log)j.log=r.log}
+    anDraw(id);await new Promise(z=>setTimeout(z,miss?4000:1500));if(j.state!=='run')break;
+    r=await pcRaw('GET','/api/analysis/'+encodeURIComponent(id))}
+  if(j.state==='stopped'){anDraw(id);return}
+  if(r&&r.stopped){j.state='stopped';anDraw(id);return}
+  if(!r||!r.res||r.error){j.state='err';j.err=(r&&r.error)||'компьютер долго не отвечает';anDraw(id);
+    elog('Анализ',j.err,'Анализ не получился','Повторите, когда компьютер на связи.');if(!anOnShow(id))toast('Анализ не получился: '+(t.name||'').slice(0,40));return}
+  delete AJ[id];r.res._t=Date.now();anPut(id,r.res);
+  if(anOnShow(id))anShow(window.T1,r.res,false);else toast('✓ Анализ готов: '+(t.name||'').slice(0,40))}
+async function anStop(id){const j=AJ[id];if(!j)return;j.state='stopped';anDraw(id);await pcRaw('POST','/api/analysis/'+encodeURIComponent(id),{stop:true})}
 function anShow(t,a,cached){const S=a.stats||{},o=a.org||{},me=a.me||{};
   const row=(l,v)=>`<div style="display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--line)"><span style="flex:1 1 55%;min-width:0;overflow-wrap:break-word">${l}</span><span style="text-align:right;flex:0 1 45%;min-width:0;overflow-wrap:break-word">${v}</span></div>`;
   AB().innerHTML=`<div class="sub" style="margin-top:4px">Анализ от ${esc(a.time||'')}${cached?' (сохранён)':''} · похожих тендеров: ${S.n_sim||0}</div>

@@ -2519,9 +2519,11 @@ async function anRun(id,force,onLog){
 async function openAnalysis(id,force){
   AN_ID=id;$('#anbg').style.display='flex';
   $('#anmodal').innerHTML=`<div class="mh"><h2>📊 Анализ тендера</h2><button class="x" onclick="closeAnalysis()" aria-label="Закрыть">✕</button></div><div class="loading"><div class="bar"><i></i></div><span id="anLog">Смотрю прошлые тендеры…</span></div>
-    <div class="sub" style="margin-top:8px">Первый раз программа загружает итоги прошлых тендеров с портала — до пары минут. Дальше быстрее.</div>`;
+    <div class="sub" style="margin-top:8px">Первый раз программа загружает итоги прошлых тендеров с портала — до пары минут. Дальше быстрее. Окно можно закрыть — анализ досчитается сам.</div>
+    <button class="btn ghost sm" style="margin-top:10px" onclick="this.disabled=true;this.textContent='Останавливаю…';api('/api/analysis/'+encodeURIComponent('${esc(id)}'),{stop:true})">✕ Остановить анализ</button>`;
   const r=await anRun(id,force,l=>{const e=$('#anLog');if(e&&l)e.textContent=l});
   if(AN_ID!==id)return;
+  if(r.stopped){$('#anmodal').innerHTML=`<div class="mh"><h2>📊 Анализ тендера</h2><button class="x" onclick="closeAnalysis()" aria-label="Закрыть">✕</button></div><div class="note">Анализ остановлен.</div><button class="btn" onclick="openAnalysis('${esc(id)}',true)">Начать заново</button>`;return}
   const g=await api('/api/analysis/'+encodeURIComponent(id));renderAnalysis(id,r.res?r:g,g.tender||{})}
 function closeAnalysis(){AN_ID=null;$('#anbg').style.display='none'}
 function renderAnalysis(id,r,t){

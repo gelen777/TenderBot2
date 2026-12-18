@@ -410,6 +410,17 @@ def analyze(tender: dict, data_dir: str, mine: list, say=lambda m: None) -> dict
 JOBS: dict = {}
 
 
+class Stopped(Exception):
+    """Анализ остановлен по кнопке «Остановить»."""
+
+
+def stop(tid: str) -> dict:
+    j = JOBS.get(tid)
+    if j and j.get("busy"):
+        j.update(stop=True, log="Останавливаю…")
+    return j or {"busy": False}
+
+
 def start(tid: str, tender: dict, data_dir: str, mine: list, store: str, force=False):
     j = JOBS.get(tid)
     if j and j.get("busy"):
@@ -420,9 +431,16 @@ def start(tid: str, tender: dict, data_dir: str, mine: list, store: str, force=F
         return JOBS[tid]
     j = JOBS[tid] = {"busy": True, "log": "Начинаю анализ…", "res": saved}
 
+    def say(m):
+        if j.get("stop"):
+            raise Stopped()
+        j.update(log=m)
+
     def work():
         try:
-            res = analyze(tender, data_dir, mine, say=lambda m: j.update(log=m))
+            res = analyze(tender, data_dir, mine, say=say)
+            if j.get("stop"):
+                raise Stopped()
             with _lock:
                 all_ = _load(store, {})
                 all_[tid] = res
@@ -431,6 +449,8 @@ def start(tid: str, tender: dict, data_dir: str, mine: list, store: str, force=F
                         all_.pop(k, None)
                 _save(store, all_)
             j.update(res=res, error="")
+        except Stopped:
+            j.update(error="", stopped=True, log="Анализ остановлен")
         except Exception as e:  # noqa: BLE001
             j.update(error=f"Анализ не получился: {e}")
         finally:
