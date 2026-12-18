@@ -87,7 +87,7 @@ nav .bd{position:absolute;top:2px;left:calc(50% + 6px);background:var(--star);co
 .sheet>div{background:var(--bg);width:100%;max-height:92vh;overflow:auto;border-radius:20px 20px 0 0;padding:8px 16px 24px;animation:up .2s ease-out}
 @keyframes up{from{transform:translateY(40px);opacity:.6}to{transform:none;opacity:1}}@keyframes fd{from{background:rgba(0,0,0,0)}}
 .grab{width:40px;height:5px;border-radius:9px;background:var(--line2);margin:2px auto 10px}
-.sheet h3{margin:0 0 6px;font-size:19px;line-height:1.3}.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:14px;margin:12px 0}.kv span:nth-child(odd){color:var(--mut)}
+.sheet h3{margin:0 0 6px;font-size:19px;line-height:1.3}.kv{display:grid;grid-template-columns:minmax(0,40%) minmax(0,1fr);gap:6px 12px;font-size:14px;margin:12px 0}.kv span:nth-child(odd){color:var(--mut)}.kv span{min-width:0;overflow-wrap:break-word;word-break:normal}.card{overflow-wrap:break-word}
 .kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
 .kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-width:0}.kpi small{display:block;font-size:12px;color:var(--mut)}.kpi b{font-size:16px}
 .kpi.s{background:var(--warn2);border-color:transparent;color:var(--warn)}.kpi.s small{color:var(--warn)}.kpi.u{background:var(--red2);border-color:transparent;color:var(--red)}.kpi.u small{color:var(--red)}
@@ -845,7 +845,7 @@ async function anOpen(force){const t=window.T1;if(!t)return;const id=String(t.id
   if(!r||!r.res){AB().innerHTML=`<div class="note">Анализ не получился: ${esc((r&&r.error)||'нет ответа')}</div><button class="btn" onclick="anOpen(true)">Повторить</button>`;if(r&&r.error)elog('Анализ',r.error,'Анализ не получился','Повторите, когда компьютер на связи.');return}
   r.res._t=Date.now();anPut(id,r.res);anShow(t,r.res,false)}
 function anShow(t,a,cached){const S=a.stats||{},o=a.org||{},me=a.me||{};
-  const row=(l,v)=>`<div style="display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--line)"><span style="min-width:0">${l}</span><span style="text-align:right;flex:0 0 auto">${v}</span></div>`;
+  const row=(l,v)=>`<div style="display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--line)"><span style="flex:1 1 55%;min-width:0;overflow-wrap:break-word">${l}</span><span style="text-align:right;flex:0 1 45%;min-width:0;overflow-wrap:break-word">${v}</span></div>`;
   AB().innerHTML=`<div class="sub" style="margin-top:4px">Анализ от ${esc(a.time||'')}${cached?' (сохранён)':''} · похожих тендеров: ${S.n_sim||0}</div>
   <div class="note ok" style="font-size:14px;line-height:1.5">${esc(a.summary||'')}${multi(t)&&lotSel(t).length<t._lots.length?'<div class="sub" style="margin-top:6px">Цифры в этом тексте — за весь тендер, все лоты. Цена за выбранные вами лоты — в блоке «Цена по лотам» выше.</div>':''}</div>${pBars(t)}
   <div class="kpis"><div class="kpi"><small>Похожих прошлых тендеров</small><b>${S.n_sim||0}</b><small>с итогами: ${S.n_dec||0}</small></div><div class="kpi"><small>Победители ниже плана</small><b>${anP(S.disc)}</b></div>
