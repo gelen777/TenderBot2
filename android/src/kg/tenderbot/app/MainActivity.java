@@ -439,8 +439,7 @@ public class MainActivity extends Activity {
     }
 
     /** Мост для экрана «без компьютера». */
-    public class Bridge {
-        /* Сайт закупок показываем как есть, светлым. Тёмная тема телефона «перекрашивала» его сама
+    /* Сайт закупок показываем как есть, светлым. Тёмная тема телефона «перекрашивала» его сама
        и часть строк (серые) становилась белым текстом на белом — не прочитать (ГОКЗ, дата публикации). */
     static final String LIGHT_JS = "(function(){try{var m=document.querySelector('meta[name=color-scheme]');if(!m){m=document.createElement('meta');m.name='color-scheme';(document.head||document.documentElement).appendChild(m)}m.content='only light';"
             + "if(!document.getElementById('tbLight')){var s=document.createElement('style');s.id='tbLight';s.textContent=':root{color-scheme:only light!important}';(document.head||document.documentElement).appendChild(s)}}catch(e){}})()";
@@ -451,7 +450,8 @@ public class MainActivity extends Activity {
         try { WebSettings.class.getMethod("setAlgorithmicDarkening", boolean.class).invoke(w.getSettings(), false); } catch (Throwable ignored) { } // Android 13+
     }
 
-    @JavascriptInterface public String snapshot() { return Store.snapshot(getApplicationContext()); }
+    public class Bridge {
+        @JavascriptInterface public String snapshot() { return Store.snapshot(getApplicationContext()); }
         @JavascriptInterface public String queue() { return Store.queue(getApplicationContext()); }
         @JavascriptInterface public String done() { return Store.read(getApplicationContext(), "done.json", "[]"); }
         @JavascriptInterface public void add(String json) {
