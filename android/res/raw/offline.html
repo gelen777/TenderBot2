@@ -405,6 +405,8 @@ function hay(t){const org=(t.org||'').toLowerCase().replace(/ё/g,'е');const ba
   const glued=org.replace(/[^a-zа-яөүң0-9]+/g,'');return base+' '+glued+' '+tr(base)+' '+tr(glued)}
 function orgHit(t,q){const o=(t.org||'').toLowerCase().replace(/ё/g,'е');const h=o+' '+o.replace(/[^a-zа-яөүң0-9]+/g,'');const H=h+' '+tr(h);
   return q.toLowerCase().split(/[\s,]+/).filter(Boolean).every(w=>vars(tr(w)).some(x=>H.includes(x)))}
+/* по началу слова: «масла» найдёт «масел», «моторные» — «моторных» */
+function loose(t,q){const h=t._h||(t._h=hay(t));return q.toLowerCase().replace(/ё/g,'е').split(/[\s,]+/).filter(w=>w.length>=3).every(w=>h.includes(w.slice(0,w.length<=5?3:w.length-2)))}
 function match(t,q){if(!q)return true;const h=t._h||(t._h=hay(t));return q.toLowerCase().split(/[\s,]+/).filter(Boolean).every(w=>vars(w).concat(vars(tr(w))).some(x=>h.includes(x)))}
 /* срок подачи прошёл → конверты вскрыты: показываем бледно, чтобы отличались от открытых */
 function dlTime(s){const m=/(\d\d)\.(\d\d)\.(\d{4})(?:\D+(\d\d):(\d\d))?/.exec(s||'');return m?new Date(+m[3],m[2]-1,+m[1],m[4]?+m[4]:23,m[5]?+m[5]:59).getTime():0}
@@ -510,8 +512,8 @@ function render2(){const L=CUR.filter(t=>match(t,F.q)&&(!F.nogokz||noGokz(t)));
      <button class="btn" style="width:100%" onclick="live(0)">${ic('search')}${F.q?`Искать «${esc(F.q)}»`:'Свежие объявления'}</button>
      ${D.searching&&isOn()?`<button class="btn g sm" style="width:100%;margin-top:8px" onclick="pcStop(this)">⏹ Остановить поиск на компьютере</button>`:''}
      ${F.q?`<button class="btn g sm" style="width:100%;margin-top:8px" onclick="add({type:'search',q:F.q})">🖥 А на всех сайтах — поискать компьютеру, когда включится</button>`:''}</div><div id="live"></div>`+
-   `<div class="sect"><b>${F.q?'Найдено в копии с компьютера':'Объявления с компьютера'}</b><span>${L.length}</span></div>`+L.slice(0,LIM).map((t,i)=>card(t,i,'flt')).join('')+
-   (L.length>LIM?`<button class="btn g sm more" onclick="LIM+=60;render2()">Показать ещё</button>`:'');
+   (F.q.trim()&&LIVE&&LIVE.q===F.q?'':`<div id="pcList"><div class="sect"><b>${F.q?'Найдено в копии с компьютера':'Объявления с компьютера'}</b><span>${L.length}</span></div>`+L.slice(0,LIM).map((t,i)=>card(t,i,'flt')).join('')+
+   (L.length>LIM?`<button class="btn g sm more" onclick="LIM+=60;render2()">Показать ещё</button>`:'')+'</div>');
   window.FLT=L;if(LIVE.q!==F.q&&document.activeElement!==$('#q')&&!LIVE.busy&&LIVE.org!==1&&liveFromCache(F.q)){drawLive();if(Date.now()-LIVE.cached>20*60000&&!window.__liveAuto){window.__liveAuto=1;setTimeout(()=>{if(TAB==='list'&&LIVE.q===F.q&&LIVE.restored)live(0)},800)}}
   if(LIVE.q===F.q&&(LIVE.items.length||LIVE.busy||LIVE.err))drawLive()}
 const DEF_SITES=[{id:'zakupki',name:'Госзакупки КР',url:'https://zakupki.gov.kg/popp/',kind:'popp'},{id:'okmot',name:'Муниципальные закупки',url:'https://zakupki.okmot.kg/popp/',kind:'popp'},
@@ -571,7 +573,8 @@ function foundSave(my){if(!my||my.q==null)return;const a=foundAll(),k=fKey(my.q)
 let _fsT=0;function foundSaveSoon(my){clearTimeout(_fsT);_fsT=setTimeout(()=>foundSave(my),2500)}
 /* добавить найденное: уже сохранённые объявления обновляем, новые помечаем; возвращает только новые */
 function addItems(my,rows){const idx=new Map(my.items.map((t,i)=>[t.id,i]));const fresh=[];
-  for(const r of rows){if(idx.has(r.id)){const i=idx.get(r.id);my.items[i]=Object.assign(my.items[i],r)}else{r._new=1;idx.set(r.id,my.items.length);my.items.push(r);fresh.push(r)}}
+  my.items.forEach((t,i)=>{if(t.number)idx.set('#'+t.number,i)});
+  for(const r of rows){if(!idx.has(r.id)&&r.number&&idx.has('#'+r.number))idx.set(r.id,idx.get('#'+r.number));if(idx.has(r.id)){const i=idx.get(r.id);my.items[i]=Object.assign(my.items[i],r)}else{r._new=1;idx.set(r.id,my.items.length);my.items.push(r);fresh.push(r)}}
   my.nNew=(my.nNew||0)+fresh.length;foundSaveSoon(my);return fresh}
 function liveFromCache(q){const c=foundGet(q);if(!c)return false;
   LIVE={q,items:c.items.filter(t=>!isOpened(t)),page:0,more:false,busy:0,err:[],src:{},cached:c.t,mark:c.mark||{},newMark:{},done:{},nNew:0,restored:1};return true}
@@ -585,6 +588,8 @@ function siteOnKind(k){const S=sites();const x=S.find(v=>v.kind===k);return x?si
 async function live(page){const q=F.q.trim();
   if(page===0){const c=foundGet(F.q);sset('tb_lastq',F.q);
     LIVE={q:F.q,items:c?c.items.filter(t=>!isOpened(t)):[],page:0,more:false,busy:0,err:[],src:{},cached:c?c.t:0,mark:c?(c.mark||{}):{},newMark:{},done:{},nNew:0};
+    {const seen=new Set(LIVE.items.map(t=>t.id));const pcr=(D.tenders||[]).concat(D.finds||[]).filter(t=>!seen.has(t.id)&&(match(t,q)||loose(t,q))&&!isOpened(t)&&(seen.add(t.id),true)).slice(0,q?1000:300);
+     pcr.forEach(t=>LIVE.items.push(Object.assign({},t,{_pc:1})));LIVE.src.pc=pcr.length;const pl=$('#pcList');if(pl&&q)pl.remove()}
     const jobs=[];if(siteOnKind('egz'))jobs.push(egzLive(0));if(siteOnKind('tenderskg'))jobs.push(tkLive(q));if(sites().some(x=>x.kind==='bico'&&siteOn(x)))jobs.push(bicoLive(q));sites().filter(x=>x.kind==='popp'&&siteOn(x)).forEach(x=>{const h=hostOf(x.url);if(h==='zakupki.gov.kg'||h==='zakupki.okmot.kg')jobs.push(poppLive(h,x.name,q))});
     if(!jobs.length){LIVE.err.push('Не отмечено ни одного сайта, который телефон читает сам (Портал ЭГЗ, Tenders.kg, Госзакупки КР, Муниципальные закупки). Нажмите «⚙ Выбрать».')}
     drawLive();await Promise.all(jobs);if(LIVE.q===F.q)foundSave(LIVE);return}
@@ -642,27 +647,29 @@ function hostOf(u){try{return new URL(u).host.replace(/^www\./,'')}catch(e){retu
 function poppCall(host,script,collect){return new Promise(res=>{const id='p'+(++cbn);CB[id]=res;TB.popp(host,script,collect,id)})}
 /* после поиска: 50 объявлений на страницу и листать, пока попадаются открытые (на сайте вся история, свежие сверху) */
 const POPP_PAGER=`const s50=[...document.querySelectorAll('select')].find(s=>[...s.options].some(o=>o.text.trim()==='50'));
-    if(s50){const b=sig();const o=[...s50.options].find(o=>o.text.trim()==='50');s50.value=o.value;s50.dispatchEvent(new Event('change',{bubbles:true}));for(let i=0;i<30;i++){await sleep(500);if(sig()!==b)break}await sleep(500)}
+    if(s50&&(s50.options[s50.selectedIndex]||{text:''}).text.trim()!=='50'){const b=sig();const o=[...s50.options].find(o=>o.text.trim()==='50');s50.value=o.value;s50.dispatchEvent(new Event('change',{bubbles:true}));for(let i=0;i<30;i++){await sleep(500);if(sig()!==b)break}await sleep(500)}
     const open=()=>{const now=Date.now();return [...document.querySelectorAll('tr')].some(tr=>{const t=tr.textContent;if(/Приём заявок|Кабыл алуу/.test(t))return true;const m=t.match(/(\\d\\d)\\.(\\d\\d)\\.(\\d{4})/g);return m&&m.some(x=>{const[d,mo,y]=x.split('.');return new Date(+y,mo-1,+d,23,59)>now})})};
     const known=()=>KNOWN.size&&[...document.querySelectorAll('a[href*="view.xhtml?id="]')].some(a=>KNOWN.has((/id=(\\d+)/.exec(a.getAttribute('href'))||[])[1]));
     const out=[document.documentElement.outerHTML];let quiet=open()?0:1;
-    for(let p=0;p<80&&quiet<4&&!known();p++){const nx=document.querySelector('a.ui-paginator-next:not(.ui-state-disabled)');if(!nx)break;const b=sig();nx.click();
+    for(let p=0;p<MAXP&&quiet<4&&!known();p++){const nx=document.querySelector('a.ui-paginator-next:not(.ui-state-disabled)');if(!nx)break;const b=sig();nx.click();
       for(let i=0;i<30;i++){await sleep(500);if(sig()!==b)break}if(sig()===b)break;out.push(document.documentElement.outerHTML);quiet=open()?0:quiet+1}
     return out.join('\\n<!--tbpage-->\\n')`;
 async function poppLive(host,name,q){const my=LIVE;my.busy++;drawLive();
-  const KN=`const KNOWN=new Set(${JSON.stringify((my.mark&&my.mark[host])||[])});`;
+  const KN=`const KNOWN=new Set(${JSON.stringify((my.mark&&my.mark[host])||[])});const MAXP=${q.trim()?30:10};`;
   const script=`${KN}const Q=${JSON.stringify(q)};const sig=()=>[...document.querySelectorAll('a[href*="view.xhtml?id="]')].map(a=>a.getAttribute('href')).join('|');
     const sleep=ms=>new Promise(r=>setTimeout(r,ms));
     const find=()=>document.getElementById('tv1:search-field')||document.querySelector('input[id$="search-field"],input[id*="search" i][type=text],input[placeholder*="оиск"],input[placeholder*="Search" i]')||[...document.querySelectorAll('form input[type=text],form input:not([type])')].find(i=>i.offsetParent);
     let box=find();for(let i=0;i<30&&!box;i++){await sleep(500);box=find()}
     if(!box)throw new Error('поле поиска на сайте не найдено (страница «'+document.title+'», полей ввода: '+document.querySelectorAll('input').length+', адрес '+location.pathname+')');
+    if(!Q.trim()){await sleep(800);${POPP_PAGER}}
     box.focus();box.value=Q;box.dispatchEvent(new Event('input',{bubbles:true}));box.dispatchEvent(new Event('change',{bubbles:true}));
     const before=sig();const form=box.closest('form');const btn=form&&form.querySelector('button[type=submit],input[type=submit],a[onclick*="submit"],button');
     if(btn)btn.click();else box.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',keyCode:13,which:13,bubbles:true}));
     for(let i=0;i<40;i++){await sleep(500);if(sig()!==before)break}await sleep(800);
+    if(document.readyState!=='complete'||!document.querySelector('a[href*="view.xhtml?id="]')){await sleep(45000)}   /* сайт перезагружает страницу — результат соберёт collect */
     ${POPP_PAGER}`;
   const collect=`${KN}const sig=()=>[...document.querySelectorAll('a[href*="view.xhtml?id="]')].map(a=>a.getAttribute('href')).join('|');const sleep=ms=>new Promise(r=>setTimeout(r,ms));await sleep(1500);${POPP_PAGER}`;
-  let html='';try{html=await poppCall(host,script,collect)}catch(e){html=JSON.stringify({error:String(e)})}
+  let html='';try{html=await poppCall(host,script,collect);if(html.length<2000&&!/^\{"error"/.test(html)&&LIVE===my)html=await poppCall(host,script,collect)}catch(e){html=JSON.stringify({error:String(e)})}   /* пустой лист — ещё раз на свежей странице */
   my.busy--;if(LIVE!==my)return;
   if(/^\{"error"/.test(html)){let e='';try{e=JSON.parse(html).error}catch(x){e=html}
     if(/прерван новым поиском/.test(e))return;
@@ -727,7 +734,7 @@ function isOn(){try{return TB.online&&TB.online()}catch(e){return false}}
 function pcStop(el){el.textContent='⏹ Останавливаю…';const id='s'+(++cbn);CB[id]=t=>{let j={};try{j=JSON.parse(t)}catch(e){}el.textContent=j.ok?'⏹ Поиск на компьютере остановлен':'Не получилось: '+(j.error||'')};TB.pcStop(id)}
 function stopLive(){LIVE=Object.assign({},LIVE,{busy:0,org:LIVE.org===1?2:LIVE.org,stopped:true});drawLive()}
 function drawLive(){try{elogLive()}catch(e){}if(!$('#live'))return;const vis=LIVE.items.map((t,i)=>[t,i]).filter(([t])=>(!F.nogokz||noGokz(t))&&(!LIVE.only||t._src===LIVE.only)).sort((a,b)=>isOpened(a[0])-isOpened(b[0])||(b[0]._new||0)-(a[0]._new||0));const wait=LIVE.items.filter(t=>t._chk||(!t.gokz&&egzId(t))).length;
-  const by=[LIVE.src.egz!=null?`ЭГЗ: ${LIVE.src.egz}${LIVE.more?'+':''}`:'',LIVE.src.tk!=null?`Tenders.kg: ${LIVE.src.tk}`:'',LIVE.src['zakupki.gov.kg']!=null?`Госзакупки: ${LIVE.src['zakupki.gov.kg']}`:'',LIVE.src['zakupki.okmot.kg']!=null?`Муниц.: ${LIVE.src['zakupki.okmot.kg']}`:'',LIVE.src.bico!=null?`Бикотендер: ${LIVE.src.bico}`:''].filter(Boolean).join(' · ');
+  const by=[LIVE.src.pc?`С компьютера: ${LIVE.src.pc}`:'',LIVE.src.egz!=null?`ЭГЗ: ${LIVE.src.egz}${LIVE.more?'+':''}`:'',LIVE.src.tk!=null?`Tenders.kg: ${LIVE.src.tk}`:'',LIVE.src['zakupki.gov.kg']!=null?`Госзакупки: ${LIVE.src['zakupki.gov.kg']}`:'',LIVE.src['zakupki.okmot.kg']!=null?`Муниц.: ${LIVE.src['zakupki.okmot.kg']}`:'',LIVE.src.bico!=null?`Бикотендер: ${LIVE.src.bico}`:''].filter(Boolean).join(' · ');
   const ne=(LIVE.err||[]).length;
   $('#live').innerHTML=`<div class="sub" style="margin-top:10px;display:flex;gap:8px;align-items:flex-start"><span style="flex:1">С сайтов: ${LIVE.items.length}${LIVE.cached?` · сохранено, обновлено ${agoTxt(LIVE.cached)}`:''}${LIVE.nNew?` · новых: ${LIVE.nNew}`:''}${by&&!LIVE.restored?' ('+by+')':''}${LIVE.busy?' · ⏳ ищу…':''}${F.nogokz?` · без ГОКЗ: ${vis.length}`:''}${wait?` · проверяю ГОКЗ: ${wait}`:''}${LIVE.org===1?` · ⏳ просматриваю все открытые объявления портала… (${(LIVE.orgPg||0)*100})`:''}${LIVE.stopped?' · ⏹ остановлено':''}</span>${LIVE.busy||LIVE.org===1?`<button class="chip" style="flex:0 0 auto;padding:2px 10px;font-size:12px" onclick="stopLive()">⏹ Стоп</button>`:''}${ne?`<button class="chip" style="flex:0 0 auto;padding:2px 9px;font-size:12px;color:var(--warn,#b45309)" onclick="LIVE.showErr=!LIVE.showErr;drawLive()" title="Сайты, которые не ответили">⚠ ${ne}${LIVE.showErr?' ▲':''}</button>`:''}</div>`+
   srcChips()+(LIVE.showErr?(LIVE.err||[]).map(e=>`<div class="note" style="margin:6px 0;font-size:13px">${e}</div>`).join(''):'')+vis.map(([t,i])=>card(t,i,'live')).join('')+

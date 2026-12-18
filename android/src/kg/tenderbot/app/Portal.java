@@ -64,7 +64,7 @@ public class Portal {
         w.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView v, String url) {
                 if (ready && navId != null) {   // страница перезагрузилась после поиска (JSF) — собираем результат
-                    final String id = navId, js = navCollect; navId = null;
+                    final String id = navId, js = navCollect;   // navId не сбрасываем: если сайт перезагрузит страницу ещё раз (выбор «50 на странице»), соберём снова
                     v.evaluateJavascript("(async()=>{" + js + "})().then(function(t){TBF.ok(" + JSONObject.quote(id) + ",String(t))}).catch(function(e){TBF.bad(" + JSONObject.quote(id) + ",String(e))})", null);
                     return;
                 }
@@ -143,7 +143,7 @@ public class Portal {
         if (o != null) retried.remove(o[1]);
         if (id.equals(navId)) navId = null;
         Done d = cbs.remove(id);
-        if (d != null) d.done(text);
+        if (d != null) { navId = null; d.done(text); }
     }
 
     private void run(String url, Done d) {
