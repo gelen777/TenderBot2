@@ -646,20 +646,23 @@ function hostOf(u){try{return new URL(u).host.replace(/^www\./,'')}catch(e){retu
 /* старые порталы (popp, JSF): поиск в невидимом браузере телефона — как вы на сайте: поле поиска → «Найти» → таблица (до 4 страниц) */
 function poppCall(host,script,collect){return new Promise(res=>{const id='p'+(++cbn);CB[id]=res;TB.popp(host,script,collect,id)})}
 /* после поиска: 50 объявлений на страницу и листать, пока попадаются открытые (на сайте вся история, свежие сверху) */
-const POPP_PAGER=`const s50=[...document.querySelectorAll('select')].find(s=>[...s.options].some(o=>o.text.trim()==='50'));
+const POPP_PAGER=`/* страница могла открыться не до конца (медленная сеть): ждём полной загрузки и таблицы, до 60 с */
+    for(let i=0;i<120;i++){if(document.readyState==='complete'&&(document.querySelector('a[href*="view.xhtml?id="],.ui-paginator,.ui-datatable-empty-message')||/Нет записей|No records/i.test(document.body?document.body.innerText:'')))break;await sleep(500)}
+    const s50=[...document.querySelectorAll('select')].find(s=>[...s.options].some(o=>o.text.trim()==='50'));
     if(s50&&(s50.options[s50.selectedIndex]||{text:''}).text.trim()!=='50'){const b=sig();const o=[...s50.options].find(o=>o.text.trim()==='50');s50.value=o.value;s50.dispatchEvent(new Event('change',{bubbles:true}));for(let i=0;i<30;i++){await sleep(500);if(sig()!==b)break}await sleep(500)}
     const open=()=>{const now=Date.now();return [...document.querySelectorAll('tr')].some(tr=>{const t=tr.textContent;if(/Приём заявок|Кабыл алуу/.test(t))return true;const m=t.match(/(\\d\\d)\\.(\\d\\d)\\.(\\d{4})/g);return m&&m.some(x=>{const[d,mo,y]=x.split('.');return new Date(+y,mo-1,+d,23,59)>now})})};
     const known=()=>KNOWN.size&&[...document.querySelectorAll('a[href*="view.xhtml?id="]')].some(a=>KNOWN.has((/id=(\\d+)/.exec(a.getAttribute('href'))||[])[1]));
     const out=[document.documentElement.outerHTML];let quiet=open()?0:1;
     for(let p=0;p<MAXP&&quiet<4&&!known();p++){const nx=document.querySelector('a.ui-paginator-next:not(.ui-state-disabled)');if(!nx)break;const b=sig();nx.click();
       for(let i=0;i<30;i++){await sleep(500);if(sig()!==b)break}if(sig()===b)break;out.push(document.documentElement.outerHTML);quiet=open()?0:quiet+1}
-    return out.join('\\n<!--tbpage-->\\n')`;
+    let res=out.join('\\n<!--tbpage-->\\n');if(res.length<3000){const bt=(document.body?document.body.innerText:'').replace(/\\s+/g,' ').trim().slice(0,160);res+='<!--tbdiag:'+JSON.stringify({rs:document.readyState,u:location.pathname+location.search,inp:document.querySelectorAll('input').length,sc:document.scripts.length,t:bt})+'-->'}
+    return res`;
 async function poppLive(host,name,q){const my=LIVE;my.busy++;drawLive();
   const KN=`const KNOWN=new Set(${JSON.stringify((my.mark&&my.mark[host])||[])});const MAXP=${q.trim()?30:10};`;
   const script=`${KN}const Q=${JSON.stringify(q)};const sig=()=>[...document.querySelectorAll('a[href*="view.xhtml?id="]')].map(a=>a.getAttribute('href')).join('|');
     const sleep=ms=>new Promise(r=>setTimeout(r,ms));
     const find=()=>document.getElementById('tv1:search-field')||document.querySelector('input[id$="search-field"],input[id*="search" i][type=text],input[placeholder*="оиск"],input[placeholder*="Search" i]')||[...document.querySelectorAll('form input[type=text],form input:not([type])')].find(i=>i.offsetParent);
-    let box=find();for(let i=0;i<30&&!box;i++){await sleep(500);box=find()}
+    let box=find();for(let i=0;i<120&&!box;i++){await sleep(500);box=find()}
     if(!box)throw new Error('поле поиска на сайте не найдено (страница «'+document.title+'», полей ввода: '+document.querySelectorAll('input').length+', адрес '+location.pathname+')');
     if(!Q.trim()){await sleep(800);${POPP_PAGER}}
     box.focus();box.value=Q;box.dispatchEvent(new Event('input',{bubbles:true}));box.dispatchEvent(new Event('change',{bubbles:true}));
@@ -669,7 +672,10 @@ async function poppLive(host,name,q){const my=LIVE;my.busy++;drawLive();
     if(document.readyState!=='complete'||!document.querySelector('a[href*="view.xhtml?id="]')){await sleep(45000)}   /* сайт перезагружает страницу — результат соберёт collect */
     ${POPP_PAGER}`;
   const collect=`${KN}const sig=()=>[...document.querySelectorAll('a[href*="view.xhtml?id="]')].map(a=>a.getAttribute('href')).join('|');const sleep=ms=>new Promise(r=>setTimeout(r,ms));await sleep(1500);${POPP_PAGER}`;
-  let html='';try{html=await poppCall(host,script,collect);if(html.length<2000&&!/^\{"error"/.test(html)&&LIVE===my)html=await poppCall(host,script,collect)}catch(e){html=JSON.stringify({error:String(e)})}   /* пустой лист — ещё раз на свежей странице */
+  const tiny=h=>h.replace(/<!--tbdiag:[\s\S]*?-->/,'').length<3000&&!/^\{"error"/.test(h);
+  let html='';try{html=await poppCall(host,script,collect);
+    if(tiny(html)&&LIVE===my){if(TB.poppClean)TB.poppClean(host);await new Promise(r=>setTimeout(r,8000));if(LIVE===my)html=await poppCall(host,script,collect)}   /* обрывок страницы — чистим кэш и куки этого сайта, ждём и ещё раз на свежей странице */
+  }catch(e){html=JSON.stringify({error:String(e)})}
   my.busy--;if(LIVE!==my)return;
   if(/^\{"error"/.test(html)){let e='';try{e=JSON.parse(html).error}catch(x){e=html}
     if(/прерван новым поиском/.test(e))return;
@@ -677,7 +683,7 @@ async function poppLive(host,name,q){const my=LIVE;my.busy++;drawLive();
   const seen=new Set();const rows=[];const pages=html.split('<!--tbpage-->');
   pages.forEach(h=>poppParse(h,host,name).forEach(r=>{if(!seen.has(r.id)){seen.add(r.id);rows.push(r)}}));
   const first=poppParse(pages[0],host,name).map(r=>r.id.split(':').pop()).slice(0,15);if(first.length){my.newMark[host]=first;my.done[host]=1}
-  my.src[host]=addItems(my,rows).length;if(!rows.length&&html.length<2000){const ti=(/<title[^>]*>([^<]*)/i.exec(html)||[])[1]||'';my.err.push(`<b>${esc(name)}:</b> сайт ответил пустой страницей — повторите поиск через минуту. <a href="#" onclick="event.preventDefault();openSite('https://${host}/popp/view/order/list.xhtml')">Открыть сайт</a><div class="sub" style="font-size:11px">Подробно: ${html.length} байт${ti?', «'+esc(ti.trim().slice(0,60))+'»':''}</div>`)}drawLive()}
+  my.src[host]=addItems(my,rows).length;if(!rows.length&&tiny(html)){const ti=(/<title[^>]*>([^<]*)/i.exec(html)||[])[1]||'';let dg={};try{dg=JSON.parse((/<!--tbdiag:([\s\S]*?)-->/.exec(html)||[])[1]||'{}')}catch(x){}const dtx=[dg.rs&&('загрузка: '+dg.rs),dg.u&&('адрес '+dg.u),dg.inp!=null&&('полей '+dg.inp),dg.sc!=null&&('скриптов '+dg.sc),dg.t&&('текст «'+dg.t.slice(0,100)+'»')].filter(Boolean).join(', ');my.err.push(`<b>${esc(name)}:</b> ${dg.rs==='loading'?'сайт не догрузился на телефоне (пробовали 2 раза, второй — с очисткой) — сайт сейчас медленный или слабый интернет; повторите поиск позже.':'сайт ответил пустой страницей — повторите поиск через минуту.'} <a href="#" onclick="event.preventDefault();openSite('https://${host}/popp/view/order/list.xhtml')">Открыть сайт</a><div class="sub" style="font-size:11px">Подробно: ${html.length} байт${ti?', «'+esc(ti.trim().slice(0,60))+'»':''}${dtx?'; '+esc(dtx):''}</div>`)}drawLive()}
 const POPP_ST={VERIFIED_PUBLISHED:'Приём заявок',PUBLISHED:'Приём заявок',PROTOCOL_OPENED:'Вскрытие проведено',EVALUATION_COMPLATED:'Оценка завершена',EVALUATION_COMPLETED:'Оценка завершена',CONTRACT_SIGNED:'Договор подписан',INCOMPLETE:'Не состоялся',CANCELLED:'Отменён',CANCELED:'Отменён'};
 const POPP_COL=[[/срок подачи|deadline|submission|сунуш.*мөөнөт/,'deadline'],[/дата опубл|date publ|жарыял/,'published'],[/наименование закупки|purchase name|сатып алуунун аталыш/,'name'],[/наименование организации|name of company|закупающ|уюмдун/,'org'],[/вид закуп|type of procurement|сатып алуунун түрү/,'type'],[/метод|method|ыкма/,'method'],[/сумм|amount/,'amount'],[/^№$|^number$|номер/,'number']];
 function poppParse(html,host,name){const d=new DOMParser().parseFromString(html,'text/html');const out={};

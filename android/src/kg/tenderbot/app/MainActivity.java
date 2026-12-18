@@ -587,6 +587,28 @@ public class MainActivity extends Activity {
                 } });
             } });
         }
+        /** Сайт отдал обрывок страницы — убираем сохранённые файлы (кэш) и куки этого сайта, чтобы следующий поиск открыл его начисто. Пароли тут не хранятся. */
+        @JavascriptInterface public void poppClean(final String host) {
+            if (!("zakupki.gov.kg".equals(host) || "zakupki.okmot.kg".equals(host))) return;
+            runOnUiThread(new Runnable() { @Override public void run() {
+                try {
+                    android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance();
+                    for (String u : new String[]{"https://" + host + "/popp", "https://" + host}) {
+                        String c = cm.getCookie(u);
+                        if (c == null) continue;
+                        for (String part : c.split(";")) {
+                            String name = part.split("=", 2)[0].trim();
+                            if (name.isEmpty()) continue;
+                            cm.setCookie(u, name + "=; Max-Age=0; path=/popp");
+                            cm.setCookie(u, name + "=; Max-Age=0; path=/");
+                        }
+                    }
+                    cm.flush();
+                } catch (Exception ignored) { }
+                Portal p = poppPortals.get(host);
+                if (p != null) p.clearCache();
+            } });
+        }
         /** Файл объявления (инструкция, проект договора) — скачиваем сами (сертификаты портала знает только приложение)
          *  в «Загрузки/TenderBot» и сразу открываем. Ответ — в window.__cb(id, {ok, name} | {error}). */
         /** Сохранить текст (журнал ошибок) файлом в «Загрузки/TenderBot». Ответ — в window.__cb(id, {ok, name, where} | {error}). */
