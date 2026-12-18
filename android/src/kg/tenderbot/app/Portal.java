@@ -185,6 +185,9 @@ public class Portal {
         ready = false; start();
     }
 
+    /** Зайти на сайт заново (гостевой заход протух — сайт начал просить вход); запросы, пришедшие во время загрузки, подождут. */
+    void restart() { if (!loading) start(); }
+
     /** Убрать сохранённые браузером файлы сайтов (если сайт однажды отдал обрывок скрипта, он больше не подхватится). */
     void clearCache() {
         try { if (w != null) w.clearCache(true); else { WebView t = new WebView(ctx); t.clearCache(true); t.destroy(); } } catch (Exception ignored) { }

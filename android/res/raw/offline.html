@@ -683,6 +683,7 @@ async function tkLive(q){TK_DIAG='';const my=LIVE;my.busy++;drawLive();const bas
       :[`${base}Announcements_list.php?pagesize=500&orderby=dPublishDate`];
     const seen=new Set();
     for(const u of urls){let html=await get(u);
+      if(!/^\{"error"/.test(html)&&!tkParse(html,base).length&&/password/i.test(html)&&TB.tkReset){TB.tkReset();html=await get(u)}   /* гостевой заход протух — заходим на сайт заново и повторяем */
       if(/^\{"error"/.test(html)){err=JSON.parse(html).error;break}
       const got=tkParse(html,base);if(!got.length){const t=(/<title[^>]*>([^<]*)/i.exec(html)||[])[1]||'';TK_DIAG=`${html.length} байт, заголовок «${t.trim().slice(0,60)}»${/password/i.test(html)?', просит вход':''}`}
       for(const r of got)if(!seen.has(r.id)){seen.add(r.id);rows.push(r)}}
@@ -731,6 +732,8 @@ async function poppLive(host,name,q){const my=LIVE;my.busy++;drawLive();
   const tiny=h=>h.replace(/<!--tbdiag:[\s\S]*?-->/,'').length<3000&&!/^\{"error"/.test(h);
   let html='';try{html=await poppCall(host,script,collect);
     for(let a=0;a<2&&tiny(html)&&LIVE===my;a++){if(TB.poppClean)TB.poppClean(host);my.note=name+': сайт дал сбой, пробую ещё раз ('+(a+2)+'/3)…';drawLive();await new Promise(r=>setTimeout(r,a?25000:8000));if(LIVE===my)html=await poppCall(host,script,collect)}   /* обрывок или страница ошибки сайта — чистим кэш и куки этого сайта, ждём и ещё раз (всего 3 попытки) */
+    if(tiny(html)&&LIVE===my&&isOn()){my.note=name+': телефону сайт не отвечает, ищу через компьютер…';drawLive();   /* запасной путь: с компьютера сайт обычно открывается */
+      const r=await pcCall('POST','/api/phone/popp',{host,q});if(LIVE===my&&r&&r.html){html=r.html;my.viaPc=(my.viaPc||[]).concat(name)}}
     my.note='';
   }catch(e){html=JSON.stringify({error:String(e)})}
   my.busy--;if(LIVE!==my)return;

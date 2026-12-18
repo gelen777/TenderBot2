@@ -3472,6 +3472,89 @@ F_ANALYSIS = os.path.join(DATA, "analysis.json")
 F_PHONEDET = os.path.join(DATA, "phone_detail.json")
 
 
+_popp_lock = threading.Lock()
+
+
+@app.post("/api/phone/popp")
+def phone_popp():
+    """Запасной поиск для телефона: если сайт госзакупок (popp) отдаёт телефону свою страницу ошибки,
+    компьютер ищет сам в невидимом браузере и возвращает страницы списка — телефон разберёт их как обычно."""
+    b = request.json or {}
+    host = str(b.get("host") or "")
+    if host not in ("zakupki.gov.kg", "zakupki.okmot.kg"):
+        return jsonify(error="неизвестный сайт"), 400
+    q = str(b.get("q") or "")[:200]
+    maxp = 30 if q.strip() else 10
+    if not _popp_lock.acquire(timeout=200):
+        return jsonify(error="компьютер занят другим поиском")
+    try:
+        import time as _t
+        from playwright.sync_api import sync_playwright
+        t_end = _t.time() + 85
+        out = []
+        with sync_playwright() as pw:
+            br = scraper.launch_browser(pw, True)
+            try:
+                pg = br.new_page(locale="ru-RU", user_agent=scraper.HEADERS["User-Agent"])
+                pg.set_default_timeout(60000)
+                pg.goto(f"https://{host}/popp/view/order/list.xhtml", wait_until="load")
+                links = 'a[href*="view.xhtml?id="]'
+                sig = lambda: pg.eval_on_selector_all(links, "e=>e.map(a=>a.getAttribute('href')).join('|')")
+                if q.strip():
+                    box = pg.wait_for_selector('input[id$="search-field"]', timeout=60000)
+                    box.fill(q)
+                    before = sig()
+                    pg.evaluate("""()=>{const f=document.querySelector('input[id$="search-field"]').closest('form');
+                        const b=f&&f.querySelector('button[type=submit],input[type=submit],button');if(b)b.click()}""")
+                    for _ in range(60):
+                        pg.wait_for_timeout(500)
+                        try:
+                            if pg.evaluate("document.readyState") == "complete" and sig() != before:
+                                break
+                        except Exception:  # noqa: BLE001 — страница перезагружается
+                            pass
+                pg.wait_for_load_state("load")
+                pg.wait_for_timeout(800)
+                try:   # 50 объявлений на странице
+                    if pg.evaluate("""()=>{const s=[...document.querySelectorAll('select')].find(s=>[...s.options].some(o=>o.text.trim()==='50'));
+                        if(!s||(s.options[s.selectedIndex]||{text:''}).text.trim()==='50')return false;
+                        s.value=[...s.options].find(o=>o.text.trim()==='50').value;s.dispatchEvent(new Event('change',{bubbles:true}));return true}"""):
+                        before = sig()
+                        for _ in range(30):
+                            pg.wait_for_timeout(500)
+                            if sig() != before:
+                                break
+                except Exception:  # noqa: BLE001
+                    pass
+                out.append(pg.content())
+                opn = lambda: bool(re.search(r"Приём заявок|Кабыл алуу", pg.inner_text("body")))
+                quiet = 0 if opn() else 1
+                for _ in range(maxp):
+                    nx = pg.query_selector("a.ui-paginator-next:not(.ui-state-disabled)")
+                    if not nx or quiet >= 4 or _t.time() > t_end:   # телефон ждёт ответ не дольше 2 минут
+                        break
+                    before = sig()
+                    nx.click()
+                    for _ in range(30):
+                        pg.wait_for_timeout(500)
+                        if sig() != before:
+                            break
+                    if sig() == before:
+                        break
+                    out.append(pg.content())
+                    quiet = 0 if opn() else quiet + 1
+            finally:
+                br.close()
+        if not any("view.xhtml?id=" in h for h in out):
+            txt = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", out[0] if out else ""))[:150]
+            return jsonify(error="сайт и компьютеру ответил без списка: " + txt.strip())
+        return jsonify(html="\n<!--tbpage-->\n".join(out), pages=len(out))
+    except Exception as e:  # noqa: BLE001
+        return jsonify(error=f"компьютер не смог открыть сайт: {e.__class__.__name__}")
+    finally:
+        _popp_lock.release()
+
+
 @app.post("/api/phone/detail")
 def phone_detail():
     """Карточка объявления для телефона (Госзакупки КР, Муниципальные и др.): компьютер сам открывает сайт

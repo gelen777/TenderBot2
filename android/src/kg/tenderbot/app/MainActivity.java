@@ -468,7 +468,7 @@ public class MainActivity extends Activity {
                 try {
                     String b = onlineBase, token = Link.prefs(getApplicationContext()).getString("token", "");
                     if (b == null) throw new Exception("компьютер не на связи");
-                    if (path == null || !(path.startsWith("/api/docs/") || path.startsWith("/api/analysis/") || path.equals("/api/profile") || path.equals("/api/phone/detail") || path.equals("/api/participants") || path.equals("/api/errors") || path.startsWith("/api/market?") || path.equals("/api/market")
+                    if (path == null || !(path.startsWith("/api/docs/") || path.startsWith("/api/analysis/") || path.equals("/api/profile") || path.equals("/api/phone/detail") || path.equals("/api/phone/popp") || path.equals("/api/participants") || path.equals("/api/errors") || path.startsWith("/api/market?") || path.equals("/api/market")
                             || path.startsWith("/api/update")) || path.contains("..")) throw new Exception("адрес не разрешён");
                     java.net.HttpURLConnection con = Net.open(b + path);
                     con.setConnectTimeout(10000); con.setReadTimeout(120000);
@@ -586,6 +586,10 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public boolean hasLogin(String url) {
             try { String c = android.webkit.CookieManager.getInstance().getCookie(url); return c != null && c.length() > 0; } catch (Exception e) { return false; }
+        }
+        /** Tenders.kg попросил вход посреди работы — гостевой заход протух: заходим на сайт заново (ваш вход и пароли не трогаем). */
+        @JavascriptInterface public void tkReset() {
+            runOnUiThread(new Runnable() { @Override public void run() { if (tkPortal != null) tkPortal.restart(); } });
         }
         /** Поиск на старых порталах (zakupki.gov.kg, zakupki.okmot.kg) — они на JSF, поэтому ищем в невидимом браузере, как вы на сайте. */
         @JavascriptInterface public void popp(final String host, final String script, final String collect, final String id) {
