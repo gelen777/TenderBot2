@@ -837,7 +837,7 @@ async function pcDet(t){const box=$('#det');if(!box)return;const k='pc:'+t.id;le
   if(L.length){t._lots=L.map((l,i)=>({num:String(l.number||i+1),name:l.name||'',amount:+l.amount||0,place:l.place||'',period:l.delivery||'',cond:l.terms||'',
       prods:(l.products||[]).map(p=>({name:p.name||'',okgz:p.okgz||'',unit:p.unit||'',qty:+p.qty||0}))}));h+='<div id="lotsBox"></div>'}
   if((d.requirements||[]).length)h+=`<div class="card" style="cursor:default;margin:10px 0"><div class="n">✅ Требования к поставщику</div>${d.requirements.map(x=>`<div class="sub" style="margin-top:6px">${esc(x)}</div>`).join('')}</div>`;
-  if((d.attachments||[]).length)h+=`<div class="card" style="cursor:default;margin:10px 0"><div class="n">📎 Файлы объявления</div>${d.attachments.map(a=>`<div style="margin-top:6px"><a href="#" onclick="event.preventDefault();openSite('${esc(a.url)}')">${esc(a.name||'файл')}</a></div>`).join('')}</div>`;
+  if((d.attachments||[]).length)h+=`<div class="card" style="cursor:default;margin:10px 0"><div class="n">📎 Файлы объявления</div>${d.attachments.map(a=>`<div style="margin-top:6px"><a href="#" onclick="event.preventDefault();dl(this,${esc(JSON.stringify(a.url))},${esc(JSON.stringify(a.name||''))})">📥 ${esc(a.name||'файл')}</a></div>`).join('')}<div class="sub" style="margin-top:6px">Нажмите — файл скачается в «Загрузки/TenderBot».</div></div>`;
   $('#det').innerHTML=h||'<div class="sub" style="margin:10px 0">На сайте нет подробностей.</div>';if(t._lots)drawLots(t);
   if(window.TT==='an'){const pc=$('#pcard');if(pc)pc.innerHTML=priceCard(t)}}
 function ttab(k){window.TT=k;document.querySelectorAll('[data-tt]').forEach(b=>b.classList.toggle('on',b.dataset.tt===k));document.querySelectorAll('[data-tp]').forEach(d=>d.hidden=d.dataset.tp!==k);

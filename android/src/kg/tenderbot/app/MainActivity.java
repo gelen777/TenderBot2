@@ -677,6 +677,13 @@ public class MainActivity extends Activity {
                     String ck = null;
                     if (!fromPc) try { ck = CookieManager.getInstance().getCookie(url); } catch (Throwable ignored) { }
                     if (ck != null) con.setRequestProperty("Cookie", ck);
+                    if (!fromPc && ck != null && (con.getResponseCode() == 401 || con.getResponseCode() == 403)) {   // старый вход мешает — файлы объявления открыты всем
+                        con.disconnect();
+                        con = Net.open(url);
+                        con.setConnectTimeout(15000);
+                        con.setReadTimeout(60000);
+                        con.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36");
+                    }
                     if (con.getResponseCode() >= 400) throw new Exception("сайт ответил кодом " + con.getResponseCode());
                     String mime = con.getContentType();
                     if (mime != null && mime.contains(";")) mime = mime.substring(0, mime.indexOf(';')).trim();
