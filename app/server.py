@@ -3438,6 +3438,41 @@ def opening_check(tid):
 
 # ------------------------------------------------------------------ анализ тендера (цены, участники, заказчик)
 F_ANALYSIS = os.path.join(DATA, "analysis.json")
+F_PHONEDET = os.path.join(DATA, "phone_detail.json")
+
+
+@app.post("/api/phone/detail")
+def phone_detail():
+    """Карточка объявления для телефона (Госзакупки КР, Муниципальные и др.): компьютер сам открывает сайт
+    и отдаёт лоты, условия, требования и файлы. Портал ЭГЗ телефон читает сам."""
+    b = request.json or {}
+    bt = b.get("tender") if isinstance(b.get("tender"), dict) else {}
+    tid = str(bt.get("id") or "")
+    cache = load(F_PHONEDET, {})
+    if tid and tid in cache and not b.get("force"):
+        return jsonify(detail=cache[tid])
+    t = _find_tender(tid) or (bt if bt.get("url") and bt.get("name") else None)
+    if not t:
+        return jsonify(error="Объявление не найдено"), 404
+    try:
+        det = scraper.fetch_detail_full(dict(t), headless=True, save_dir=os.path.join(DATA, "letters"))
+    except Exception as e:  # noqa: BLE001
+        return jsonify(error=f"сайт не открылся: {e.__class__.__name__}")
+    slim = {"fields": {k: str(v)[:400] for k, v in (det.get("fields") or {}).items() if v and not str(k).startswith("_") and not re.match(r"(?i)rows per page|записей на стр", str(k))},
+            "lots": [{k: l.get(k) for k in ("number", "name", "amount", "place", "delivery", "terms", "unit", "qty")}
+                     | {"products": [{k: p.get(k) for k in ("name", "okgz", "unit", "qty")} for p in (l.get("products") or [])[:30]]}
+                     for l in (det.get("lots") or [])[:60]],
+            "requirements": [str(x)[:500] for x in (det.get("requirements") or [])[:40]],
+            "attachments": [{"name": a.get("name", ""), "url": a.get("url", "")} for a in (det.get("attachments") or [])[:30]
+                            if isinstance(a, dict) and a.get("url")],
+            "warning": det.get("warning", "")}
+    if tid and not slim["warning"]:
+        cache[tid] = slim
+        if len(cache) > 100:
+            for k in list(cache)[:len(cache) - 100]:
+                cache.pop(k, None)
+        save(F_PHONEDET, cache)
+    return jsonify(detail=slim)
 
 
 @app.post("/api/analysis/<tid>")
