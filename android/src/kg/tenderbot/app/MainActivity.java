@@ -440,7 +440,18 @@ public class MainActivity extends Activity {
 
     /** Мост для экрана «без компьютера». */
     public class Bridge {
-        @JavascriptInterface public String snapshot() { return Store.snapshot(getApplicationContext()); }
+        /* Сайт закупок показываем как есть, светлым. Тёмная тема телефона «перекрашивала» его сама
+       и часть строк (серые) становилась белым текстом на белом — не прочитать (ГОКЗ, дата публикации). */
+    static final String LIGHT_JS = "(function(){try{var m=document.querySelector('meta[name=color-scheme]');if(!m){m=document.createElement('meta');m.name='color-scheme';(document.head||document.documentElement).appendChild(m)}m.content='only light';"
+            + "if(!document.getElementById('tbLight')){var s=document.createElement('style');s.id='tbLight';s.textContent=':root{color-scheme:only light!important}';(document.head||document.documentElement).appendChild(s)}}catch(e){}})()";
+
+    static void noDark(WebView w) {
+        try { View.class.getMethod("setForceDarkAllowed", boolean.class).invoke(w, false); } catch (Throwable ignored) { }       // Android 10+
+        try { WebSettings.class.getMethod("setForceDark", int.class).invoke(w.getSettings(), 0); } catch (Throwable ignored) { }  // FORCE_DARK_OFF
+        try { WebSettings.class.getMethod("setAlgorithmicDarkening", boolean.class).invoke(w.getSettings(), false); } catch (Throwable ignored) { } // Android 13+
+    }
+
+    @JavascriptInterface public String snapshot() { return Store.snapshot(getApplicationContext()); }
         @JavascriptInterface public String queue() { return Store.queue(getApplicationContext()); }
         @JavascriptInterface public String done() { return Store.read(getApplicationContext(), "done.json", "[]"); }
         @JavascriptInterface public void add(String json) {
@@ -919,8 +930,10 @@ public class MainActivity extends Activity {
         w.getSettings().setUseWideViewPort(true);
         w.getSettings().setBuiltInZoomControls(true);
         w.getSettings().setDisplayZoomControls(false);
+        noDark(w);
         w.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView v, String u) {
+                v.evaluateJavascript(LIGHT_JS, null);
                 if (injectLs(v, u)) v.reload();   // вход с компьютера подставлен — открываем страницу уже «в кабинете»
             }
             @Override public void onReceivedSslError(WebView v, android.webkit.SslErrorHandler hd, android.net.http.SslError e) {
