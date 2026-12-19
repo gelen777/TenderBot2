@@ -819,7 +819,7 @@ paintLook(lookFromStore());
     <p>После каждого вскрытия программа сама сверяет советуемую цену анализа с итогом и сохраняет цены всех участников.
       «Верно» — наша цена была бы первой или выше цены победителя не больше чем на 3%. Анализ, сделанный уже после вскрытия, в счёт не идёт.</p></div>
   <div class="card"><div class="row" style="gap:10px;align-items:center;flex-wrap:wrap">
-    <div class="seg" id="mktSeg" role="group" aria-label="Раздел"><button data-t="acc" class="on">Точность</button><button data-t="price">Цены</button><button data-t="org">Заказчики</button><button data-t="part">Участники</button></div>
+    <div class="seg" id="mktSeg" role="group" aria-label="Раздел"><button data-t="goods" class="on">Товары</button><button data-t="acc">Точность</button><button data-t="price">Цены</button><button data-t="org">Заказчики</button><button data-t="part">Участники</button></div>
     <input id="mktQ" type="text" placeholder="Товар или заказчик: масло, этикетки, Мэрия…" style="flex:1;min-width:220px" onkeydown="if(event.key==='Enter')mktLoad()">
     <button class="btn sm" onclick="mktLoad()">Показать</button></div>
     <div class="sub" id="mktSub" style="margin-top:8px"></div></div>
@@ -1432,17 +1432,54 @@ function renderRegs(r){if(!r.regions)return;const on=new Set($$('#regChips .chip
   $('#cityChips').innerHTML=cl.map(c=>`<span class="chip ${con.has(c.name)?'on':''}" data-v="${esc(c.name)}">${esc(c.name)} <span class="sub">${cc[c.name]||0}</span></span>`).join('')}
 
 /* ---- Рынок и точность ---- */
-let MKT=null,MKT_T='acc';
-document.addEventListener('click',e=>{const b=e.target.closest('#mktSeg button');if(!b)return;MKT_T=b.dataset.t;$$('#mktSeg button').forEach(x=>x.classList.toggle('on',x===b));mktDraw()});
-async function mktLoad(){$('#mktBody').innerHTML='<div class="card sub">Считаю…</div>';
+let MKT=null,MKT_T='goods',GD=null;
+document.addEventListener('click',e=>{const b=e.target.closest('#mktSeg button');if(!b)return;MKT_T=b.dataset.t;$$('#mktSeg button').forEach(x=>x.classList.toggle('on',x===b));MKT_T==='goods'?gdLoad():MKT?mktDraw():mktLoad()});
+/* ---- Товары: своя база рынка (все тендеры Портала ЭГЗ, цена за единицу) ---- */
+const n2=x=>x==null?'—':fmt(x>=100?Math.round(x):Math.round(x*100)/100);
+function gdStatus(S){if(!S)return '';const p=S.total?Math.round(100*S.done/S.total):100;
+  return `<div class="card"><div class="row" style="justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+    <div style="min-width:0"><b>База рынка на этом компьютере:</b> ${fmt(S.tenders)} тендеров, с ценами — ${fmt(S.with_bids)}, товаров — ${fmt(S.products)}
+    <div class="sub">${S.running?`⏳ ${esc(S.log||'Обновляю…')}${S.total?` (${S.done} из ${S.total})`:''}`:`обновлено ${esc(S.last_s||'—')}${S.next_s?' · следующее '+esc(S.next_s):''}`}${S.error?' · '+esc(S.error):''}</div></div>
+    <button class="btn ghost sm" onclick="gdCollect()" ${S.running?'disabled':''}>↻ Обновить сейчас</button></div>
+    ${S.running&&S.total?`<div style="margin-top:8px;height:6px;background:var(--line);border-radius:3px;overflow:hidden"><i style="display:block;height:6px;width:${p}%;background:var(--acc)"></i></div>`:''}
+    ${S.auto_text?`<div class="sub" style="margin-top:6px">🎯 ${esc(S.auto_text)}</div>`:''}</div>`}
+async function gdCollect(){await api('/api/market/collect',{});toast('Обновляю базу рынка — это идёт в фоне');setTimeout(gdLoad,1500)}
+async function gdLoad(){const q=(($('#mktQ')||{}).value||'').trim();$('#mktBody').innerHTML='<div class="card sub">Ищу в базе рынка…</div>';
+  let g;try{g=await api('/api/market/products?q='+encodeURIComponent(q))}catch(e){if(MKT_T==='goods')$('#mktBody').innerHTML='<div class="card">Не получилось: '+esc(String(e))+'</div>';return}
+  if(MKT_T!=='goods')return;GD=g;
+  $('#mktSub').innerHTML=`Цена за единицу каждого товара по всем тендерам Портала ЭГЗ. ${q?'':'Без запроса — самые частые товары.'} <a href="/api/market/products.csv?q=${encodeURIComponent(q)}" download>⬇ Excel по товарам</a>`;
+  const it=GD.items||[];
+  $('#mktBody').innerHTML=gdStatus(GD.status)+(it.length?`<div class="card" style="overflow-x:auto"><table><thead><tr><th>Товар</th><th>Тендеров</th><th>План за ед.</th><th>Победитель за ед.</th><th>Снижение</th><th>Участников</th><th>Дешевле всех — выиграл</th></tr></thead><tbody>${it.map((g,i)=>`<tr style="cursor:pointer" onclick="gdOpen(${i})"><td><b>${esc(g.name)}</b>, ${esc(g.unit)}<div class="sub">${esc(g.code)}${g.examples[0]?' · '+esc(g.examples[0].slice(0,70)):''}</div></td><td>${g.tenders}</td><td>${n2(g.plan)}</td><td><b>${n2(g.win)}</b></td><td>${mkPct(g.disc)}</td><td>${g.parts==null?'—':String(g.parts).replace('.',',')}</td><td>${g.lowest==null?'—':g.lowest+'%'}</td></tr>`).join('')}</tbody></table></div>`
+    :`<div class="card sub">${q?'По «'+esc(q)+'» в базе пока ничего. ':''}База наполняется сама: программа читает итоги всех тендеров Портала ЭГЗ в фоне.</div>`)}
+async function gdOpen(i){const g=(GD.items||[])[i];if(!g)return;$('#mktBody').innerHTML='<div class="card sub">Открываю карточку товара…</div>';
+  let P;try{P=await api('/api/market/product?key='+encodeURIComponent(g.key))}catch(e){$('#mktBody').innerHTML='<div class="card">Не получилось: '+esc(String(e))+'</div>';return}
+  const tb=(head,rows)=>`<div class="card" style="overflow-x:auto"><table><thead><tr>${head.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.join('')||`<tr><td colspan="${head.length}" class="sub">Пока нет данных</td></tr>`}</tbody></table></div>`;
+  const tile=(l,v,acc)=>`<div style="background:var(--line);border-radius:10px;padding:12px;min-width:140px;flex:1"><div class="sub">${l}</div><b style="font-size:22px${acc?';color:var(--acc)':''}">${v}</b></div>`;
+  $('#mktBody').innerHTML=`<div class="card"><button class="btn ghost sm" onclick="gdLoad()">← Все товары</button>
+    <h2 style="margin:10px 0 2px">${esc(P.name)}, ${esc(P.unit)}</h2><div class="sub">${esc(P.code)} · ${P.tenders} тендеров · ${P.orgs} заказчиков${P.exact?'':' · часть цен — оценка (в лоте несколько товаров)'}</div>${P.mixed?'<div class="note" style="margin-top:8px">Под этим кодом закупают разные товары (цены за единицу сильно разные). Советуемая цена — от плана заказчика по обычному снижению; смотрите «Снижение победителя».</div>':''}
+    ${P.examples.length?`<div class="sub" style="margin-top:4px">Например: ${P.examples.map(esc).join('; ')}</div>`:''}
+    <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:12px">${tile('Советуемая цена за ед.',n2(P.advice)+' сом',1)}${tile('План за ед. (обычно)',n2(P.plan))}${tile('Цены участников',n2(P.offer_lo)+'–'+n2(P.offer_hi))}${tile('Снижение победителя',mkPct(P.disc))}${tile('Дешевле всех — выиграл',P.lowest==null?'—':P.lowest+'%')}</div></div>
+    <div class="row" style="gap:14px;flex-wrap:wrap;align-items:flex-start"><div style="flex:1 1 320px;min-width:0">
+    <h3 style="margin:14px 0 6px">Цена победителя по месяцам</h3>${tb(['Месяц','За единицу','Побед'],P.months.map(m=>`<tr><td>${esc(m.m)}</td><td><b>${n2(m.win)}</b></td><td>${m.n}</td></tr>`))}
+    <h3 style="margin:14px 0 6px">По областям</h3>${tb(['Область','Победитель за ед.','Побед'],P.regions.map(r=>`<tr><td>${esc(r.name)}</td><td>${n2(r.win)}</td><td>${r.n}</td></tr>`))}</div>
+    <div style="flex:1 1 320px;min-width:0"><h3 style="margin:14px 0 6px">Кто поставляет</h3>${tb(['Участник','Участвовал','Побед','Цена за ед.'],P.winners.map(w=>`<tr><td>${esc(w.name)}</td><td>${w.n}</td><td><b>${w.w}</b></td><td>${n2(w.price)}</td></tr>`))}
+    <h3 style="margin:14px 0 6px">Кто покупает</h3>${tb(['Заказчик','Тендеров','Кол-во','План за ед.'],P.customers.map(c=>`<tr><td>${esc(c.org)}</td><td>${c.n}</td><td>${fmt(c.qty)}</td><td>${n2(c.plan)}</td></tr>`))}</div></div>
+    ${P.why.length?`<h3 style="margin:14px 0 6px">За что отклоняли</h3>${tb(['Причина','Раз'],P.why.map(w=>`<tr><td class="sub">${esc(w.text)}</td><td>${w.c}</td></tr>`))}`:''}
+    <h3 style="margin:14px 0 6px">Прошлые тендеры</h3>${tb(['Дата','Заказчик','Кол-во','План за ед.','Цены участников за ед.'],P.list.map(t=>`<tr><td>${esc(t.date)}</td><td>${esc(t.org)}<div class="sub"><a href="${esc(t.url)}" target="_blank" rel="noopener">${esc((t.name||'').slice(0,80))}</a></div></td><td>${fmt(t.qty)}</td><td>${n2(t.plan)}</td><td>${t.parts.map(p=>`<div${p.win?' style="font-weight:700;color:var(--acc)"':''}>${n2(p.price)} — ${esc(p.name)}</div>`).join('')||'<span class="sub">цен нет</span>'}</td></tr>`))}`}
+async function mktLoad(){if(MKT_T==='goods')return gdLoad();$('#mktBody').innerHTML='<div class="card sub">Считаю…</div>';
   try{MKT=await api('/api/market?q='+encodeURIComponent(($('#mktQ')||{}).value||''))}catch(e){$('#mktBody').innerHTML='<div class="card">Не получилось: '+esc(String(e))+'</div>';return}mktDraw()}
+function mkLine(l){const m=l&&l.mkt;if(!m)return '';const it=(m.items||[]).filter(Boolean);
+  return `<div class="sub">📊 по вашей базе рынка: ${esc(MKW[m.how]||'')}${m.by_name?' (товар узнан по названию)':''}, ${m.n} прошлых лотов${it.length&&it[0].win&&!it[0].mixed?' · победитель обычно '+fmt(Math.round(it[0].win*100)/100)+' сом/'+esc(it[0].unit||'ед.'):''}</div>`}
+const MKW={unit:'цена за единицу того же товара',ratio:'снижение по этому товару',mix:'середина: товар, заказчик, весь рынок',org:'снижение у заказчика',all:'снижение на рынке'};
 function mkPct(x){return x==null?'—':(x>0?'+':'')+String(x).replace('.',',')+'%'}
-function mktDraw(){const M=MKT;if(!M)return;const T=M.total||{};
+function mktDraw(){const M=MKT;if(!M||MKT_T==='goods')return;const T=M.total||{};
   $('#mktSub').textContent=`В базе: ${T.tenders||0} тендеров, ${T.lots||0} лотов (своих вскрытий — ${T.own||0}, остальное — прошлые тендеры, найденные анализом).`;
   let h='';const tbl=(head,rows)=>`<div class="card" style="overflow-x:auto"><table><thead><tr>${head.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.join('')||`<tr><td colspan="${head.length}" class="sub">Пока нет данных</td></tr>`}</tbody></table></div>`;
   if(MKT_T==='acc'){const A=M.acc;
     h=`<div class="card"><div class="sub">Советуемая цена после вскрытия</div><div style="display:flex;gap:10px;align-items:baseline;margin:6px 0"><b style="font-size:34px;color:var(--acc)">${A.pct==null?'—':A.pct+'%'}</b><span>верных · ${A.ok} из ${A.n}</span>${A.miss!=null?`<span class="sub">· средняя разница с победителем ${String(A.miss).replace('.',',')}%</span>`:''}</div>
       ${A.n?'':'<div class="sub">Сверок пока нет: анализы, сделанные до срока подачи, сверятся сами после вскрытия. Программа теперь следит за каждым тендером, по которому вы делали анализ.</div>'}</div>`+
+      ((M.auto&&M.auto.methods&&M.auto.methods.length)?`<h3 style="margin:16px 0 6px">Самопроверка на прошлых тендерах</h3><div class="sub" style="margin:0 2px 6px">Программа на каждом прошлом тендере считает цену так, как посчитала бы до вскрытия, и сравнивает с победителем. «Попадание» — от 10% ниже до 3% выше цены победителя. Анализ сам берёт лучший способ.</div>`+
+        tbl(['Способ','Попадание','Обычная ошибка','Проверено лотов'],M.auto.methods.map(m=>`<tr><td>${m.best?'<b>✓ '+esc(m.name)+'</b>':esc(m.name)}</td><td><b>${m.hit}%</b></td><td>${String(m.err).replace('.',',')}%</td><td>${fmt(m.n)}</td></tr>`)):'')+
       tbl(['Период','Верных','Наша цена от победителя (в среднем)','Разрыв 1-го и 2-го места'],(A.periods||[]).map(p=>`<tr><td><b>${p.name}</b></td><td>${p.n?`<b>${p.ok} из ${p.n}</b> (${p.pct}%)`:'<span class="sub">сверок нет</span>'}</td><td>${p.n?`${String(p.gap).replace('.',',')}% · ${fmt(p.som)} сом`:'—'}</td><td>${p.spread!=null?String(p.spread).replace('.',',')+'%':'—'}</td></tr>`))+
       tbl(['Заказчик','Сверок','Верных','%'],A.by_org.map(o=>`<tr><td>${esc(o.org)}</td><td>${o.n}</td><td>${o.ok}</td><td><b>${Math.round(o.ok*100/o.n)}%</b></td></tr>`))+
       tbl(['Дата','Лот','Заказчик','Совет','Победитель','Наша цена от победителя','2-е место','Итог'],A.last.map(r=>`<tr><td>${esc(r.date)}</td><td>${esc(r.name)}</td><td class="sub">${esc(r.org)}</td><td>${fmt(r.advice)}</td><td>${fmt(r.win)}<div class="sub">${esc(r.winner||'')}</div></td><td><b>${r.diff>0?'+':''}${fmt(r.diff)} сом</b><div class="sub">${mkPct(r.gap)}</div></td><td>${r.second?fmt(r.second)+`<div class="sub">разрыв ${fmt(r.spread)} сом · ${mkPct(r.spread_pct)}</div>`:'<span class="sub">один участник</span>'}</td><td><b style="color:${r.ok?'var(--acc)':'var(--warn)'}">${esc(r.text)}</b></td></tr>`))+
@@ -1541,7 +1578,7 @@ function rowHtml(t,closed){closed=closed||dlPassed(t);
       <div class="org">${HL(t.org,t.hl)}</div>
       <div class="sub">${esc(t.type)}${t.method_ru?' · '+esc(t.method_ru):''}${t.site_category?' · '+esc(t.site_category):''}</div>
       ${why}${tags.length?`<div>${tags.map(x=>`<span class="tag">${esc(x)}</span>`).join('')}</div>`:''}
-      <div>${guarB(t,closed)}</div>
+      <div>${guarB(t,closed)}${t.mkt&&!closed?`<span class="tag" style="${t.mkt.good?'background:#e3f4ef;color:#0b6b57;font-weight:600':''}" title="Из вашей базы рынка: цены победителей по этому товару на Портале ЭГЗ">📊 ${esc(t.mkt.t)}</span>`:''}</div>
       ${t.prepared?`<div class="done prepl" onclick="docsOf('${t.id}')" title="Где лежат документы">✓ Пакет подготовлен ${t.prepared.date} · 🗂 документы</div>`:''}</div>
      <div class="ts">
       <div class="sum">${t.amount?fmt(t.amount)+' <small>сом</small>':'<span class="sub">сумма не указана</span>'}</div>
@@ -2547,7 +2584,7 @@ function renderAnalysis(id,r,t){
   const a=r.res;
   if(!a){$('#anmodal').innerHTML=`<div class="mh"><h2>📊 Анализ тендера</h2><button class="x" onclick="closeAnalysis()" aria-label="Закрыть">✕</button></div><div class="note err"><b>Анализ не получился</b>${esc(r.error||'нет данных')}</div><button class="btn" onclick="openAnalysis('${id}',true)">Повторить</button>`;return}
   const S=a.stats||{},o=a.org||{},me=a.me||{};
-  const lots=(a.lots||[]).map(l=>`<tr><td>${esc(l.name)}</td><td class="num">${money(l.plan)}</td><td class="num">${pctS(l.disc)}${l.n?` <span class="sub">(${l.n})</span>`:''}</td><td class="num">${l.min!=null?pctS(l.min)+' … '+pctS(l.max):'—'}</td><td class="num"><b>${l.advice?fmt(l.advice):'—'}</b></td></tr>`).join('');
+  const lots=(a.lots||[]).map(l=>`<tr><td>${esc(l.name)}${mkLine(l)}</td><td class="num">${money(l.plan)}</td><td class="num">${pctS(l.disc)}${l.n?` <span class="sub">(${l.n})</span>`:''}</td><td class="num">${l.min!=null?pctS(l.min)+' … '+pctS(l.max):'—'}</td><td class="num"><b>${l.advice?fmt(l.advice):'—'}</b></td></tr>`).join('');
   const cats=(o.cats||[]).map(c=>`<tr><td>${esc(c.name)}</td><td class="num">${c.n}</td><td class="num">${fmt(c.sum)}</td><td>${esc(c.top)}</td></tr>`).join('');
   const comp=(a.companies||[]).map(c=>`<tr class="${c.me?'me':''}"><td>${c.me?'<b>Вы</b> · ':''}${esc(c.name)}${c.me?'':`<div class="ct" data-cn="${esc(c.name)}"><span class="sub">контакты…</span></div>`}</td><td class="num">${c.org_n}</td><td class="num">${c.org_w}</td><td class="num">${c.pct==null?'—':c.pct+'%'}</td><td class="num">${pctS(c.disc)}</td><td>${esc(c.on||'—')}</td><td class="num">${c.sim_n?`${c.sim_n} / ${c.sim_w} побед`:'—'}</td></tr>`).join('');
   const sim=(a.similar||[]).map(x=>`<tr><td>${esc(x.date.split('-').reverse().join('.'))}</td><td>${esc(x.org)}</td><td><a href="${esc(x.url)}" target="_blank">${esc(x.name)}</a></td><td class="num">${money(x.plan)}</td><td class="num">${x.winner?esc(x.winner)+' · '+money(x.price):'итогов нет'}</td><td class="num">${x.parts}</td></tr>`).join('');

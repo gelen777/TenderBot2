@@ -107,10 +107,10 @@ class History:
         self.e = egz.Egz()
 
     # ---------- список прошлых тендеров
-    def items(self, say=lambda m: None) -> dict:
+    def items(self, say=lambda m: None, max_age=12 * 3600) -> dict:
         with _lock:
             c = _load(self.f_list, {})
-            if c.get("items") and time.time() - c.get("ts", 0) < 12 * 3600:
+            if c.get("items") and time.time() - c.get("ts", 0) < max_age:
                 return c["items"]
             say("Загружаю список прошлых тендеров с Портала ЭГЗ…")
             first = self._page(0)
@@ -218,7 +218,7 @@ def analyze(tender: dict, data_dir: str, mine: list, say=lambda m: None) -> dict
     h = History(data_dir)
     items = h.items(say)
     det_t = (tender.get("detail") or {})
-    cur_lots = [{"name": (l.get("name") or "").strip(), "plan": float(l.get("amount") or 0)}
+    cur_lots = [{"name": (l.get("name") or "").strip(), "plan": float(l.get("amount") or 0), "products": l.get("products") or []}
                 for l in det_t.get("lots") or [] if (l.get("name") or "").strip()]
     if not cur_lots:
         cur_lots = [{"name": tender.get("name", ""), "plan": float(tender.get("amount") or 0)}]
@@ -276,9 +276,18 @@ def analyze(tender: dict, data_dir: str, mine: list, say=lambda m: None) -> dict
         L = stems(l["name"])
         rs = [x["p"] / x["plan"] for x, T in allwin if L and len(L & T) >= (1 if len(L) <= 2 else 2) and 0.15 < x["p"] / x["plan"] <= 1.3]
         r = _median(rs) if len(rs) >= 2 else r_all
-        lots_out.append({"name": l["name"], "plan": l["plan"], "n": len(rs) if len(rs) >= 2 else 0,
-                         "disc": _pct(r), "min": _pct(min(rs)) if len(rs) >= 2 else None, "max": _pct(max(rs)) if len(rs) >= 2 else None,
-                         "advice": round(l["plan"] * r, -1) if (r and l["plan"]) else None})
+        lo = {"name": l["name"], "plan": l["plan"], "n": len(rs) if len(rs) >= 2 else 0,
+              "disc": _pct(r), "min": _pct(min(rs)) if len(rs) >= 2 else None, "max": _pct(max(rs)) if len(rs) >= 2 else None,
+              "advice": round(l["plan"] * r, -1) if (r and l["plan"]) else None}
+        try:   # своя база рынка по товарам: цена за единицу каждого товара (способ выбран самопроверкой)
+            import marketdb
+            m = marketdb.lot_advice(marketdb.connect(os.path.join(data_dir, "market.db")), l, tender.get("org", ""))
+            if m and m.get("advice") and (m["n"] >= 3 or m["n"] >= lo["n"]):
+                lo.update(advice=m["advice"], n=max(lo["n"], m["n"]), mkt=m,
+                          disc=round(m["disc"]) if m.get("disc") is not None else lo["disc"])
+        except Exception:  # noqa: BLE001 — анализ работает и без базы
+            pass
+        lots_out.append(lo)
 
     # ---- заказчик
     org_recent = [i for i in org_ids if (_date(items[i]["date"]) or datetime(2000, 1, 1)) >= cutoff]

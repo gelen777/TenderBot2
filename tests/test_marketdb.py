@@ -1,0 +1,90 @@
+"""База рынка по товарам: разбор ответа портала, цена за единицу, карточка товара, самопроверка, пометка в поиске, совет по лоту."""
+import os, sys, tempfile, time
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "app"))
+import marketdb as M  # noqa: E402
+
+OOO = "Общество с ограниченной ответственностью"
+
+
+def sub(company, lot_total, qty=132, plan_unit=400.0, code="30197622-0", okgz="Бумага для печати", unit="пчк.", hidden=False, descr="Офисная бумага A4, 80 г", lot="Бумага А4"):
+    return {"companyName": company, "companyInn": "123",
+            "lots": [{"priceHidden": hidden, "totalAmount": lot_total,
+                      "lotDetail": {"number": "L001-01", "name": lot,
+                                    "products": [{"count": qty, "planningDetail": {"okgz": {"codeName": code, "name": okgz},
+                                                                                   "measurementUnit": {"shortNameRU": unit},
+                                                                                   "amount": qty, "priceForOneUnit": plan_unit,
+                                                                                   "description": descr}}]}}]}
+
+
+def ev(win, lose, note="Нет сертификата"):
+    return {"evaluationDetails": [
+        {"lotNumber": "L001-01", "companyName": win, "position": 1, "took": None, "amount": 52800, "submissionAmount": 43824},
+        {"lotNumber": "L001-01", "companyName": lose, "position": 0, "note": note, "amount": 52800}]}
+
+
+# ---- разбор
+head = {"num": "1", "name": "Приобретение бумаги А4", "org": "Мэрия города Ош", "date": "2026-11-01", "st": "CONTRACT_SIGNED", "total": 52800}
+rec = M.parse("t1", head, [sub("ИП Караев", 43824), sub(f'{OOO} "Канц"', 48180), sub("Скрытый", 1, hidden=True)],
+              ev("ИП Караев", f'{OOO} "Канц"'), reg="osh")
+assert rec["final"] == 1 and rec["lots"]["L001-01"]["plan"] == 52800, rec["lots"]
+assert len(rec["items"]) == 1 and rec["items"][0]["qty"] == 132 and rec["items"][0]["share"] == 1.0
+bids = {b["company"]: b for b in rec["bids"]}
+assert set(bids) == {"ИП Караев", 'ОсОО "Канц"'}, bids            # скрытая цена в базу не идёт
+assert bids["ИП Караев"]["win"] == 1 and bids['ОсОО "Канц"']["note"] == "Нет сертификата"
+
+# ---- база: 6 тендеров бумаги + 1 угля, у бумаги цена победителя растёт
+d = tempfile.mkdtemp()
+c = M.connect(os.path.join(d, "market.db"))
+M.store(c, rec)
+for i, (win_unit, date) in enumerate([(330, "2026-07-01"), (335, "2026-08-01"), (340, "2026-09-01"), (345, "2026-10-01"), (350, "2026-12-01")]):
+    h = dict(head, date=date, org=f"Школа №{i}")
+    M.store(c, M.parse(f"p{i}", h, [sub("ИП Караев", win_unit * 132), sub(f'{OOO} "Канц"', 380 * 132)], ev("ИП Караев", f'{OOO} "Канц"'), "bish"))
+coal = dict(head, name="Поставка угля", date="2026-10-10")
+M.store(c, M.parse("c1", coal, [sub("ИП Уголь", 7400 * 50, qty=50, plan_unit=8000, code="09111100-1", okgz="Уголь", unit="т", descr="Уголь каменный", lot="Уголь")],
+                   {"evaluationDetails": [{"lotNumber": "L001-01", "companyName": "ИП Уголь", "position": 1, "amount": 400000}]}, "naryn"))
+c.commit()
+
+r = M.products(c, "бумаги")
+assert len(r["items"]) == 1, r
+g = r["items"][0]
+assert g["tenders"] == 6 and g["plan"] == 400 and g["unit"] == "пчк.", g
+assert 330 <= g["win"] <= 345 and g["disc"] < 0 and g["lowest"] == 100, g
+assert M.products(c, "угля")["items"][0]["name"] == "Уголь"           # «угля» находит «Уголь»
+assert M.products(c, "уголь")["items"][0]["code"] == "09111100-1"
+assert len(M.products(c, "")["items"]) == 2
+
+P = M.product(c, g["key"])
+assert [m["m"] for m in P["months"]][-1] == "2026-12" and P["winners"][0]["name"] == "ИП Караев" and P["winners"][0]["w"] == 6, P["winners"]
+assert P["why"][0]["text"] == "Нет сертификата" and P["list"][0]["date"] == "2026-12-01", P["why"]
+assert P["advice"] and 330 <= P["advice"] <= 350
+assert {x["reg"] for x in P["regions"]} == {"bish", "osh"}
+
+rows = M.csv_rows(c, "бумага")
+assert rows[0][0] == "Дата" and len(rows) == 1 + 12, len(rows)
+
+# ---- совет по лоту: за единицу (товар известен) и по названию (другие сайты)
+adv = M.lot_advice(c, {"name": "Бумага", "plan": 40000, "products": [{"okgz": "30197622-0: Бумага для печати", "unit": "пчк.", "qty": 100, "name": "Бумага А4"}]})
+assert adv and adv["how"] in ("mix", "unit", "ratio") and 33000 <= adv["advice"] <= 36000 and not adv["by_name"], adv
+assert {"ratio", "unit", "mix"} <= set(adv["ways"]), adv["ways"]
+M._idx["t"] = 0
+adv2 = M.lot_advice(c, {"name": "Приобретение бумаги для печати", "plan": 100000})
+assert adv2 and adv2["by_name"] and adv2["advice"] < 100000, adv2
+
+# ---- самопроверка и пометка в поиске
+bt = M.backtest(c)
+assert bt["best"] in ("unit", "ratio", "mix") and "ratio" in bt["methods"], bt
+assert M.meta_get(c, "backtest")["best"] == bt["best"]
+M._idx["t"] = 0
+mk = M.tender_mark(c, {"name": "Закупка бумаги для печати"})
+assert mk and "рынок" in mk["t"], mk
+mk2 = M.tender_mark(c, {"name": "Бумага", "detail": {"lots": [{"amount": 50000, "products": [{"okgz": "30197622-0: Бумага", "unit": "пчк.", "qty": 100}]}]}})
+assert mk2 and mk2["good"] and "выше рынка" in mk2["t"], mk2
+assert M.tender_mark(c, {"name": "Ремонт крыши"}) is None
+
+# ---- что перечитывать: новые и без итогов; подписанные — нет
+items = {"p0": {"st": "CONTRACT_SIGNED", "date": "2026-07-01"}, "new": {"st": "PROTOCOL_OPENED", "date": time.strftime("%Y-%m-%d")}}
+assert M._todo(c, items) == ["new"]
+st = M.status(c)
+assert st["tenders"] == 7 and st["products"] == 2 and st["auto"]["best"]
+print("OK test_marketdb")

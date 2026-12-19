@@ -29,6 +29,7 @@ import tunnel as tunnel_mod  # noqa: E402
 import scraper  # noqa: E402
 import categories as catlib  # noqa: E402
 import market  # noqa: E402
+import marketdb  # noqa: E402
 import autosearch as autos  # noqa: E402
 import guar as guarlib  # noqa: E402
 import pdfconv  # noqa: E402
@@ -1241,6 +1242,14 @@ def results():
     if not b.get("only_open", True):
         open_, closed = open_ + closed, []
     lim = max(100, min(20000, int(b.get("limit") or 500)))
+    try:   # пометка из своей базы рынка: «план выше рынка на 12 %» / «рынок: обычно −8 % от плана»
+        mc = mdb()
+        for t in open_[:lim]:
+            m = marketdb.tender_mark(mc, t)
+            if m:
+                t["mkt"] = m
+    except Exception:
+        errlog.exc()
     return jsonify(items=open_[:lim], total_open=len(open_), closed=closed[:150], total_cached=len(tenders), query=query, cat=cat,
                    src_counts=src_counts, sources=[{"id": x["id"], "name": x["name"]} for x in search_sources(False)],
                    guar_pending=guar_pending, reg_counts=reg_counts,
@@ -3826,7 +3835,89 @@ def market_refresh(tids=None):
 @app.get("/api/market")
 def market_get():
     db = market_refresh()
-    return jsonify(market.summary(db, request.args.get("q", ""), request.args.get("reg", "")))
+    out = market.summary(db, request.args.get("q", ""), request.args.get("reg", ""))
+    try:
+        out["auto"] = _mdb_status()
+    except Exception:
+        errlog.exc()
+    return jsonify(out)
+
+
+# ------------------------------------------------------------------ база рынка по товарам (все тендеры ЭГЗ, в фоне)
+F_MDB = os.path.join(DATA, "market.db")
+_MDB_STOP = threading.Event()
+
+
+def mdb():
+    return marketdb.connect(F_MDB)
+
+
+def _mdb_status():
+    s = marketdb.status(mdb())
+    a = s.get("auto") or {}
+    m = (a.get("methods") or {}).get(a.get("best") or "")
+    s["auto_text"] = (f"Цену анализ считает {marketdb.METHOD_RU.get(a['best'], '')}: на прошлых тендерах попадание {m['hit']}%, "
+                      f"обычная ошибка {str(m['err']).replace('.', ',')}% (проверено {m['n']} лотов, {a.get('time', '')}).") if m else ""
+    s["methods"] = [{"name": marketdb.METHOD_RU.get(k, k), "best": k == a.get("best"), **v}
+                    for k, v in sorted((a.get("methods") or {}).items(), key=lambda kv: -kv[1]["hit"])]
+    return s
+
+
+@app.get("/api/market/status")
+def mdb_status():
+    return jsonify(_mdb_status())
+
+
+@app.post("/api/market/collect")
+def mdb_collect():
+    """Кнопка «Обновить сейчас»: внеочередной проход сборщика."""
+    if marketdb.STATUS.get("running"):
+        return jsonify(ok=True, busy=True, status=_mdb_status())
+
+    def work():
+        marketdb.STATUS.update(running=True, error="", log="Обновляю базу рынка…")
+        try:
+            marketdb.collect(DATA, place_of, _MDB_STOP, say=lambda m: marketdb.STATUS.update(log=m))
+            marketdb.backtest(mdb())
+            marketdb.STATUS.update(last=time.time(), log="")
+        except Exception as e:  # noqa: BLE001
+            marketdb.STATUS.update(error=f"сбор рынка не получился: {str(e)[:200]}", log="")
+            errlog.exc()
+        finally:
+            marketdb.STATUS["running"] = False
+    threading.Thread(target=work, daemon=True).start()
+    return jsonify(ok=True, busy=True)
+
+
+@app.get("/api/market/products")
+def mdb_products():
+    try:
+        r = marketdb.products(mdb(), request.args.get("q", ""), int(request.args.get("limit") or 60))
+    except Exception as e:  # noqa: BLE001
+        errlog.exc()
+        return jsonify(error=f"База рынка не открылась: {e}"), 500
+    return jsonify(**r, status=_mdb_status())
+
+
+@app.get("/api/market/product")
+def mdb_product():
+    r = marketdb.product(mdb(), request.args.get("key", ""))
+    for x in r.get("regions") or []:
+        x["name"] = dict([(k, n) for k, n, _ in REGIONS] + REG_EXTRA).get(x["reg"], "не указано")
+    return jsonify(r)
+
+
+@app.get("/api/market/products.csv")
+def mdb_csv():
+    """Цены всех участников по товарам (за единицу) — таблица для Excel."""
+    import csv
+    import io
+    buf = io.StringIO()
+    csv.writer(buf, delimiter=";").writerows(marketdb.csv_rows(mdb(), request.args.get("q", "")))
+    r = make_response("\ufeff" + buf.getvalue())
+    r.headers["Content-Type"] = "text/csv; charset=utf-8"
+    r.headers["Content-Disposition"] = "attachment; filename=TenderBot_tovary.csv"
+    return r
 
 
 @app.get("/api/market.csv")
@@ -5542,6 +5633,7 @@ def main():
     threading.Thread(target=update_loop, daemon=True).start()
     threading.Thread(target=_awake_loop, daemon=True).start()
     threading.Thread(target=license_loop, daemon=True).start()
+    threading.Thread(target=marketdb.run_forever, args=(DATA, place_of, _MDB_STOP), daemon=True).start()   # база рынка по товарам
     phone_access()
     try:
         _inet_apply()
