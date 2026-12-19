@@ -534,8 +534,20 @@ public class MainActivity extends Activity {
                 String out;
                 String host = Uri.parse(url).getHost();
                 boolean bico = host != null && (host.equals("www.bicotender.ru") || host.equals("bicotender.ru"));
-                if (host == null || !(bico || host.equals("goszakupki.okmot.kg") || host.equals("www.tenders.kg") || host.equals("tenders.kg"))) return;   // только сайты закупок, которые телефон читает сам
-                if (!bico && !host.equals("goszakupki.okmot.kg")) {   // tenders.kg — через невидимый браузер: он сам входит гостем и хранит куки
+                // карточка объявления Госзакупок КР / Муниципальных — открыта всем, читаем обычным запросом без входа (ГОКЗ/ГОПП)
+                boolean poppCard = host != null && (host.equals("zakupki.gov.kg") || host.equals("zakupki.okmot.kg")) && url.contains("/popp/view/order/view.xhtml?id=");
+                if (host == null || !(bico || poppCard || host.equals("goszakupki.okmot.kg") || host.equals("www.tenders.kg") || host.equals("tenders.kg"))) return;   // только сайты закупок, которые телефон читает сам
+                if (poppCard) try {   // старая сессия этого сайта мешает («что-то пошло не так») — каждый раз начисто
+                    java.net.CookieHandler h = java.net.CookieHandler.getDefault();
+                    if (h instanceof java.net.CookieManager) {
+                        java.net.CookieStore cs = ((java.net.CookieManager) h).getCookieStore();
+                        java.net.URI u = new java.net.URI("https://" + host + "/");
+                        for (java.net.HttpCookie c : new java.util.ArrayList<>(cs.get(u))) cs.remove(u, c);
+                        for (java.net.HttpCookie c : new java.util.ArrayList<>(cs.getCookies()))
+                            if (c.getDomain() != null && host.endsWith(c.getDomain().replaceFirst("^\\.", ""))) cs.remove(null, c);
+                    }
+                } catch (Exception ignored) { }
+                if (!bico && !poppCard && !host.equals("goszakupki.okmot.kg")) {   // tenders.kg — через невидимый браузер: он сам входит гостем и хранит куки
                     runOnUiThread(new Runnable() { @Override public void run() {
                         if (tkPortal == null) tkPortal = new Portal(MainActivity.this, "https://www.tenders.kg/", "https://www.tenders.kg/menu.php");
                         tkPortal.get(url.replace("://tenders.kg/", "://www.tenders.kg/"), new Portal.Done() { @Override public void done(String text) {

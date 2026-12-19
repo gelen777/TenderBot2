@@ -368,7 +368,7 @@ window.refreshData=()=>{const y=window.scrollY;load();if(!document.querySelector
 function favIds(){const s=new Set(D.fav.map(x=>x.id));for(const a of Q){if(a.type==='fav_add')s.add(a.tid);if(a.type==='fav_del')s.delete(a.tid)}return s}
 function egzId(t){const m=/goszakupki\.okmot\.kg\/public\/order\/view\/([0-9a-zA-Z-]+)/.exec(t.url||'');return m?m[1]:''}
 function gb(t){let h='';const k=t.gokz,i=t.goik,base=+t.amount||0;
-  if(t.gna)return '<span class="b n">ГОКЗ — см. объявление</span>';
+  if(t.gna&&!k&&!i){if(t._chk||(poppId(t)&&!t.gfail))return '<span class="b n">проверяю…</span>';return '<span class="b n">ГОКЗ — см. объявление</span>'}
   if(!k&&!i){if(t._chk)return '<span class="b n">проверяю…</span>';return egzId(t)?`<span class="b n" onclick="event.stopPropagation();chkOne(this)" data-id="${esc(t.id)}">ГОКЗ ?</span>`:'<span class="b n">ГОКЗ ?</span>'}
   if(k){if(k.kind==='decl')h+=`<span class="b g">Декларация${k.guess?'*':''}</span>`;
     else if(k.kind==='pct')h+=`<span class="b r">ГОКЗ ${k.pct}%${base?' ≈ '+fmt(Math.round(base*k.pct/100))+' сом':''}</span>`;
@@ -387,9 +387,24 @@ function guarFrom(j){const g={};const n=v=>+v||0;
   if(n(j.guaranteeProvision))g.goik={kind:'pct',pct:n(j.guaranteeProvision)};
   return g}
 const GCACHE={};
-async function guarFetch(t){const id=egzId(t);if(!id)return;if(GCACHE[id]){Object.assign(t,GCACHE[id]);return}
+/* Госзакупки КР / Муниципальные: карточка объявления открыта всем — читаем «(ГОПП): Декларация / 2 %» */
+function poppId(t){const m=/(zakupki\.(?:gov|okmot)\.kg)\/popp\/view\/order\/view\.xhtml\?id=(\d+)/.exec(t.url||'');return m?m[1]+':'+m[2]:''}
+function guarFromPopp(html){const tx=(new DOMParser().parseFromString(html,'text/html').body||{}).textContent||'';const one=tx.replace(/\s+/g,' ');
+  if(!/ГОПП|гарантийного обеспечения|Наименование закупки|Способ закупки/i.test(one))return null;   // не карточка (сбой сайта)
+  const val=v=>{v=(v||'').trim();if(/деклар/i.test(v))return{kind:'decl'};const p=/(\d{1,2}(?:[.,]\d{1,2})?)\s*%/.exec(v);if(p&&+p[1].replace(',','.')>0)return{kind:'pct',pct:+p[1].replace(',','.')};
+    const n=+(v.replace(/[^\d.,]/g,'').replace(',','.'))||0;if(n>=100)return{kind:'sum',sum:n};if(/^(не\s+(требуется|предусмотрен)|нет|отсутств|0\s*%?$)/i.test(v))return{kind:'decl'};return null};
+  const g={};const a=/\(ГОПП\)\s*:?\s*(.{0,60}?)(?:\s*Срок действия|$)/i.exec(one)||/\(ГОКЗ\)\s*:?\s*(.{0,60}?)(?:\s*Срок действия|$)/i.exec(one);
+  g.gokz=(a&&val(a[1]))||(/деклараци\S*\s+о\s+гаранти/i.test(one)?{kind:'decl'}:{kind:'decl',guess:true});
+  const b=/обеспечени\S*\s+исполнени\S*\s+(?:контракт|договор)\S*\s*:?\s*(.{0,40})/i.exec(one);const gi=b&&val(b[1]);if(gi&&gi.kind!=='decl')g.goik=gi;
+  return g}
+async function guarPopp(t){const id=poppId(t);if(!id||t._chk)return;let c=GCACHE[id];
+  if(!c)try{c=JSON.parse(localStorage.getItem('g_'+id)||'null')}catch(e){}
+  if(c){Object.assign(t,c);return}
+  t._chk=true;try{const h=await get(t.url);const g=h&&!/^\{"error"/.test(h)?guarFromPopp(h):null;
+    if(g){GCACHE[id]=g;Object.assign(t,g);try{localStorage.setItem('g_'+id,JSON.stringify(g))}catch(e){}}else t.gfail=1}catch(e){t.gfail=1}t._chk=false}
+async function guarFetch(t){if(poppId(t))return guarPopp(t);const id=egzId(t);if(!id)return;if(GCACHE[id]){Object.assign(t,GCACHE[id]);return}
   t._chk=true;try{const j=JSON.parse(await get('https://goszakupki.okmot.kg/api/public_tender/get/'+id));if(!j.error){GCACHE[id]=guarFrom(j);Object.assign(t,GCACHE[id])}}catch(e){}t._chk=false}
-async function guarAll(list,redraw){const todo=list.filter(t=>!t.gokz&&egzId(t));let k=0;
+async function guarAll(list,redraw){const todo=list.filter(t=>!t.gokz&&!t._chk&&!t.gfail&&(egzId(t)||poppId(t)));let k=0;
   const worker=async()=>{while(todo.length){await guarFetch(todo.shift());if(++k%3===0)redraw()}};
   await Promise.all([worker(),worker(),worker()]);redraw()}
 function chkOne(el){const id=el.dataset.id;const all=[].concat(D.tenders,D.fav,D.finds,LIVE.items,CUR);const t=all.find(x=>x&&x.id===id);if(!t)return;
@@ -803,7 +818,8 @@ function srcChips(){const c={};LIVE.items.forEach(t=>{if(t._src)c[t._src]=(c[t._
 function isOn(){try{return TB.online&&TB.online()}catch(e){return false}}
 function pcStop(el){el.textContent='⏹ Останавливаю…';const id='s'+(++cbn);CB[id]=t=>{let j={};try{j=JSON.parse(t)}catch(e){}el.textContent=j.ok?'⏹ Поиск на компьютере остановлен':'Не получилось: '+(j.error||'')};TB.pcStop(id)}
 function stopLive(){LIVE=Object.assign({},LIVE,{busy:0,org:LIVE.org===1?2:LIVE.org,stopped:true});drawLive()}
-function drawLive(){try{elogLive()}catch(e){}if(!$('#live'))return;drawPlace();const PO=F.sort==='place'?new Map(placeSort(LIVE.items).map((t,k)=>[t,k])):null;const vis=LIVE.items.map((t,i)=>[t,i]).filter(([t])=>(!F.nogokz||noGokz(t))&&(!LIVE.only||t._src===LIVE.only)&&placeOk(t)).sort((a,b)=>isOpened(a[0])-isOpened(b[0])||(PO?PO.get(a[0])-PO.get(b[0]):F.sort==='dl'?pd(a[0].deadline).localeCompare(pd(b[0].deadline)):F.sort==='sum'?(b[0].amount||0)-(a[0].amount||0):(b[0]._new||0)-(a[0]._new||0)));const VL=vis.map(x=>x[0]);const wait=LIVE.items.filter(t=>t._chk||(!t.gokz&&egzId(t))).length;
+let GRUN=0;function drawLive(){try{elogLive()}catch(e){}if(!$('#live'))return;
+  if(!GRUN){const need=LIVE.items.filter(t=>!t.gokz&&!t._chk&&!t.gfail&&poppId(t));if(need.length){GRUN=1;guarAll(need,drawLive).finally(()=>{GRUN=0})}}drawPlace();const PO=F.sort==='place'?new Map(placeSort(LIVE.items).map((t,k)=>[t,k])):null;const vis=LIVE.items.map((t,i)=>[t,i]).filter(([t])=>(!F.nogokz||noGokz(t))&&(!LIVE.only||t._src===LIVE.only)&&placeOk(t)).sort((a,b)=>isOpened(a[0])-isOpened(b[0])||(PO?PO.get(a[0])-PO.get(b[0]):F.sort==='dl'?pd(a[0].deadline).localeCompare(pd(b[0].deadline)):F.sort==='sum'?(b[0].amount||0)-(a[0].amount||0):(b[0]._new||0)-(a[0]._new||0)));const VL=vis.map(x=>x[0]);const wait=LIVE.items.filter(t=>t._chk||(!t.gokz&&(egzId(t)||(poppId(t)&&!t.gfail)))).length;
   const by=[LIVE.src.pc?`С компьютера: ${LIVE.src.pc}`:'',LIVE.src.egz!=null?`ЭГЗ: ${LIVE.src.egz}${LIVE.more?'+':''}`:'',LIVE.src.tk!=null?`Tenders.kg: ${LIVE.src.tk}`:'',LIVE.src['zakupki.gov.kg']!=null?`Госзакупки: ${LIVE.src['zakupki.gov.kg']}`:'',LIVE.src['zakupki.okmot.kg']!=null?`Муниц.: ${LIVE.src['zakupki.okmot.kg']}`:'',LIVE.src.bico!=null?`Бикотендер: ${LIVE.src.bico}`:''].filter(Boolean).join(' · ');
   const ne=(LIVE.err||[]).length;
   $('#live').innerHTML=`<div class="sub" style="margin-top:10px;display:flex;gap:8px;align-items:flex-start"><span style="flex:1">С сайтов: ${LIVE.items.length}${LIVE.cached?` · сохранено, обновлено ${agoTxt(LIVE.cached)}`:''}${LIVE.nNew?` · новых: ${LIVE.nNew}`:''}${by&&!LIVE.restored?' ('+by+')':''}${LIVE.busy?' · ⏳ '+(LIVE.note?esc(LIVE.note):'ищу…'):''}${F.nogokz?` · без ГОКЗ: ${vis.length}`:''}${wait?` · проверяю ГОКЗ: ${wait}`:''}${LIVE.org===1?` · ⏳ просматриваю все открытые объявления портала… (${(LIVE.orgPg||0)*100})`:''}${LIVE.stopped?' · ⏹ остановлено':''}</span>${LIVE.busy||LIVE.org===1?`<button class="chip" style="flex:0 0 auto;padding:2px 10px;font-size:12px" onclick="stopLive()">⏹ Стоп</button>`:''}${ne?`<button class="chip" style="flex:0 0 auto;padding:2px 9px;font-size:12px;color:var(--warn,#b45309)" onclick="LIVE.showErr=!LIVE.showErr;drawLive()" title="Сайты, которые не ответили">⚠ ${ne}${LIVE.showErr?' ▲':''}</button>`:''}</div>`+
