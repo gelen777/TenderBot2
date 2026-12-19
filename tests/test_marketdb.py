@@ -88,3 +88,20 @@ assert M._todo(c, items) == ["new"]
 st = M.status(c)
 assert st["tenders"] == 7 and st["products"] == 2 and st["auto"]["best"]
 print("OK test_marketdb")
+
+
+def test_groups():
+    import goodsgroups as G
+    assert G.group_of("44111100-3", "Цемент") == "build"
+    assert G.group_of("30192121-5", "Ручки шариковые") == "office"
+    assert G.group_of("39224300-1", "Веник") == "hoz"
+    assert G.group_of("33141000-0", "Удлинители") == "elec"          # чужой код, но слово в названии
+    assert G.group_of("45453000-7", "Электропроводка и электромонтажные работы") == "works"   # работы не трогаем
+    assert G.group_of("50110000-9", "Ремонт автомобилей") == "serv"
+    assert G.group_of("392211821-0", "Чайник эмалированный") == "hoz"  # 9-значный код
+    assert G.group_of("", "Что-то") == "other"
+    assert G.group_of("42131000-6", "Краны и вентили") == "plumb" and G.group_of("42520000-7", "Вентиляционное оборудование") == "equip"
+
+
+test_groups()
+print("OK groups")

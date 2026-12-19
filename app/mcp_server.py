@@ -214,10 +214,11 @@ def t_market(a):
         r["list"] = (r.get("list") or [])[: int(a.get("limit") or 15)]
         r["product_id"] = r.pop("key", "")
         return clean(r)
-    r = api("GET", "/api/market/products?q=" + quote(str(a.get("query") or "")) + "&limit=" + str(int(a.get("limit") or 15)))
+    r = api("GET", "/api/market/products?q=" + quote(str(a.get("query") or "")) + "&limit=" + str(int(a.get("limit") or 15))
+            + "&grp=" + quote(str(a.get("group") or "")))
     st = r.get("status") or {}
     items = [dict({k: v for k, v in i.items() if k != "key"}, product_id=i.get("key", "")) for i in r.get("items") or []]
-    return clean({"items": items, "base": {k: st.get(k) for k in ("tenders", "with_bids", "products", "running", "last_s", "auto_text")}})
+    return clean({"items": items, "groups": r.get("groups") or [], "base": {k: st.get(k) for k in ("tenders", "with_bids", "products", "running", "last_s", "auto_text")}})
 
 
 def t_errors(a):
@@ -264,7 +265,10 @@ TOOLS = [
     ("market_prices", "Цены рынка по товару из базы TenderBot (итоги всех тендеров Портала ЭГЗ, копятся на компьютере): план за единицу, "
      "цена победителя за единицу, снижение, сколько участников, кто выигрывает и кто покупает. query — товар или код ОКГЗ; "
      "product_id из списка — карточка товара (по месяцам, поставщики, заказчики, причины отклонения, прошлые тендеры).",
-     obj({"query": S, "product_id": dict(S, description="product_id товара из списка (код ОКГЗ|единица)"), "limit": N}), t_market, True),
+     obj({"query": S, "product_id": dict(S, description="product_id товара из списка (код ОКГЗ|единица)"), "limit": N,
+          "group": dict(S, description="только одна группа: build стройматериалы, office канцтовары, hoz хозтовары, food продукты, "
+                        "fuel топливо, elec электро, plumb сантехника, tools инструменты, it компьютеры, med медицина… (список — в ответе, groups)")}),
+     t_market, True),
     ("error_log", "Журнал ошибок программы на компьютере (текстом).", obj({}), t_errors, True),
 ]
 BY = {t[0]: t for t in TOOLS}

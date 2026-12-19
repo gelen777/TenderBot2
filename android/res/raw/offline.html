@@ -474,15 +474,18 @@ function mkOpen(){SETOPEN=false;$('#shb').innerHTML=`<div class="th"><div class=
   $('#sh').classList.add('on');mkLoad()}
 /* Товары: база рынка на компьютере — цена за единицу по всем тендерам Портала ЭГЗ */
 let GDP=null;const n2=x=>x==null?'—':fmt(x>=100?Math.round(x):Math.round(x*100)/100);
+let GDG='';function gdGrpP(g){GDG=GDG===g?'':g;gdLoadP()}
 async function gdLoadP(){const b=$('#mkBody');document.querySelectorAll('#mkSeg button').forEach((x,i)=>x.classList.toggle('on',i===0));
   b.innerHTML='<div class="note" style="margin-top:10px">⏳ Ищу в базе рынка…</div>';const q=(($('#mkq')||{}).value||'').trim();
-  const r=await pcCall('GET','/api/market/products'+(q?'?q='+encodeURIComponent(q):''));if(!$('#mkBody')||MKT!=='goods')return;
+  const r=await pcCall('GET','/api/market/products?q='+encodeURIComponent(q)+'&grp='+GDG);if(!$('#mkBody')||MKT!=='goods')return;
   if(!r||r.error||!r.items){b.innerHTML=`<div class="note" style="margin-top:10px">Не получилось: ${esc((r&&r.error)||'обновите программу на компьютере')}</div>`;return}GDP=r;const S=r.status||{};
   b.innerHTML=`<div class="card"><div class="sub">База рынка на компьютере: <b>${fmt(S.tenders||0)}</b> тендеров, товаров — <b>${fmt(S.products||0)}</b>${S.running?' · ⏳ обновляется'+(S.total?' ('+S.done+' из '+S.total+')':''):S.last_s?' · обновлено '+esc(S.last_s):''}</div>${S.auto_text?`<div class="sub" style="margin-top:4px">🎯 ${esc(S.auto_text)}</div>`:''}</div>`+
+   ((r.groups||[]).length?`<div class="chips" id="gdChips"><button class="chip ${GDG?'':'on'}" onclick="gdGrpP('')">Все</button>${r.groups.map(x=>`<button class="chip ${GDG===x.id?'on':''}" onclick="gdGrpP('${x.id}')">${x.icon} ${esc(x.name)} <span style="opacity:.65">${fmt(x.n)}</span></button>`).join('')}</div>`:'')+
    (r.items.length?r.items.map((g,i)=>`<button class="card" style="display:block;width:100%;text-align:left;font:inherit;color:inherit" onclick="gdOpenP(${i})"><div class="n" style="font-size:15px">${esc(g.name)}, ${esc(g.unit)}</div>
-     <div class="sub">${g.tenders} тенд. · участников ${g.parts==null?'—':String(g.parts).replace('.',',')}${g.lowest!=null?' · дешевле всех выиграл в '+g.lowest+'%':''}</div>
+     <div class="sub">${GDG?'':esc(g.grp_name||'')+' · '}${g.tenders} тенд. · участников ${g.parts==null?'—':String(g.parts).replace('.',',')}${g.lowest!=null?' · дешевле всех выиграл в '+g.lowest+'%':''}</div>
      <div style="display:flex;justify-content:space-between;gap:8px;margin-top:6px"><span>план <b>${n2(g.plan)}</b></span><span>победитель <b style="color:var(--acc)">${n2(g.win)}</b></span><span>${mkPc(g.disc)}</span></div></button>`).join('')
-    :`<div class="card sub">${q?'По «'+esc(q)+'» в базе пока ничего. ':''}База наполняется сама: компьютер читает итоги всех тендеров Портала ЭГЗ в фоне.</div>`)}
+    :`<div class="card sub">${q?'По «'+esc(q)+'»'+(GDG?' в этой группе':'')+' в базе пока ничего. ':''}База наполняется сама: компьютер читает итоги всех тендеров Портала ЭГЗ в фоне.</div>`)
+  const cz=$('#gdChips'),on=cz&&cz.querySelector('.chip.on');if(on)cz.scrollLeft=Math.max(0,on.offsetLeft-cz.offsetLeft-40)}
 async function gdOpenP(i){const g=(GDP&&GDP.items||[])[i];const b=$('#mkBody');if(!g||!b)return;b.innerHTML='<div class="note" style="margin-top:10px">⏳ Открываю карточку товара…</div>';
   const P=await pcCall('GET','/api/market/product?key='+encodeURIComponent(g.key));if(!$('#mkBody'))return;
   if(!P||P.error||P.none){b.innerHTML='<div class="note" style="margin-top:10px">Не получилось открыть карточку</div>';return}

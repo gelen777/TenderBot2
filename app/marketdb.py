@@ -26,6 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
 import analytics
+import goodsgroups
 import egz
 import market
 
@@ -381,38 +382,66 @@ def _days_ago(d):
     return datetime.fromtimestamp(time.time() - d * 86400).strftime("%Y-%m-%d")
 
 
-def products(c, q: str = "", limit: int = 60) -> dict:
-    """Список товаров по запросу: каждый — код ОКГЗ + единица."""
+def _key_groups(c) -> dict:
+    """Каждый товар (код|ед.) → (группа, сколько тендеров). Запоминается до следующего обновления базы."""
+    ck = ("__kg",)
+    if _cache.get(ck) and time.time() - _cache[ck][0] < 600:
+        return _cache[ck][1]
+    with _lock:
+        names = c.execute("SELECT code, unit, okgz, COUNT(*) FROM items GROUP BY code, unit, okgz").fetchall()
+        cnt = dict(((k, u), n) for k, u, n in c.execute("SELECT code, unit, COUNT(DISTINCT tid) FROM items GROUP BY code, unit").fetchall())
+    best = {}
+    for code, unit, okgz, n in names:
+        if (code, unit) not in best or n > best[(code, unit)][1]:
+            best[(code, unit)] = (okgz or "", n)
+    out = {f"{code}|{unit}": (goodsgroups.group_of(code, nm), cnt.get((code, unit), 0)) for (code, unit), (nm, _) in best.items()}
+    _cache[ck] = (time.time(), out)
+    return out
+
+
+def groups(c) -> list:
+    """Группы товаров со счётом: сколько разных товаров в каждой."""
+    n = Counter(g for g, _ in _key_groups(c).values())
+    return [{"id": g, "name": nm, "icon": ic, "n": n[g]} for g, nm, ic in goodsgroups.GROUPS if n[g]]
+
+
+def products(c, q: str = "", limit: int = 60, grp: str = "") -> dict:
+    """Список товаров по запросу: каждый — код ОКГЗ + единица. grp — только одна группа (стройматериалы, канцтовары…)."""
     where, args = _search_where(q)
-    ck = ("__top", limit)
+    kg = _key_groups(c)
+    ck = ("__top", limit, grp)
     if not where:   # без запроса — самые частые товары (запоминается до следующего обновления базы)
         if _cache.get(ck) and time.time() - _cache[ck][0] < 600:
             return _cache[ck][1]
-        rows = _rows(c, "WHERE i.code||'|'||i.unit IN (SELECT code||'|'||unit k FROM items GROUP BY k ORDER BY COUNT(DISTINCT tid) DESC LIMIT ?)", (limit,))
-        if not rows:
-            return {"q": q, "items": []}
+        keys = sorted((k for k, (g, _) in kg.items() if not grp or g == grp), key=lambda k: -kg[k][1])[:limit]
+        if not keys:
+            return {"q": q, "grp": grp, "items": [], "groups": groups(c)}
+        rows = _rows(c, "WHERE i.code||'|'||i.unit IN (%s)" % ",".join("?" * len(keys)), tuple(keys))
     else:
         rows = _rows(c, where, args)
-    groups = defaultdict(list)
+    by = defaultdict(list)
     for r in rows:
-        groups[r["key"]].append(r)
+        if not grp or kg.get(r["key"], ("other",))[0] == grp:
+            by[r["key"]].append(r)
     ws = stems(q)
     if ws:   # слово есть в названии или описании самого товара — остальные попали по названию смешанного лота («канцтовары»)
         def own(rs):
             return any(all(any(v in norm(r["okgz"] + " " + r["descr"]) for v in VARIANTS.get(w, [w])) for w in ws) for r in rs)
-        mine = {k: rs for k, rs in groups.items() if own(rs)}
+        mine = {k: rs for k, rs in by.items() if own(rs)}
         if mine:
-            groups = mine
+            by = mine
     out = []
-    for k, rs in groups.items():
+    for k, rs in by.items():
         s = summarize(rs)
         name = Counter(r["okgz"] for r in rs).most_common(1)[0][0] or Counter(r["descr"] for r in rs).most_common(1)[0][0]
         ex = [d for d, _ in Counter(r["descr"] for r in rs if r["descr"]).most_common(2)]
-        out.append({"key": k, "code": k.split("|")[0], "name": name, "unit": rs[0]["unit"], "examples": ex, **s})
+        g = kg.get(k, (goodsgroups.group_of(k.split("|")[0], name),))[0]
+        out.append({"key": k, "code": k.split("|")[0], "name": name, "unit": rs[0]["unit"], "examples": ex,
+                    "grp": g, "grp_name": goodsgroups.NAMES.get(g, ""), **s})
     def in_name(x):   # слово в самом названии товара — выше тех, где оно только в описании
         return all(any(v in norm(x["name"]) for v in VARIANTS.get(w, [w])) for w in ws) if ws else True
     out.sort(key=lambda x: (not in_name(x), -x["tenders"], -(x["wins"] or 0)))
-    res = {"q": q, "items": out[:limit]}
+    res = {"q": q, "grp": grp, "items": out[:limit], "groups": groups(c)}
     if not where:
         _cache[ck] = (time.time(), res)
     return res
@@ -470,14 +499,18 @@ def product(c, key: str) -> dict:
             "why": [{"text": k, "c": v} for k, v in why.most_common(6)], "list": list(tl.values())[:40]}
 
 
-def csv_rows(c, q: str = "") -> list:
+def csv_rows(c, q: str = "", grp: str = "") -> list:
     where, args = _search_where(q)
     rows = _rows(c, where, args)
-    out = [["Дата", "Заказчик", "Объявление", "Код ОКГЗ", "Товар", "Описание", "Ед.", "Кол-во", "План за ед.", "Участник",
+    kg = _key_groups(c)
+    gname = lambda r: goodsgroups.NAMES.get(kg.get(r["key"], ("other",))[0], "")
+    if grp:
+        rows = [r for r in rows if kg.get(r["key"], ("other",))[0] == grp]
+    out = [["Дата", "Заказчик", "Объявление", "Группа", "Код ОКГЗ", "Товар", "Описание", "Ед.", "Кол-во", "План за ед.", "Участник",
             "Цена за ед.", "К плану, %", "Победитель", "Место", "Причина отклонения", "Точно / оценка"]]
     for r in sorted(rows, key=lambda r: r["date"], reverse=True):
         pct = round((r["offer"] / r["plan"] - 1) * 100, 1) if r["offer"] and r["plan"] else ""
-        out.append([r["date"], r["org"], r["tname"], r["key"].split("|")[0], r["okgz"], r["descr"], r["unit"], r["qty"], r["plan"],
+        out.append([r["date"], r["org"], r["tname"], gname(r), r["key"].split("|")[0], r["okgz"], r["descr"], r["unit"], r["qty"], r["plan"],
                     r["company"] or "", _r(r["offer"]) or "", pct, "да" if r["win"] else "", r["place"] or "", r["note"],
                     "точно" if r["exact"] else "оценка"])
     return out

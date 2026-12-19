@@ -3892,7 +3892,7 @@ def mdb_collect():
 @app.get("/api/market/products")
 def mdb_products():
     try:
-        r = marketdb.products(mdb(), request.args.get("q", ""), int(request.args.get("limit") or 60))
+        r = marketdb.products(mdb(), request.args.get("q", ""), int(request.args.get("limit") or 60), request.args.get("grp", ""))
     except Exception as e:  # noqa: BLE001
         errlog.exc()
         return jsonify(error=f"База рынка не открылась: {e}"), 500
@@ -3913,7 +3913,7 @@ def mdb_csv():
     import csv
     import io
     buf = io.StringIO()
-    csv.writer(buf, delimiter=";").writerows(marketdb.csv_rows(mdb(), request.args.get("q", "")))
+    csv.writer(buf, delimiter=";").writerows(marketdb.csv_rows(mdb(), request.args.get("q", ""), request.args.get("grp", "")))
     r = make_response("\ufeff" + buf.getvalue())
     r.headers["Content-Type"] = "text/csv; charset=utf-8"
     r.headers["Content-Disposition"] = "attachment; filename=TenderBot_tovary.csv"
