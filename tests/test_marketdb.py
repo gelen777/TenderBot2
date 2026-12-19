@@ -105,3 +105,39 @@ def test_groups():
 
 test_groups()
 print("OK groups")
+
+
+def test_offers():
+    """Цена, марка и страна каждого участника по каждому товару; вид товара из описания."""
+    import marketdb as M
+    def prod(pid, name, descr, qty, pu):
+        return {"id": pid, "planningDetail": {"okgz": {"codeName": "30213100-6", "name": name}, "measurementUnit": {"shortNameRU": "шт"},
+                                              "amount": qty, "priceForOneUnit": pu, "description": descr}}
+    lot = {"number": "1", "name": "Техника", "products": [prod("a", "Ноутбук", "Ноутбук 15.6 дюйм, 8 ГБ, 512 ГБ SSD", 2, 50000),
+                                                         prod("b", "Мышь", "Мышь беспроводная", 4, 500)]}
+    def sub(comp, total, offers):
+        return {"companyName": comp, "lots": [{"lotDetail": lot, "totalAmount": total, "products": [
+            {"product": {"id": pid}, "priceOfUnit": p, "model": m, "countryOfOrigin": {"title": c}} for pid, p, m, c in offers]}]}
+    subs = [sub("ОсОО Альфа", 97600, [("b", 400, "Logitech M185", "Китай"), ("a", 48000, "Lenovo IdeaPad 3", "Китай")]),
+            sub("ОсОО Бета", 99000, [("a", 48500, "Ноутбук 15.6 дюйм, 8 ГБ, 512 ГБ SSD", "Китай"), ("b", 500, "по ТЗ", "")])]
+    ev = {"evaluationDetails": [{"lotNumber": "1", "companyName": "ОсОО Альфа", "position": 1, "took": True},
+                                {"lotNumber": "1", "companyName": "ОсОО Бета", "position": 2}]}
+    rec = M.parse("t1", {"st": "CONTRACT_SIGNED", "date": "2026-12-01", "org": "Школа"}, subs, ev)
+    assert len(rec["offers"]) == 4
+    o = {(x["pos"], x["model"]): x["price"] for x in rec["offers"]}
+    assert o[(0, "Lenovo IdeaPad 3")] == 48000 and o[(1, "Logitech M185")] == 400   # порядок в заявке другой — сопоставлено по id
+    c = M.connect(":memory:")
+    M.store(c, rec)
+    P = M.product(c, "30213100-6|шт")
+    win = [p for t in P["list"] for p in t["parts"] if p["win"]]
+    assert win and win[0]["price"] == 48000 and win[0]["model"] == "Lenovo IdeaPad 3", win   # точная цена, не доля лота
+    names = [m["name"] for m in P["models"]]
+    assert "Lenovo IdeaPad 3" in names and not any("512" in n for n in names), names   # повтор описания — не марка
+    assert M.brand("по ТЗ") == ""
+    k, lab = M.variant("Ноутбук 15.6 дюйм, 8 ГБ, 512 ГБ SSD")
+    assert lab.startswith("Ноутбук 15.6") and "8 гб" in lab and "512 гб" in lab, lab
+    assert P["countries"][0]["name"] == "Китай"
+
+
+test_offers()
+print("OK offers")

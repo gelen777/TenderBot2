@@ -35,6 +35,7 @@ RECHECK = 20 * 3600       # тендер без итогов перечитыв�
 KEEP_OPEN_DAYS = 150      # тендер без итогов старше — больше не перечитываем
 THREADS = 3
 R_LO, R_HI = 0.3, 1.5     # цена/план вне этих границ — ошибка ввода, в расчёт не идёт
+DATA_VER = 2              # 2 — цена, марка/модель и страна каждого участника по каждому товару (offers)
 HIT_LO, HIT_HI = -0.10, 0.03   # «попал»: от 10 % ниже цены победителя до 3 % выше
 
 FINAL = {"CONTRACT_SIGNED", "FRAMEWORK_CONTRACT_SIGNED"}
@@ -48,6 +49,8 @@ CREATE TABLE IF NOT EXISTS items(tid TEXT, lot TEXT, pos INTEGER, code TEXT, okg
   descr TEXT, share REAL, n INTEGER, txt TEXT, PRIMARY KEY(tid, lot, pos));
 CREATE TABLE IF NOT EXISTS bids(tid TEXT, lot TEXT, ckey TEXT, company TEXT, inn TEXT, total REAL, place INTEGER, win INTEGER,
   note TEXT, PRIMARY KEY(tid, lot, ckey));
+CREATE TABLE IF NOT EXISTS offers(tid TEXT, lot TEXT, pos INTEGER, ckey TEXT, price REAL, model TEXT, country TEXT, spec TEXT,
+  PRIMARY KEY(tid, lot, pos, ckey));
 CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
 CREATE INDEX IF NOT EXISTS items_code ON items(code, unit);
 CREATE INDEX IF NOT EXISTS tenders_date ON tenders(date);
@@ -96,6 +99,9 @@ def connect(path: str) -> sqlite3.Connection:
             c.executescript(SCHEMA)
             c.execute("PRAGMA journal_mode=WAL")
             _conns[path] = c
+            if int(meta_get(c, "data_ver", 1) or 1) < DATA_VER:   # новая версия данных — один раз перечитать всё
+                meta_set(c, "reread_before", time.time())
+                meta_set(c, "data_ver", DATA_VER)
         return c
 
 
@@ -114,9 +120,17 @@ def meta_set(c, k, v):
         c.commit()
 
 
+def _own_spec(op: dict, prod: dict) -> str:
+    """Описание участника — только если он написал своё (а не повторил заказчика или модель): место в базе бережём."""
+    sp = (op.get("specification") or "").strip()
+    nsp = norm(sp)[:120]
+    mine = norm((prod.get("planningDetail") or {}).get("description") or prod.get("specifications") or "")[:120]
+    return "" if not nsp or nsp == mine or nsp == norm(op.get("model") or "")[:120] else sp[:1500]
+
+
 def parse(tid: str, head: dict, subs: list, ev: dict | None, reg: str = "") -> dict:
     """Ответы портала → строки базы (без обращения к сети, проверяется тестами)."""
-    lots, items, bids = {}, [], {}
+    lots, items, bids, offers, pids = {}, [], {}, {}, {}
     for s in subs or []:
         comp = (s.get("companyName") or "").strip()
         ck = market.key(comp)
@@ -129,12 +143,13 @@ def parse(tid: str, head: dict, subs: list, ev: dict | None, reg: str = "") -> d
                                  for p in prods)
                 lots[lot] = {"name": (ld.get("name") or "").strip(), "plan": plan_total}
                 for i, p in enumerate(prods):
+                    pids[(lot, p.get("id") or i)] = i
                     pd = p.get("planningDetail") or {}
                     ok = pd.get("okgz") or {}
                     mu = pd.get("measurementUnit") or {}
                     qty = _num(pd.get("amount") or p.get("count"))
                     pu = _num(pd.get("priceForOneUnit"))
-                    descr = (pd.get("description") or p.get("specifications") or "").strip()[:300]
+                    descr = (pd.get("description") or p.get("specifications") or "").strip()[:1500]
                     okn = (ok.get("name") or "").strip()
                     items.append({"lot": lot, "pos": i, "code": ok.get("codeName") or ok.get("id") or "", "okgz": okn,
                                   "unit": (mu.get("shortNameRU") or mu.get("fullName") or "").strip(), "qty": qty, "plan_unit": pu,
@@ -145,6 +160,18 @@ def parse(tid: str, head: dict, subs: list, ev: dict | None, reg: str = "") -> d
                 if tot > 0:
                     bids[(lot, ck)] = {"lot": lot, "ckey": ck, "company": market.short(comp), "inn": str(s.get("companyInn") or ""),
                                        "total": tot, "place": 0, "win": 0, "note": ""}
+                    for j, op in enumerate(L.get("products") or []):   # что и почём предложил участник по каждому товару
+                        pid = (op.get("product") or {}).get("id")
+                        pos = pids.get((lot, pid), pids.get((lot, j)) if pid is None else None)
+                        if pos is None:
+                            pos = next((k for k, pp in enumerate(prods) if pp.get("id") == pid), None)
+                        price = _num(op.get("priceOfUnit"))
+                        if pos is None or price <= 0:
+                            continue
+                        offers[(lot, pos, ck)] = {"lot": lot, "pos": pos, "ckey": ck, "price": price,
+                                                  "model": re.sub(r"\s+", " ", op.get("model") or "").strip()[:300],
+                                                  "country": ((op.get("countryOfOrigin") or {}).get("title") or "").strip()[:60],
+                                                  "spec": _own_spec(op, prods[pos] if pos < len(prods) else {})}
     for d in (ev or {}).get("evaluationDetails") or []:
         lot = str(d.get("lotNumber") or "")
         comp = (d.get("companyName") or "").strip()
@@ -169,7 +196,8 @@ def parse(tid: str, head: dict, subs: list, ev: dict | None, reg: str = "") -> d
     st = head.get("st") or ""
     return {"tid": tid, "num": head.get("num", ""), "name": head.get("name", ""), "org": head.get("org", ""), "inn": head.get("inn", ""),
             "date": head.get("date", ""), "st": st, "total": _num(head.get("total")), "reg": reg,
-            "final": int(st in FINAL), "lots": lots, "items": items, "bids": list(bids.values())}
+            "final": int(st in FINAL), "lots": lots, "items": items, "bids": list(bids.values()),
+            "offers": list(offers.values())}
 
 
 def store(c, rec: dict):
@@ -178,6 +206,7 @@ def store(c, rec: dict):
         c.execute("DELETE FROM lots WHERE tid=?", (tid,))
         c.execute("DELETE FROM items WHERE tid=?", (tid,))
         c.execute("DELETE FROM bids WHERE tid=?", (tid,))
+        c.execute("DELETE FROM offers WHERE tid=?", (tid,))
         c.execute("INSERT OR REPLACE INTO tenders VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
                   (tid, rec["num"], rec["name"], rec["org"], rec["inn"], rec["date"], rec["st"], rec["total"], rec["reg"],
                    time.time(), rec["final"], len(rec["bids"]), 1))
@@ -187,6 +216,8 @@ def store(c, rec: dict):
                        for i in rec["items"]])
         c.executemany("INSERT OR REPLACE INTO bids VALUES(?,?,?,?,?,?,?,?,?)",
                       [(tid, b["lot"], b["ckey"], b["company"], b["inn"], b["total"], b["place"], b["win"], b["note"]) for b in rec["bids"]])
+        c.executemany("INSERT OR REPLACE INTO offers VALUES(?,?,?,?,?,?,?,?)",
+                      [(tid, o["lot"], o["pos"], o["ckey"], o["price"], o["model"], o["country"], o["spec"]) for o in rec.get("offers") or []])
 
 
 # ------------------------------------------------------------------ сбор
@@ -194,6 +225,7 @@ def _todo(c, items: dict) -> list:
     with _lock:
         have = {r[0]: (r[1], r[2], r[3]) for r in c.execute("SELECT tid, fetched, final, st FROM tenders")}
     now = time.time()
+    reread = float(meta_get(c, "reread_before", 0) or 0)
     out = []
     for tid, t in items.items():
         h = have.get(tid)
@@ -201,6 +233,9 @@ def _todo(c, items: dict) -> list:
             out.append(tid)
             continue
         fetched, final, st = h
+        if (fetched or 0) < reread:   # записано до новой версии данных — перечитать
+            out.append(tid)
+            continue
         if final:
             continue
         if st != t.get("st") or now - (fetched or 0) > RECHECK:
@@ -303,18 +338,21 @@ def status(c) -> dict:
 def _rows(c, where="", args=()):
     """Строки «товар × участник»: цена участника за единицу и всё, что нужно для карточки."""
     q = f"""SELECT i.tid, i.lot, i.pos, i.code, i.okgz, i.unit, i.qty, i.plan_unit, i.share, i.n, i.descr,
-                   t.date, t.org, t.reg, t.name, t.st, b.company, b.ckey, b.total, b.place, b.win, b.note
-            FROM items i JOIN tenders t ON t.tid=i.tid LEFT JOIN bids b ON b.tid=i.tid AND b.lot=i.lot {where}"""
+                   t.date, t.org, t.reg, t.name, t.st, b.company, b.ckey, b.total, b.place, b.win, b.note, o.price, o.model, o.country
+            FROM items i JOIN tenders t ON t.tid=i.tid LEFT JOIN bids b ON b.tid=i.tid AND b.lot=i.lot
+            LEFT JOIN offers o ON o.tid=i.tid AND o.lot=i.lot AND o.pos=i.pos AND o.ckey=b.ckey {where}"""
     with _lock:
         rows = c.execute(q, args).fetchall()
     out = []
-    for (tid, lot, pos, code, okgz, unit, qty, pu, share, n, descr, date, org, reg, tname, st, comp, ck, total, place, win, note) in rows:
-        off = (total * share / qty) if (total and qty) else None
+    for (tid, lot, pos, code, okgz, unit, qty, pu, share, n, descr, date, org, reg, tname, st, comp, ck, total, place, win, note,
+         oprice, model, country) in rows:
+        off = oprice or ((total * share / qty) if (total and qty) else None)   # своя цена участника за единицу, иначе — доля лота
         if off and pu and not (R_LO <= off / pu <= R_HI):
             off = None
         out.append({"tid": tid, "lot": lot, "pos": pos, "key": f"{code}|{unit}", "okgz": okgz, "unit": unit, "qty": qty, "plan": pu, "n": n,
                     "descr": descr, "date": date or "", "org": org, "reg": reg, "tname": tname, "st": st, "company": comp, "ckey": ck,
-                    "total": total, "offer": off, "place": place or 0, "win": bool(win), "note": note or "", "exact": n == 1})
+                    "total": total, "offer": off, "place": place or 0, "win": bool(win), "note": note or "", "exact": n == 1 or bool(oprice),
+                    "model": model or "", "country": country or ""})
     return out
 
 
@@ -447,6 +485,106 @@ def products(c, q: str = "", limit: int = 60, grp: str = "") -> dict:
     return res
 
 
+_ATTR = re.compile(r"(?<![\w.,])(\d+(?:[.,]\d+)?)\s*(тб|tb|гб|gb|мб|mb|дюйм\w*|\"|”|мм|см|мл|л|кг|г/м2|г/м²|гр|г|вт|w|ква|квт|мп|мпикс|ггц|ghz|а4|a4|а3|a3)(?![а-яa-z])", re.I)
+_CUT = re.compile(r"\.(?=\s|$)|[;:\n(]|,\s|\s[-–—]\s")
+
+
+def variant(descr: str) -> tuple:
+    """Вид товара из описания заказчика: (ключ для группировки, подпись). «Ноутбук HP… 16 ГБ, 512 ГБ» → вид + размеры."""
+    d = re.sub(r"\s+", " ", descr or "").strip()
+    if not d:
+        return "", ""
+    head = _CUT.split(d, 1)[0].strip()[:60] or d[:60]
+    attrs = []
+    for num, u in _ATTR.findall(d):
+        if u.lower() in ("мм", "см", "гр", "г", "мб", "mb"):   # размеры и вес деталей только дробят виды
+            continue
+        a = f"{num.replace(',', '.')} {u.lower().replace('gb', 'гб').replace('tb', 'тб').replace('”', '\"')}"
+        a = re.sub(r" (дюйм\w*|\")$", '"', a)
+        if a not in attrs:
+            attrs.append(a)
+        if len(attrs) >= 3:
+            break
+    label = head + (" · " + ", ".join(attrs) if attrs else "")
+    return norm(head) + "|" + ",".join(attrs), label
+
+
+_JUNK = re.compile(r"вложен|подтвержд|подвержд|соответ|прикреп|приложен|согласно|техническ|характерист|канцтовар|хозяйств|товар|"
+                   r"\bтз\b|имеется|^да$|^нет$|^есть$|\d{8}-\d|требован|специфик|описан|см\.|указан|^по\s|гост|договор|стандартн|^нов\w*$|"
+                   r"и т\.?\s?д|и другие|принадлежност|^в наличии|^оригинал$|^любой|^любая|^разн", re.I)
+
+
+def brand(model: str, descr: str = "") -> str:
+    """Марка/модель, которую предложил участник. Если он повторил описание заказчика или написал отписку — пусто."""
+    m = re.sub(r"\s+", " ", model or "").strip(" .,-:;\"'")
+    if not m or len(m) > 80 or _JUNK.search(m):
+        return ""
+    lat = len(re.findall(r"[A-Za-z]", m))
+    if lat < 2 and len(re.findall(r"[А-Яа-яЁё]", m)) < 4:   # «000», «tel», «Б/н»
+        return ""
+    nm, nd = norm(m), norm(descr)
+    if len(nm) > 25 and nd and (nm[:25] in nd or nd[:25] in nm):
+        return ""
+    if not lat and all(w in nd for w in stems(m)):   # «Бумага А4 класс В» — просто название товара
+        return ""
+    return m
+
+
+def _variants(rows: list) -> list:
+    v = defaultdict(lambda: {"t": set(), "plan": [], "win": [], "off": [], "brands": Counter(), "label": Counter()})
+    for r in rows:
+        k, lab = variant(r["descr"])
+        if not k:
+            continue
+        x = v[k]
+        x["label"][lab] += 1
+        if (r["tid"], r["lot"], r["pos"]) not in x["t"] and r["plan"]:
+            x["plan"].append(r["plan"])
+        x["t"].add((r["tid"], r["lot"], r["pos"]))
+        if r["offer"]:
+            x["off"].append(r["offer"])
+            if r["win"]:
+                x["win"].append(r["offer"])
+        b = brand(r["model"], r["descr"] + " " + r["okgz"])
+        if b:
+            x["brands"][b] += 1
+    out = [{"name": x["label"].most_common(1)[0][0], "n": len(x["t"]), "plan": _r(_med(x["plan"])), "win": _r(_med(x["win"])),
+            "lo": _r(min(x["off"])) if x["off"] else None, "hi": _r(max(x["off"])) if x["off"] else None,
+            "brands": [b for b, _ in x["brands"].most_common(3)]} for x in v.values()]
+    return sorted(out, key=lambda x: (-x["n"], -(len(x["brands"]))))[:25]
+
+
+def _models(rows: list) -> tuple:
+    m = defaultdict(lambda: {"n": 0, "w": 0, "p": [], "wp": [], "c": Counter(), "who": Counter()})
+    cn = defaultdict(lambda: {"n": 0, "w": 0, "p": []})
+    for r in rows:
+        if not r["offer"]:
+            continue
+        if r["country"]:
+            y = cn[r["country"]]
+            y["n"] += 1
+            y["w"] += r["win"]
+            y["p"].append(r["offer"])
+        b = brand(r["model"], r["descr"] + " " + r["okgz"])
+        if not b:
+            continue
+        x = m[norm(b)]
+        x.setdefault("name", Counter())[b] += 1
+        x["n"] += 1
+        x["w"] += r["win"]
+        x["p"].append(r["offer"])
+        if r["win"]:
+            x["wp"].append(r["offer"])
+        if r["country"]:
+            x["c"][r["country"]] += 1
+        x["who"][r["company"]] += 1
+    models = sorted(({"name": x["name"].most_common(1)[0][0], "n": x["n"], "w": x["w"], "price": _r(_med(x["p"])), "win": _r(_med(x["wp"])),
+                      "country": ", ".join(k for k, _ in x["c"].most_common(2)), "who": ", ".join(k for k, _ in x["who"].most_common(2))}
+                     for x in m.values()), key=lambda x: (-x["n"], -x["w"]))[:25]
+    countries = sorted(({"name": k, "n": y["n"], "w": y["w"], "price": _r(_med(y["p"]))} for k, y in cn.items()), key=lambda x: -x["n"])[:10]
+    return models, countries
+
+
 def product(c, key: str) -> dict:
     """Карточка товара: цены, месяцы, победители, заказчики, области, причины отклонения, прошлые тендеры."""
     code, _, unit = key.partition("|")
@@ -488,11 +626,15 @@ def product(c, key: str) -> dict:
     for r in sorted(rows, key=lambda r: r["date"], reverse=True):
         t = tl.setdefault((r["tid"], r["lot"], r["pos"]), {"tid": r["tid"], "date": r["date"], "org": market.short(r["org"]), "name": r["tname"],
                                                  "qty": r["qty"], "plan": r["plan"], "parts": [], "url": egz.view_url(r["tid"])})
+        t.setdefault("descr", r["descr"][:300])
         if r["company"] and r["offer"]:
-            t["parts"].append({"name": r["company"], "price": _r(r["offer"]), "win": r["win"]})
+            t["parts"].append({"name": r["company"], "price": _r(r["offer"]), "win": r["win"], "model": brand(r["model"], r["descr"] + " " + r["okgz"]),
+                               "country": r["country"]})
     for t in tl.values():
         t["parts"].sort(key=lambda p: (not p["win"], p["price"]))
+    models, countries = _models(rows)
     return {"key": key, "code": code, "unit": unit, "name": Counter(r["okgz"] for r in rows).most_common(1)[0][0],
+            "variants": _variants(rows), "models": models, "countries": countries,
             "examples": [d for d, _ in Counter(r["descr"] for r in rows if r["descr"]).most_common(4)], **s,
             "months": [{"m": k, "win": _r(_med(v)), "n": len(v)} for k, v in sorted(months.items())][-12:],
             "winners": winners, "customers": customers, "regions": regions,
@@ -507,12 +649,12 @@ def csv_rows(c, q: str = "", grp: str = "") -> list:
     if grp:
         rows = [r for r in rows if kg.get(r["key"], ("other",))[0] == grp]
     out = [["Дата", "Заказчик", "Объявление", "Группа", "Код ОКГЗ", "Товар", "Описание", "Ед.", "Кол-во", "План за ед.", "Участник",
-            "Цена за ед.", "К плану, %", "Победитель", "Место", "Причина отклонения", "Точно / оценка"]]
+            "Цена за ед.", "К плану, %", "Победитель", "Место", "Причина отклонения", "Точно / оценка", "Вид", "Марка / модель участника", "Страна"]]
     for r in sorted(rows, key=lambda r: r["date"], reverse=True):
         pct = round((r["offer"] / r["plan"] - 1) * 100, 1) if r["offer"] and r["plan"] else ""
         out.append([r["date"], r["org"], r["tname"], gname(r), r["key"].split("|")[0], r["okgz"], r["descr"], r["unit"], r["qty"], r["plan"],
                     r["company"] or "", _r(r["offer"]) or "", pct, "да" if r["win"] else "", r["place"] or "", r["note"],
-                    "точно" if r["exact"] else "оценка"])
+                    "точно" if r["exact"] else "оценка", variant(r["descr"])[1], r["model"], r["country"]])
     return out
 
 
