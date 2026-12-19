@@ -830,6 +830,15 @@ function open1(src,i){SETOPEN=false;window.LASTOPEN=[src,i];const t=(src==='one'
   $('#sh').classList.add('on');window.DETP=egzId(t)?loadDet(t):pcDetOk(t)?pcDet(t):null;if(isOpened(t))loadResults(t);if(tt!=='ov')ttab(tt)}
 /* вкладки окна тендера, цена и подготовка */
 /* карточка не с Портала ЭГЗ (Госзакупки КР, Муниципальные, Tenders.kg…) — её читает компьютер */
+/* что компьютер прочитал в файлах объявления (tenders.kg): товары, срок, адрес, контакты заказчика */
+function docsCard(d){const D=d.docs||[],F=d.doc_facts||{};if(!D.length)return '';const items=[].concat(...D.map(x=>x.items||[]));
+  const kv=[['Что просят',F.what],['Подать до',F.deadline],['Доставка',F.address],['Срок поставки',F.delivery],['Гарантия',F.warranty],['Оплата',F.payment]].filter(x=>x[1]);
+  const tel=(F.phones||[]).map(p=>{const n=p.replace(/\D/g,'');const full=n.length<=10?'996'+n.replace(/^0/,''):n;return `<a href="#" onclick="event.preventDefault();TB.open('tel:+${full}')">${esc(p)}</a>`}).join(', ');
+  const mail=(F.emails||[]).map(e=>`<a href="#" onclick="event.preventDefault();TB.open('mailto:${esc(e)}')">${esc(e)}</a>`).join(', ');
+  return `<div class="card" style="cursor:default;margin:10px 0"><div class="n">📄 Что в документах</div><div class="sub">Компьютер скачал и прочитал файлов: ${D.length}</div>
+    ${kv.length||tel||mail?`<div class="kv" style="margin-top:6px">${kv.map(([a,v])=>`<span>${esc(a)}</span><span>${esc(v)}</span>`).join('')}${tel?`<span>Телефоны</span><span>${tel}</span>`:''}${mail?`<span>Почта</span><span style="word-break:break-all">${mail}</span>`:''}</div>`:''}
+    ${items.length?`<div class="n" style="margin-top:10px;font-size:14px">Что нужно (${items.length})</div>${items.slice(0,80).map((x,i)=>`<div class="sub" style="margin-top:4px">${i+1}. ${esc(x.name)}${x.qty?` — <b>${String(+x.qty).replace('.',',')}</b> ${esc(x.unit||'')}`:''}${x.note?` <i>(${esc(x.note)})</i>`:''}</div>`).join('')}`:''}
+    ${D.map(x=>`<details style="margin-top:8px"><summary class="sub">📎 ${esc(x.name)} · ${esc(x.how||'')}</summary>${x.text?`<div class="sub" style="white-space:pre-wrap;word-break:break-word;max-height:300px;overflow:auto;margin-top:4px">${esc(x.text)}</div>`:'<div class="sub">Текста нет.</div>'}</details>`).join('')}</div>`}
 function pcDetOk(t){return !!(t.url&&/zakupki\.(gov|okmot)\.kg|tenders\.kg|bicotender/.test(t.url))}
 async function pcDet(t){const box=$('#det');if(!box)return;const k='pc:'+t.id;let d=DCACHE[k];
   if(!d){if(!isOn()){box.innerHTML='<div class="note" style="margin:10px 0">Лоты и условия этого объявления компьютер читает с сайта. Сейчас он не на связи — откройте позже или нажмите «На сайте».</div>';return}
@@ -841,6 +850,7 @@ async function pcDet(t){const box=$('#det');if(!box)return;const k='pc:'+t.id;le
   const F=Object.entries(d.fields||{}).filter(([a,v])=>v&&String(v).trim()).slice(0,30);
   let h=d.warning?`<div class="note" style="margin:10px 0">${esc(d.warning)}</div>`:'';
   if(F.length)h+=`<div class="card" style="cursor:default;margin:10px 0"><div class="n">📄 Условия</div><div class="kv" style="margin-top:6px">${F.map(([a,v])=>`<span>${esc(a)}</span><span>${esc(v)}</span>`).join('')}</div></div>`;
+  h+=docsCard(d);
   const L=(d.lots||[]).filter(l=>(l.name||'').trim());
   if(L.length){t._lots=L.map((l,i)=>({num:String(l.number||i+1),name:l.name||'',amount:+l.amount||0,place:l.place||'',period:l.delivery||'',cond:l.terms||'',
       prods:(l.products||[]).map(p=>({name:p.name||'',okgz:p.okgz||'',unit:p.unit||'',qty:+p.qty||0}))}));h+='<div id="lotsBox"></div>'}

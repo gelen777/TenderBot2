@@ -472,6 +472,11 @@ aside{width:240px;flex-basis:240px}
   .pkacts>.btn:last-child{flex:0 0 auto}
   html,body{overflow-x:hidden}.page{overflow-wrap:anywhere}
 }
+.docsbox{margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--soft)}
+.docsbox .dkv{display:grid;grid-template-columns:max-content 1fr;gap:4px 12px;margin-top:8px;font-size:14px}.docsbox .dkv>span:nth-child(odd){color:var(--muted)}
+.docsbox .dkv a{word-break:break-all}.ditems{margin-top:8px;font-size:13px;min-width:420px}.dfile{margin-top:6px;display:block!important}.dfile summary{cursor:pointer}
+.dfile pre{white-space:pre-wrap;word-break:break-word;max-height:320px;overflow:auto;font-size:12px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px;margin:6px 0 0}
+@media(max-width:600px){.docsbox .dkv{grid-template-columns:1fr}}
 </style>
 <script>
 /* Оформление: всё строится из одного оттенка (0–360) */
@@ -1602,6 +1607,7 @@ async function openPrep(id){
   ${need.length?`<div class="note err"><b>Профиль компании не заполнен</b>В документах будут пропуски. <a href="#" onclick="closeM();go('profile');return false">Заполнить профиль →</a></div>`:''}
   <div class="prepan" id="prepAn"><span class="sub">📊 Анализ: смотрю прошлые тендеры — цены победителей, участники, заказчик…</span></div>
   ${det.org_info&&(det.org_info.address||det.org_info.phone)?`<div class="sub" style="margin-top:6px">📍 ${esc(det.org_info.address||'')} ${det.org_info.phone?' · ☎ '+esc(det.org_info.phone):''}</div>`:''}
+  ${docsHtml(det)}
   <div class="step"><div class="sn">1</div><div class="sb"><h4>Лоты и ваша цена</h4>
     <div class="sub">Отметьте лоты, в которых участвуете. Можно поправить название и количество, удалить лот или добавить свой.
       Цена — ваша сумма за весь лот; сейчас стоит планируемая сумма заказчика, обычно предлагают меньше.</div>
@@ -1644,6 +1650,17 @@ async function openPrep(id){
     <button class="btn big" id="btnBuild" onclick="build()">📄 Сформировать пакет документов</button><div id="buildRes"></div></div></div>`;
   (det.lots||[]).forEach(l=>lotRow(l));total();gCalc();prepAnalysis(t.id);
 }
+/* что программа прочитала в файлах объявления (tenders.kg): товары, срок, адрес, контакты */
+function docsHtml(det){const D=(det.docs||[]),F=det.doc_facts||{};if(!D.length&&!det.docs_error)return '';
+  const items=[].concat(...D.map(d=>d.items||[]));
+  const kv=[['Что просят',F.what],['Подать до',F.deadline],['Доставка',F.address],['Срок поставки',F.delivery],['Гарантия',F.warranty],['Оплата',F.payment]].filter(x=>x[1]);
+  const tel=(F.phones||[]).map(p=>{const d=p.replace(/\D/g,'');return `<a href="tel:+${d.length<=10?'996'+d.replace(/^0/,''):d}">${esc(p)}</a>`}).join(', ');
+  const mail=(F.emails||[]).map(e=>`<a href="mailto:${esc(e)}">${esc(e)}</a>`).join(', ');
+  return `<div class="docsbox"><b>📄 Что в документах заказчика</b> <span class="sub">— программа сама скачала и прочитала ${D.length} ${D.length===1?'файл':'файла(ов)'}</span>
+    ${det.docs_error?`<div class="sub" style="color:var(--red)">${esc(det.docs_error)}</div>`:''}
+    ${kv.length?`<div class="dkv">${kv.map(([a,v])=>`<span>${esc(a)}</span><span>${esc(v)}</span>`).join('')}${tel?`<span>Телефоны</span><span>${tel}</span>`:''}${mail?`<span>Почта</span><span>${mail}</span>`:''}</div>`:(tel||mail?`<div class="dkv">${tel?`<span>Телефоны</span><span>${tel}</span>`:''}${mail?`<span>Почта</span><span>${mail}</span>`:''}</div>`:'')}
+    ${items.length?`<div style="overflow-x:auto"><table class="ditems"><thead><tr><th>№</th><th>Наименование</th><th>Кол-во</th><th>Ед.</th><th>Примечание</th></tr></thead><tbody>${items.slice(0,200).map((x,i)=>`<tr><td>${i+1}</td><td>${esc(x.name)}</td><td class="num">${x.qty?fmt(x.qty):''}</td><td>${esc(x.unit||'')}</td><td>${esc(x.note||'')}</td></tr>`).join('')}</tbody></table></div><div class="sub">Эти позиции уже подставлены в состав лота ниже.</div>`:''}
+    ${D.map(d=>`<details class="dfile"><summary>📎 ${esc(d.name)} <span class="sub">· ${esc(d.how||'')}${(d.items||[]).length?' · позиций: '+d.items.length:''}</span></summary>${d.text?`<pre>${esc(d.text)}</pre>`:'<div class="sub">Текста в файле нет.</div>'}</details>`).join('')}</div>`}
 function lotRow(l,focus){
   const tr=document.createElement('tr');tr.className='lot';tr.dataset.planned=l.amount||0;
   tr.innerHTML=`<td><input type="checkbox" data-k="on" checked onchange="lotOn(this)" style="width:20px;height:20px"></td>

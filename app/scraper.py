@@ -378,6 +378,17 @@ class TendersKg:
         html = self._get(tender["url"])
         return parse_tenderskg_detail(html, tender, self.base)
 
+    def download(self, att, folder, referer=""):
+        """Файл объявления. Сайт отдаёт его только «своим»: сначала гостевой заход (или ваш вход), иначе — на главную."""
+        if not self.ready and not self.account:
+            self._guest()
+        try:
+            return download_one(att, folder, self.s, referer=referer)
+        except Exception:
+            self.account = False
+            self._guest()
+            return download_one(att, folder, self.s, referer=referer)
+
 
 def parse_tenderskg_detail(html, tender, base="https://www.tenders.kg/"):
     soup = BeautifulSoup(html, "html.parser")
@@ -404,8 +415,6 @@ def parse_tenderskg_detail(html, tender, base="https://www.tenders.kg/"):
     if desc:
         det["requirements"] = [x.strip() for x in re.split(r"(?<=[.;])\s+(?=[А-ЯA-Z0-9])", desc) if len(x.strip()) > 25][:15]
     det["lots"] = [{"number": "1", "name": tender.get("name", ""), "amount": tender.get("amount", 0), "place": f.get("Location", ""), "terms": ""}]
-    if det["attachments"]:
-        det["warning_files"] = "Файлы tenders.kg скачиваются только зарегистрированными пользователями — откройте объявление на сайте."
     return det
 
 

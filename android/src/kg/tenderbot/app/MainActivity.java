@@ -680,8 +680,14 @@ public class MainActivity extends Activity {
                     con.setReadTimeout(60000);
                     con.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36");
                     String ck = null;
-                    if (!fromPc) try { ck = CookieManager.getInstance().getCookie(url); } catch (Throwable ignored) { }
-                    if (ck != null) con.setRequestProperty("Cookie", ck);
+                    boolean tk = !fromPc && host.endsWith("tenders.kg");
+                    if (tk) {          // tenders.kg отдаёт файл только после гостевого захода, иначе отправляет на главную (вход)
+                        ck = tkGuest(url);
+                        con.setInstanceFollowRedirects(false);
+                    } else if (!fromPc) try { ck = CookieManager.getInstance().getCookie(url); } catch (Throwable ignored) { }
+                    if (ck != null && !ck.isEmpty()) con.setRequestProperty("Cookie", ck);
+                    if (tk && con.getResponseCode() >= 300 && con.getResponseCode() < 400)
+                        throw new Exception("сайт не отдал файл (просит вход) — попробуйте ещё раз или откройте «На сайте»");
                     if (!fromPc && ck != null && (con.getResponseCode() == 401 || con.getResponseCode() == 403)) {   // старый вход мешает — файлы объявления открыты всем
                         con.disconnect();
                         con = Net.open(url);
@@ -740,6 +746,37 @@ public class MainActivity extends Activity {
                 final String js = "window.__cb(" + org.json.JSONObject.quote(id) + "," + org.json.JSONObject.quote(res) + ")";
                 runOnUiThread(new Runnable() { @Override public void run() { if (web != null && local) web.evaluateJavascript(js, null); } });
             } }).start();
+        }
+        /** Гостевой заход на tenders.kg (главная → menu.php): возвращает куки для скачивания файла. */
+        private String tkGuest(String url) throws Exception {
+            Uri u = Uri.parse(url);
+            String base = u.getScheme() + "://" + u.getHost() + "/";
+            java.util.LinkedHashMap<String, String> jar = new java.util.LinkedHashMap<>();
+            for (String path : new String[]{"", "menu.php"}) {
+                java.net.HttpURLConnection c = Net.open(base + path);
+                c.setInstanceFollowRedirects(false);
+                c.setConnectTimeout(15000);
+                c.setReadTimeout(30000);
+                c.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36");
+                if (!jar.isEmpty()) c.setRequestProperty("Cookie", tkJoin(jar));
+                c.getResponseCode();
+                for (java.util.Map.Entry<String, java.util.List<String>> h : c.getHeaderFields().entrySet()) {
+                    if (h.getKey() == null || !h.getKey().equalsIgnoreCase("Set-Cookie")) continue;
+                    for (String sc : h.getValue()) {
+                        String kv = sc.split(";", 2)[0];
+                        int e = kv.indexOf('=');
+                        if (e > 0) jar.put(kv.substring(0, e).trim(), kv.substring(e + 1).trim());
+                    }
+                }
+                try { c.getInputStream().close(); } catch (Exception ignored) { }
+                c.disconnect();
+            }
+            return tkJoin(jar);
+        }
+        private String tkJoin(java.util.Map<String, String> jar) {
+            StringBuilder b = new StringBuilder();
+            for (java.util.Map.Entry<String, String> e : jar.entrySet()) { if (b.length() > 0) b.append("; "); b.append(e.getKey()).append('=').append(e.getValue()); }
+            return b.toString();
         }
         @JavascriptInterface public String appVersion() {
             try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return ""; }

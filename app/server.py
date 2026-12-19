@@ -1392,8 +1392,12 @@ def detail(tid):
     try:
         st_ = dict(DEFAULT_SETTINGS)
         st_.update(load(F_SETTINGS, {}))
-        det = scraper.fetch_detail_full(t, progress=lambda m: state.update(detail_log=m),
-                                        headless=not st_.get("show_browser"), save_dir=os.path.join(DATA, "letters"))
+        if _is_tk(t):
+            state.update(detail_log="Открываю объявление и читаю его файлы…")
+            det = _tk_card(t)
+        else:
+            det = scraper.fetch_detail_full(t, progress=lambda m: state.update(detail_log=m),
+                                            headless=not st_.get("show_browser"), save_dir=os.path.join(DATA, "letters"))
     except Exception as e:
         det = {"fields": {}, "lots": [{"number": "1", "name": t["name"], "amount": t["amount"]}],
                "requirements": [], "attachments": [], "warning": f"Карточку не удалось загрузить: {e}"}
@@ -2337,8 +2341,12 @@ def attach_download(tid):
         return jsonify(ok=False, error="В объявлении нет файлов")
     folder = _attach_dir(t)
     saved, errors = [], []
+    tk = _tk_client(t) if _is_tk(t) else None
     for a in pick:
         try:
+            if tk:
+                saved.append(tk.download(a, folder, referer=t.get("url", "")))
+                continue
             saved.append(scraper.download_one(a, folder, session, referer=t.get("url", "")))
         except Exception as e:
             # ключи popp живут, пока жива сессия сайта — обновляем карточку и пробуем ещё раз
@@ -2943,6 +2951,27 @@ def _site_cookies(site_id):
     except Exception:
         pass
     return []
+
+
+def _is_tk(t):
+    return t.get("kind") == "tenderskg" or "tenders.kg" in (t.get("url") or "")
+
+
+def _tk_client(t):
+    """tenders.kg: ваш сохранённый вход (если есть), иначе гостевой заход — так сайт отдаёт файлы."""
+    return scraper.TendersKg(scraper._origin(t.get("url") or "https://www.tenders.kg/") + "/", cookies=_site_cookies("tenderskg"))
+
+
+def _tk_card(t):
+    """Карточка tenders.kg + чтение её файлов: товары и количество, срок, адрес, контакты заказчика."""
+    import docread
+    tk = _tk_client(t)
+    det = tk.detail(t)
+    try:
+        docread.enrich(det, t, tk.s, _attach_dir(t), download=lambda a, fo, s_: tk.download(a, fo, referer=t.get("url", "")))
+    except Exception as e:  # noqa: BLE001
+        det["docs_error"] = f"файлы не прочитаны: {e.__class__.__name__}"
+    return det
 
 
 _learn = {"msg": {}, "running": set()}
@@ -3585,13 +3614,13 @@ def phone_detail():
     bt = b.get("tender") if isinstance(b.get("tender"), dict) else {}
     tid = str(bt.get("id") or "")
     cache = load(F_PHONEDET, {})
-    if tid and tid in cache and not b.get("force"):
+    if tid and tid in cache and not b.get("force") and ("docs" in cache[tid] or not _is_tk(bt)):   # старые карточки tenders.kg — без чтения файлов
         return jsonify(detail=cache[tid])
     t = _find_tender(tid) or (bt if bt.get("url") and bt.get("name") else None)
     if not t:
         return jsonify(error="Объявление не найдено"), 404
     try:
-        det = scraper.fetch_detail_full(dict(t), headless=True, save_dir=os.path.join(DATA, "letters"))
+        det = _tk_card(dict(t)) if _is_tk(t) else scraper.fetch_detail_full(dict(t), headless=True, save_dir=os.path.join(DATA, "letters"))
     except Exception as e:  # noqa: BLE001
         return jsonify(error=f"сайт не открылся: {e.__class__.__name__}")
     slim = {"fields": {k: str(v)[:400] for k, v in (det.get("fields") or {}).items() if v and not str(k).startswith("_") and not re.match(r"(?i)rows per page|записей на стр", str(k))},
@@ -3601,6 +3630,9 @@ def phone_detail():
             "requirements": [str(x)[:500] for x in (det.get("requirements") or [])[:40]],
             "attachments": [{"name": a.get("name", ""), "url": a.get("url", "")} for a in (det.get("attachments") or [])[:30]
                             if isinstance(a, dict) and a.get("url")],
+            "docs": [{"name": d.get("name", ""), "how": d.get("how", ""), "text": (d.get("text") or "")[:3000],
+                      "items": (d.get("items") or [])[:80]} for d in (det.get("docs") or [])[:8]],
+            "doc_facts": det.get("doc_facts") or {},
             "warning": det.get("warning", "")}
     if tid and not slim["warning"]:
         cache[tid] = slim
