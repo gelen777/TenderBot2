@@ -6074,6 +6074,33 @@ def finds_window():
     return redirect("/?view=finds")
 
 
+_PS_WIN = r"""
+$p = $env:TB_WIN_PROFILE.ToLower()
+Get-CimInstance Win32_Process -Filter "Name='msedge.exe' or Name='chrome.exe'" |
+  Where-Object { $_.CommandLine -and $_.CommandLine.ToLower().Contains($p) -and $_.CommandLine -notmatch '--type=' } |
+  ForEach-Object { $_.ProcessId }
+"""
+
+
+def _close_windows(profile):
+    """Окно программы должно быть одно: закрываем прежние окна (после обновления, повторного запуска)."""
+    if not sys.platform.startswith("win"):
+        return 0
+    nw = 0x08000000
+    try:
+        env = dict(os.environ, TB_WIN_PROFILE=profile)
+        out = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", _PS_WIN],
+                             capture_output=True, text=True, timeout=25, env=env, creationflags=nw).stdout
+        pids = [x.strip() for x in out.split() if x.strip().isdigit()]
+        for pid in pids:
+            subprocess.run(["taskkill", "/PID", pid, "/T", "/F"], capture_output=True, timeout=15, creationflags=nw)
+        if pids:
+            time.sleep(1.5)
+        return len(pids)
+    except Exception:  # noqa: BLE001
+        return 0
+
+
 def open_window(url):
     """Открывает программу в отдельном окне (Edge/Chrome в режиме приложения), иначе в браузере."""
     if sys.platform.startswith("win"):
@@ -6086,9 +6113,10 @@ def open_window(url):
         for exe in cands:
             if exe and os.path.exists(exe):
                 profile = os.path.join(DATA, "window_profile")
+                _close_windows(profile)
                 subprocess.Popen([exe, f"--app={url}", "--window-size=1366,860",
-                                  f"--user-data-dir={profile}", "--no-first-run",
-                                  "--disable-features=Translate"])
+                                  f"--user-data-dir={profile}", "--no-first-run", "--hide-crash-restore-bubble",
+                                  "--disable-session-crashed-bubble", "--disable-features=Translate"])
                 return
     webbrowser.open(url)
 
