@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 import re
 import os
 import shutil
@@ -133,6 +133,7 @@ DEFAULT_SETTINGS = {
     "categories": [],  # свои категории; готовые — в categories.py
     "pages": 20, "only_open": True, "min_amount": 0, "max_amount": 0,
     "auto_minutes": 0,
+    "bg_minutes": 60,   # фоновая проверка сайтов: свежие объявления раз в N минут (0 — выключено)
     "activation_url": "",  # адрес вашего сервера активации и поддержки — впишите до раздачи программы
     "pdf_auto": True,        # после формирования документов сделать PDF-копии рядом с Word/Excel
     "docs_dir": "",          # куда сохранять документы (пусто — папка программы «Готовые_пакеты»)
@@ -925,16 +926,7 @@ def run_search(settings, query="", mode="refresh"):
                                           headless=not settings.get("show_browser"))
         state["report"] = report
         _save_learned(report, srcs)
-        cache = {t["id"]: t for t in load(F_CACHE, [])}
-        gone = load(F_DELETED, {})
-        for t in items:
-            if t["id"] in gone:
-                continue
-            old = cache.get(t["id"], {})
-            fb = list(dict.fromkeys(old.get("found_by", []) + t.get("found_by", [])))
-            cache[t["id"]] = {**old, **t, "found_by": fb}
-        save(F_CACHE, list(cache.values()))
-        _refresh_fav_from(items)
+        _merge_cache(items)
         errs = [f'{r["name"]}: {r["error"]}' for r in report.values() if r.get("error")]
         for sid, r in report.items():
             key = f"site:{sid}"
@@ -1069,6 +1061,11 @@ def status():
     st["auto_new"] = sum(1 for f in au.get("finds", {}).values() if f.get("new") and not f.get("hidden"))
     st["auto_active"] = sum(1 for j in au.get("jobs", []) if j.get("active"))
     st["auto_running"] = _auto["running"]
+    if time.time() - _cards.get("cnt_t", 0) > 60:
+        _cards.update(cnt=len(os.listdir(CARDS)) if os.path.isdir(CARDS) else 0, cnt_t=time.time())
+    st["store"] = {"cards": _cards["cnt"], "checked": _cards["checked"], "changed": _cards["changed"], "info": _cards["info"],
+                   "now": _cards["now"], "last": time.strftime("%H:%M", time.localtime(_cards["last"])) if _cards["last"] else "",
+                   "bg": _bg["running"], "bg_log": _bg["log"], "bg_at": _bg["at"], "bg_found": _bg["found"]}
     st["cache_age_min"] = round((time.time() - os.path.getmtime(F_CACHE)) / 60) if os.path.exists(F_CACHE) else None
     if st["cache_age_min"] is not None and not st.get("last_run"):
         st["last_run"] = time.strftime("%d.%m.%Y %H:%M", time.localtime(os.path.getmtime(F_CACHE)))
@@ -1393,23 +1390,340 @@ def favorites_refresh():
     return jsonify(ok=True)
 
 
+# ---------- карточки объявлений: хранятся на компьютере, сверяются с сайтом в фоне ----------
+CARDS = os.path.join(DATA, "cards")
+CARD_FRESH = 6 * 3600          # открытую карточку старше 6 ч — перепроверить в фоне
+_cache_lock = threading.RLock()
+_cards = {"queue": [], "now": "", "checked": 0, "changed": 0, "last": 0, "fail": {}, "inn_q": [], "info": 0, "purged": 0}
+_bg = {"running": False, "last": 0, "log": "", "found": 0, "at": ""}
+
+
+def _card_path(tid):
+    return os.path.join(CARDS, re.sub(r"[^\w.-]", "_", str(tid))[:120] + ".json")
+
+
+def card_get(tid):
+    try:
+        with open(_card_path(tid), encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _card_sig(det):
+    f = det.get("fields") or {}
+    status = next((str(f[k]) for k in ("Статус", "Status", "status", "Статус объявления") if f.get(k)), "")
+    return {"deadline": str(f.get("_deadline") or ""), "status": status[:80],
+            "lots": [[str(l.get("number") or i + 1), (l.get("name") or "").strip()[:150], str(l.get("amount") or "")]
+                     for i, l in enumerate(det.get("lots") or [])],
+            "files": sorted({(a.get("name") or "").strip() for a in det.get("attachments") or [] if isinstance(a, dict)} - {""}),
+            "req": len(det.get("requirements") or [])}
+
+
+def card_diff(a, b):
+    """Что изменилось в объявлении между двумя проверками — понятными словами."""
+    out = []
+    if a.get("deadline") and b.get("deadline") and a["deadline"] != b["deadline"]:
+        out.append(f"Срок подачи: {a['deadline']} → {b['deadline']}")
+    if a.get("status") and b.get("status") and a["status"] != b["status"]:
+        out.append(f"Статус: {a['status']} → {b['status']}")
+    la, lb = {x[0]: x for x in a.get("lots") or []}, {x[0]: x for x in b.get("lots") or []}
+    if la and lb and len(la) != len(lb):
+        out.append(f"Лотов было {len(la)}, стало {len(lb)}")
+    for n, x in lb.items():
+        y = la.get(n)
+        if not y:
+            continue
+        if y[2] and x[2] and y[2] != x[2]:
+            out.append(f"Лот {n}: сумма {y[2]} → {x[2]}")
+        if y[1] and x[1] and y[1] != x[1]:
+            out.append(f"Лот {n}: изменено название — {x[1][:80]}")
+    fa, fb = set(a.get("files") or []), set(b.get("files") or [])
+    out += [f"Добавлен файл: {x}" for x in sorted(fb - fa)[:5]]
+    out += [f"Убран файл: {x}" for x in sorted(fa - fb)[:5]]
+    if a.get("req") and b.get("req") and a["req"] != b["req"]:
+        out.append(f"Требований было {a['req']}, стало {b['req']}")
+    return out
+
+
+def card_put(t, det):
+    """Сохранить свежую карточку; вернуть (запись, список изменений). Неполную карточку хорошей не затираем."""
+    if det.get("warning") or not (det.get("fields") or det.get("lots")):
+        return None, []
+    old = card_get(t["id"]) or {}
+    sig = _card_sig(det)
+    ch = card_diff(old["sig"], sig) if old.get("sig") else []
+    now = time.time()
+    hist = old.get("changes") or []
+    if ch:
+        hist = ([{"at": now, "time": time.strftime("%d.%m.%Y %H:%M"), "what": ch}] + hist)[:20]
+    rec = {"id": t["id"], "name": t.get("name", ""), "url": t.get("url", ""), "at": now, "first": old.get("first") or now,
+           "sig": sig, "changes": hist, "det": det}
+    os.makedirs(CARDS, exist_ok=True)
+    pth = _card_path(t["id"])
+    with open(pth + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(rec, f, ensure_ascii=False, default=str)
+    os.replace(pth + ".tmp", pth)
+    return rec, ch
+
+
+def card_info(rec, fetched):
+    """Короткая справка для окна: когда сохранено, из базы или только что с сайта, что менялось."""
+    if not rec:
+        return {"at": 0, "fetched": fetched, "changes": []}
+    return {"at": rec.get("at", 0), "time": time.strftime("%d.%m.%Y %H:%M", time.localtime(rec.get("at", 0))),
+            "fetched": fetched, "changes": (rec.get("changes") or [])[:5]}
+
+
+def card_queue(tid):
+    if tid not in _cards["queue"]:
+        _cards["queue"].insert(0, tid)
+        del _cards["queue"][50:]
+
+
+def _detail_fetch(t, progress=None, headless=True):
+    if _is_tk(t):
+        if progress:
+            progress("Открываю объявление и читаю его файлы…")
+        return _tk_card(t)
+    return scraper.fetch_detail_full(t, progress=progress, headless=headless, save_dir=os.path.join(DATA, "letters"))
+
+
+def _cache_patch(tid, upd):
+    """Поправить одно объявление в списке, не затирая то, что параллельно дописал поиск."""
+    with _cache_lock:
+        cache = load(F_CACHE, [])
+        for x in cache:
+            if x["id"] == tid:
+                x.update(upd)
+                save(F_CACHE, cache)
+                return True
+    return False
+
+
+def _card_apply(t, det, ch):
+    """Изменения с сайта — в список, избранное и уведомления."""
+    f = det.get("fields") or {}
+    upd = {}
+    if f.get("_deadline"):
+        upd["deadline"] = f["_deadline"]
+    st_ = _card_sig(det)["status"]
+    if st_:
+        upd["site_status"] = st_
+    if upd:
+        _cache_patch(t["id"], upd)
+    fav = load(F_FAV, {})
+    if t["id"] in fav:
+        fav[t["id"]].update(upd, updated=time.strftime("%d.%m.%Y %H:%M"))
+        save(F_FAV, fav)
+    if ch and (t["id"] in fav or t["id"] in load(F_AUTO, {}).get("finds", {})):
+        push_notice("changed", t["id"], f"Изменилось объявление: {t.get('name', '')[:80]}", "; ".join(ch)[:400])
+
+
+def card_refresh(t):
+    """Фоном перечитать карточку с сайта и сверить с сохранённой."""
+    tid = t["id"]
+    try:
+        det = _detail_fetch(dict(t), headless=True)
+    except Exception:  # noqa: BLE001 — сайт не ответил: попробуем позже
+        _cards["fail"][tid] = time.time()
+        return None
+    rec, ch = card_put(t, det)
+    if not rec:
+        _cards["fail"][tid] = time.time()
+        return None
+    _cards["fail"].pop(tid, None)
+    _cards["checked"] += 1
+    _cards["last"] = time.time()
+    try:
+        if det.get("fields"):
+            guar_put(t, det)
+    except Exception:  # noqa: BLE001
+        errlog.exc()
+    if ch:
+        _cards["changed"] += 1
+    _card_apply(t, det, ch)
+    return ch
+
+
+def _cards_todo():
+    """Что перечитать: сначала открытое пользователем, избранное и находки (раз в 3 ч), потом уже сохранённые (раз в 12 ч),
+    потом новые открытые объявления за последнюю неделю (один раз)."""
+    now_ts, now = time.time(), datetime.now()
+    cache = {t["id"]: t for t in load(F_CACHE, [])}
+    fav = load(F_FAV, {})
+    finds = load(F_AUTO, {}).get("finds", {})
+
+    def age(tid):
+        try:
+            return now_ts - os.path.getmtime(_card_path(tid))
+        except OSError:
+            return 1e12
+
+    def ok(t):
+        return t and (t.get("kind") or "") != "generic" and t.get("url") and now_ts - _cards["fail"].get(t["id"], 0) > 3 * 3600
+
+    out, seen = [], set()
+
+    def add(t, max_age):
+        if ok(t) and t["id"] not in seen and age(t["id"]) > max_age:
+            seen.add(t["id"])
+            out.append(t)
+    for tid in list(_cards["queue"]):
+        add(cache.get(tid) or fav.get(tid) and {**fav[tid], "id": tid}, 60)
+        _cards["queue"].remove(tid)
+    for tid in list(fav) + list(finds):
+        t = cache.get(tid) or (fav.get(tid) and {**fav[tid], "id": tid})
+        if t and _is_open(t, now):
+            add(t, 3 * 3600)
+    open_ = [t for t in cache.values() if _is_open(t, now)]
+    for t in open_:
+        if os.path.exists(_card_path(t["id"])):
+            add(t, 12 * 3600)
+    week = now - timedelta(days=7)
+    fresh = sorted((t for t in open_ if (scraper.parse_date(t.get("published", "")) or datetime(2000, 1, 1)) >= week),
+                   key=lambda x: -((scraper.parse_date(x.get("published", "")) or datetime(2000, 1, 1)) - datetime(2000, 1, 1)).total_seconds())
+    for t in fresh:
+        add(t, 1e11)
+    return out
+
+
+def _company_info_fetch(ckey, inn, name=""):
+    import contacts
+    import egz
+    info = contacts.egz_company(egz.Egz(), inn)
+    marketdb.company_info_save(mdb(), ckey, name, inn, info)
+    _cards["info"] += 1
+
+
+def _company_info_tick():
+    """Понемногу дозагружаем открытые сведения об участниках рынка (кто часто участвует — первым)."""
+    q = _cards["inn_q"][:]
+    del _cards["inn_q"][:]
+    try:
+        todo = q + [x for x in marketdb.companies_need_info(mdb(), 10) if x[0] not in {y[0] for y in q}]
+    except Exception:  # noqa: BLE001 — база рынка ещё не создана
+        todo = q
+    for ckey, name, inn in todo[:10]:
+        if state["running"] or _auto["running"]:
+            break
+        try:
+            _company_info_fetch(ckey, inn, name)
+        except Exception:  # noqa: BLE001 — портал не ответил: в следующий раз
+            pass
+        time.sleep(1)
+
+
+def _cards_purge():
+    """Раз в сутки убираем карточки объявлений, которых больше нет в списке и избранном и которые старше 60 дней."""
+    if time.time() - _cards["purged"] < 86400 or not os.path.isdir(CARDS):
+        return
+    _cards["purged"] = time.time()
+    keep = {_card_path(t["id"]) for t in load(F_CACHE, [])} | {_card_path(k) for k in load(F_FAV, {})}
+    for fn in os.listdir(CARDS):
+        pth = os.path.join(CARDS, fn)
+        try:
+            if pth not in keep and time.time() - os.path.getmtime(pth) > 60 * 86400:
+                os.remove(pth)
+        except OSError:
+            pass
+
+
+def cards_loop():
+    """Фоновая работа: сверяем сохранённые карточки с сайтом, дозагружаем новые, сведения об участниках.
+    Не мешает: пока идёт поиск или автопоиск — ждёт; между объявлениями — пауза."""
+    time.sleep(45)
+    while True:
+        try:
+            if state["running"] or _auto["running"] or _bg["running"] or state.get("fav_running"):
+                time.sleep(15)
+                continue
+            _cards_purge()
+            _company_info_tick()
+            todo = _cards_todo()
+            if not todo:
+                _cards["now"] = ""
+                time.sleep(60)
+                continue
+            for t in todo[:5]:
+                if state["running"] or _auto["running"] or _bg["running"]:
+                    break
+                _cards["now"] = (t.get("name") or "")[:80]
+                card_refresh(t)
+                time.sleep(4)
+            _cards["now"] = ""
+        except Exception:
+            errlog.exc()
+            time.sleep(60)
+
+
+def bg_list_refresh():
+    """Фоновая проверка сайтов: свежие объявления (3 страницы) по активным категориям — в список.
+    Без окна «идёт поиск»: кнопки поиска не блокируются."""
+    settings = dict(DEFAULT_SETTINGS)
+    settings.update(load(F_SETTINGS, {}))
+    srcs = search_sources()
+    if not srcs or not LIC.active():
+        return
+    terms = []
+    for cat in settings.get("categories", []):
+        if cat.get("active", True):
+            for kw in cat.get("keywords", [])[:3]:
+                terms += search.site_terms(kw)
+    _bg.update(running=True, log="проверяю сайты…")
+    try:
+        items, report = scraper.fetch_all(srcs, pages=3, keywords=list(dict.fromkeys(terms))[:10], kw_pages=1,
+                                          progress=lambda m: _bg.update(log=m), debug_dir=DEBUG, latest=True, headless=True)
+        if items:
+            before = {t["id"] for t in load(F_CACHE, [])}
+            _merge_cache(items)
+            _bg["found"] = sum(1 for t in items if t["id"] not in before)
+        _bg.update(at=time.strftime("%d.%m.%Y %H:%M"), log=f"новых объявлений: {_bg['found']}")
+    except Exception:
+        errlog.exc(source="Фоновая проверка сайтов", cat="sites", level="warn")
+    finally:
+        _bg.update(running=False, last=time.time())
+
+
+def _bg_due():
+    st_ = dict(DEFAULT_SETTINGS)
+    st_.update(load(F_SETTINGS, {}))
+    mins = int(st_.get("bg_minutes") or 0)
+    if mins <= 0 or state["running"] or _auto["running"] or _bg["running"]:
+        return False
+    if not _bg.get("list_t"):     # когда список последний раз пополнялся с сайтов (до запуска — по дате файла)
+        _bg["list_t"] = os.path.getmtime(F_CACHE) if os.path.exists(F_CACHE) else 1
+    return time.time() - _bg["last"] > mins * 60 and time.time() - _bg["list_t"] > mins * 60
+
+
 @app.get("/api/detail/<tid>")
 def detail(tid):
+    """Карточка объявления: из хранилища на компьютере (мгновенно); с сайта — только если её ещё нет или нажали «Обновить»."""
     t = next((x for x in load(F_CACHE, []) if x["id"] == tid), None)
     if not t:
         return jsonify(error="Тендер не найден в базе"), 404
-    try:
-        st_ = dict(DEFAULT_SETTINGS)
-        st_.update(load(F_SETTINGS, {}))
-        if _is_tk(t):
-            state.update(detail_log="Открываю объявление и читаю его файлы…")
-            det = _tk_card(t)
+    rec = None if request.args.get("force") == "1" else card_get(tid)
+    fetched = not (rec and rec.get("det"))
+    if not fetched:
+        det = rec["det"]
+        if time.time() - rec.get("at", 0) > CARD_FRESH and _is_open(t):
+            card_queue(tid)
+    else:
+        try:
+            st_ = dict(DEFAULT_SETTINGS)
+            st_.update(load(F_SETTINGS, {}))
+            det = _detail_fetch(t, progress=lambda m: state.update(detail_log=m), headless=not st_.get("show_browser"))
+        except Exception as e:
+            det = {"fields": {}, "lots": [{"number": "1", "name": t["name"], "amount": t["amount"]}],
+                   "requirements": [], "attachments": [], "warning": f"Карточку не удалось загрузить: {e}"}
+        rec, ch = card_put(t, det)
+        if rec:
+            _card_apply(t, det, ch)
         else:
-            det = scraper.fetch_detail_full(t, progress=lambda m: state.update(detail_log=m),
-                                            headless=not st_.get("show_browser"), save_dir=os.path.join(DATA, "letters"))
-    except Exception as e:
-        det = {"fields": {}, "lots": [{"number": "1", "name": t["name"], "amount": t["amount"]}],
-               "requirements": [], "attachments": [], "warning": f"Карточку не удалось загрузить: {e}"}
+            rec = card_get(tid)       # сайт не открылся — покажем сохранённую ранее, если есть
+            if rec and rec.get("det"):
+                det = {**rec["det"], "warning": "С сайта сейчас не загрузилось — показана сохранённая карточка."}
+    t["card"] = card_info(rec, fetched)
     t["detail"] = det
     g = guar_put(t, det) if det.get("fields") else None
     t["guar"] = g
@@ -1442,11 +1756,7 @@ def detail(tid):
     t["gopp_prefill"] = pre
     t["out_number"] = COUNTER.peek()
     t["req_analysis"] = _req_analysis(det)
-    cache = load(F_CACHE, [])
-    for i, x in enumerate(cache):
-        if x["id"] == tid:
-            cache[i] = t
-    save(F_CACHE, cache)
+    _cache_patch(tid, {k: t[k] for k in ("detail", "guar", "gopp_prefill", "out_number", "req_analysis") if k in t})
     return jsonify(t)
 
 
@@ -3622,16 +3932,26 @@ def phone_detail():
     b = request.json or {}
     bt = b.get("tender") if isinstance(b.get("tender"), dict) else {}
     tid = str(bt.get("id") or "")
-    cache = load(F_PHONEDET, {})
-    if tid and tid in cache and not b.get("force") and ("docs" in cache[tid] or not _is_tk(bt)):   # старые карточки tenders.kg — без чтения файлов
-        return jsonify(detail=cache[tid])
     t = _find_tender(tid) or (bt if bt.get("url") and bt.get("name") else None)
-    if not t:
-        return jsonify(error="Объявление не найдено"), 404
-    try:
-        det = _tk_card(dict(t)) if _is_tk(t) else scraper.fetch_detail_full(dict(t), headless=True, save_dir=os.path.join(DATA, "letters"))
-    except Exception as e:  # noqa: BLE001
-        return jsonify(error=f"сайт не открылся: {e.__class__.__name__}")
+    rec = None if b.get("force") else card_get(tid) if tid else None
+    if rec and rec.get("det") and ("docs" in rec["det"] or not _is_tk(bt)):   # из хранилища — мгновенно
+        det, fetched = rec["det"], False
+        if t and time.time() - rec.get("at", 0) > CARD_FRESH and _is_open(t):
+            card_queue(tid)
+    else:
+        old = load(F_PHONEDET, {}).get(tid) if tid and not b.get("force") else None
+        if old and ("docs" in old or not _is_tk(bt)):   # сохранённая прежними версиями
+            return jsonify(detail=old)
+        if not t:
+            return jsonify(error="Объявление не найдено"), 404
+        try:
+            det, fetched = _detail_fetch(dict(t), headless=True), True
+        except Exception as e:  # noqa: BLE001
+            return jsonify(error=f"сайт не открылся: {e.__class__.__name__}")
+        if tid:
+            rec, ch = card_put({**t, "id": tid}, det)
+            if rec:
+                _card_apply({**t, "id": tid}, det, ch)
     slim = {"fields": {k: str(v)[:400] for k, v in (det.get("fields") or {}).items() if v and not str(k).startswith("_") and not re.match(r"(?i)rows per page|записей на стр", str(k))},
             "lots": [{k: l.get(k) for k in ("number", "name", "amount", "place", "delivery", "terms", "unit", "qty")}
                      | {"products": [{k: p.get(k) for k in ("name", "okgz", "unit", "qty")} for p in (l.get("products") or [])[:30]]}
@@ -3642,13 +3962,7 @@ def phone_detail():
             "docs": [{"name": d.get("name", ""), "how": d.get("how", ""), "text": (d.get("text") or "")[:3000],
                       "items": (d.get("items") or [])[:80]} for d in (det.get("docs") or [])[:8]],
             "doc_facts": det.get("doc_facts") or {},
-            "warning": det.get("warning", "")}
-    if tid and not slim["warning"]:
-        cache[tid] = slim
-        if len(cache) > 100:
-            for k in list(cache)[:len(cache) - 100]:
-                cache.pop(k, None)
-        save(F_PHONEDET, cache)
+            "warning": det.get("warning", ""), "card": card_info(rec, fetched)}
     return jsonify(detail=slim)
 
 
@@ -3916,18 +4230,22 @@ def _reg_names(xs):
 @app.get("/api/market/company")
 def mdb_company():
     """Карточка участника из базы рынка + открытые сведения о компании с Портала ЭГЗ (раз в 30 дней)."""
-    import contacts
-    import egz
     key = request.args.get("key", "") or market.key(request.args.get("name", ""))
     c = mdb()
     inn = marketdb.company_info_need(c, key)
-    if inn:
-        try:
-            r0 = marketdb.company(c, key)
-            marketdb.company_info_save(c, key, r0.get("full") or "", inn, contacts.egz_company(egz.Egz(), inn))
-        except Exception:  # noqa: BLE001 — нет связи с порталом: покажем, что есть
-            pass
+    if inn:   # сведений ещё нет — загрузка в фоне; ждём не больше 4 с, остальное покажется при следующем открытии
+        def go():
+            try:
+                _company_info_fetch(key, inn, request_name)
+            except Exception:  # noqa: BLE001 — нет связи с порталом: фоновая работа попробует позже
+                pass
+        request_name = request.args.get("name", "")
+        th = threading.Thread(target=go, daemon=True)
+        th.start()
+        th.join(4)
     r = marketdb.company(c, key)
+    if inn and not r.get("info"):
+        r["info_pending"] = True
     _reg_names(r.get("regions"))
     db = load(F_CONTACTS, {})
     rec = db.get(r.get("inn") or "") or {}
@@ -5223,14 +5541,16 @@ _auto = {"running": "", "log": "", "lock": threading.Lock(), "kick": set()}
 
 
 def _merge_cache(items):
-    cache = {t["id"]: t for t in load(F_CACHE, [])}
-    gone = load(F_DELETED, {})
-    items = [t for t in items if t["id"] not in gone]
-    for t in items:
-        old = cache.get(t["id"], {})
-        fb = list(dict.fromkeys(old.get("found_by", []) + t.get("found_by", [])))
-        cache[t["id"]] = {**old, **t, "found_by": fb}
-    save(F_CACHE, list(cache.values()))
+    with _cache_lock:
+        cache = {t["id"]: t for t in load(F_CACHE, [])}
+        gone = load(F_DELETED, {})
+        items = [t for t in items if t["id"] not in gone]
+        for t in items:
+            old = cache.get(t["id"], {})
+            fb = list(dict.fromkeys(old.get("found_by", []) + t.get("found_by", [])))
+            cache[t["id"]] = {**old, **t, "found_by": fb}
+        save(F_CACHE, list(cache.values()))
+    _bg["list_t"] = time.time()
     _refresh_fav_from(items)
     return list(cache.values())
 
@@ -5425,6 +5745,8 @@ def auto_loop():
                     break
                 _auto["kick"].discard(jid)
                 run_auto_job(jid, manual=jid in kick)
+            if not due and _bg_due():
+                bg_list_refresh()
         except Exception:
             errlog.exc()
         time.sleep(15)
@@ -5668,6 +5990,7 @@ def main():
         sys.stdout = sys.stderr = log
     threading.Thread(target=auto_loop, daemon=True).start()
     threading.Thread(target=guar_loop, daemon=True).start()
+    threading.Thread(target=cards_loop, daemon=True).start()
     threading.Thread(target=_trash_purge, daemon=True).start()
     threading.Thread(target=results_loop, daemon=True).start()
     threading.Thread(target=_beacon_loop, daemon=True).start()

@@ -149,6 +149,10 @@ def test_offers():
     O = M.customer(c, "Школа")
     assert O["tenders"] == 1 and O["suppliers"][0]["key"] == "альфа" and O["suppliers"][0]["w"] == 1, O
     assert M.customer(c, "Нет такого").get("none") and M.company(c, "никто").get("none")
+    need = M.companies_need_info(c, 5)
+    assert need and need[0][0] == "альфа" and need[0][2] == "01234567890123", need
+    M.company_info_save(c, "альфа", "Альфа", "01234567890123", {"city": "Бишкек"})
+    assert "альфа" not in [x[0] for x in M.companies_need_info(c, 5)]
     assert M.country("Кыргызская Республика") == "Кыргызстан" and M.country("Белаpусь") == "Беларусь"
 
 

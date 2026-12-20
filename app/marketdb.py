@@ -792,6 +792,15 @@ def company_info_save(c, ckey: str, name: str, inn: str, info: dict):
         c.commit()
 
 
+def companies_need_info(c, limit: int = 10) -> list:
+    """Участники без свежих сведений с портала (старше 30 дней) — сначала самые активные. Для фоновой дозагрузки."""
+    with _lock:
+        rows = c.execute("""SELECT b.ckey, MAX(b.company), COALESCE(NULLIF(MAX(co.inn), ''), MAX(b.inn)) xinn, COUNT(*) n FROM bids b
+                            LEFT JOIN companies co ON co.ckey=b.ckey WHERE co.info_ts IS NULL OR co.info_ts < ?
+                            GROUP BY b.ckey HAVING xinn != '' ORDER BY n DESC LIMIT ?""", (time.time() - 30 * 86400, limit)).fetchall()
+    return [(k, n, inn) for k, n, inn, _ in rows]
+
+
 def org_by_name(c, name: str) -> str:
     k = market.key(market.short(name))
     with _lock:

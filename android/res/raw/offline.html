@@ -524,7 +524,7 @@ async function coP(key,name){const b=$('#mkBody');if(!b)return;b.innerHTML='<div
    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px;text-align:center">
     ${mkTile(C.wins+' из '+C.lots,'побед (лотов)',1)}${mkTile(C.rate==null?'—':C.rate+'%','выигрывает')}${mkTile(mkSom(C.won_sum),'выиграл всего')}${mkTile(mkPc(C.disc),'цена к плану')}</div>
    ${C.disc_win!=null?`<div class="sub" style="margin-top:8px;text-align:center">когда выигрывает — обычно ${mkPc(C.disc_win)} от плана · тендеров ${C.tenders}</div>`:''}
-   <div class="kv" style="margin-top:12px">${kv.map(([k,v])=>`<span>${k}</span><span>${k==='Телефон'?v:esc(v)}</span>`).join('')}</div>
+   <div class="kv" style="margin-top:12px">${kv.map(([k,v])=>`<span>${k}</span><span>${k==='Телефон'?v:esc(v)}</span>`).join('')}</div>${C.info_pending?'<div class="sub" style="margin-top:6px">⏳ Адрес, телефон и банк компьютер загружает с портала — появятся при следующем открытии.</div>':''}
    ${kv.length<3?'<div class="sub">Сведения о компании с портала подгрузятся, когда в заявках найдётся её ИНН.</div>':''}</div>
    ${mkSect('У каких заказчиков участвует',C.customers.map(c=>mkRow(cuL(c.org,c.key),`<b>${c.w}</b> из ${c.n}<div class="sub">${c.sum?mkSom(c.sum):''}</div>`)).join(''))}
    ${mkSect('Что предлагает',C.products.map(p=>mkRow(`${mkLink(esc(p.name)+', '+esc(p.unit),`mkGo(()=>gdKeyP(RK[${rk(p.key)}]))`)}<div class="sub">${esc(p.grp||'')}${p.models.length?' · '+esc(p.models.join(', ')):''}</div>`,`${n2(p.price)} за ед.<div class="sub">${p.w} из ${p.n} побед</div>`)).join(''))}
@@ -935,15 +935,18 @@ function docsCard(d){const D=d.docs||[],F=d.doc_facts||{};if(!D.length)return ''
     ${items.length?`<div class="n" style="margin-top:10px;font-size:14px">Что нужно (${items.length})</div>${items.slice(0,80).map((x,i)=>`<div class="sub" style="margin-top:4px">${i+1}. ${esc(x.name)}${x.qty?` — <b>${String(+x.qty).replace('.',',')}</b> ${esc(x.unit||'')}`:''}${x.note?` <i>(${esc(x.note)})</i>`:''}</div>`).join('')}`:''}
     ${D.map(x=>`<details style="margin-top:8px"><summary class="sub">📎 ${esc(x.name)} · ${esc(x.how||'')}</summary>${x.text?`<div class="sub" style="white-space:pre-wrap;word-break:break-word;max-height:300px;overflow:auto;margin-top:4px">${esc(x.text)}</div>`:'<div class="sub">Текста нет.</div>'}</details>`).join('')}</div>`}
 function pcDetOk(t){return !!(t.url&&/zakupki\.(gov|okmot)\.kg|tenders\.kg|bicotender/.test(t.url))}
-async function pcDet(t){const box=$('#det');if(!box)return;const k='pc:'+t.id;let d=DCACHE[k];
+async function pcDet(t,force){const box=$('#det');if(!box)return;const k='pc:'+t.id;let d=force?null:DCACHE[k];
   if(!d){if(!isOn()){box.innerHTML='<div class="note" style="margin:10px 0">Лоты и условия этого объявления компьютер читает с сайта. Сейчас он не на связи — откройте позже или нажмите «На сайте».</div>';return}
-    box.innerHTML='<div class="note" style="margin:10px 0">⏳ Компьютер открывает объявление на сайте: лоты, условия, файлы… до минуты</div>';
-    const r=await pcRaw('POST','/api/phone/detail',{tender:{id:t.id,name:t.name,org:t.org,amount:t.amount,url:t.url,number:t.number,source:t.source,kind:t.kind,deadline:t.deadline}});
+    box.innerHTML='<div class="note" style="margin:10px 0">⏳ Беру карточку с компьютера (если её там ещё нет — он откроет сайт, до минуты)…</div>';
+    const r=await pcRaw('POST','/api/phone/detail',{force:!!force,tender:{id:t.id,name:t.name,org:t.org,amount:t.amount,url:t.url,number:t.number,source:t.source,kind:t.kind,deadline:t.deadline}});
     if(window.T1!==t||!$('#det'))return;
     if(!r||!r.detail){$('#det').innerHTML=`<div class="note" style="margin:10px 0">Карточку загрузить не получилось: ${esc((r&&r.error)||'нет ответа')}. <button class="btn g sm" onclick="pcDet(T1)">Повторить</button></div>`;return}
     d=r.detail;if(!d.warning)DCACHE[k]=d}
   const F=Object.entries(d.fields||{}).filter(([a,v])=>v&&String(v).trim()).slice(0,30);
   let h=d.warning?`<div class="note" style="margin:10px 0">${esc(d.warning)}</div>`:'';
+  const C=d.card||{},CH=C.changes||[];
+  if(C.at)h+=`<div class="sub" style="margin:8px 0">💾 ${C.fetched?'Только что прочитано с сайта':'Сохранено на компьютере '+esc(C.time||'')+', он сам сверяет с сайтом'} · <a href="#" onclick="event.preventDefault();pcDet(T1,1)">↻ Обновить</a></div>`;
+  if(CH.length)h+=`<div class="note" style="margin:10px 0"><b>Что изменилось в объявлении</b>${CH.map(x=>`<div class="sub">${esc(x.time||'')}: ${(x.what||[]).map(esc).join('; ')}</div>`).join('')}</div>`;
   if(F.length)h+=`<div class="card" style="cursor:default;margin:10px 0"><div class="n">📄 Условия</div><div class="kv" style="margin-top:6px">${F.map(([a,v])=>`<span>${esc(a)}</span><span>${esc(v)}</span>`).join('')}</div></div>`;
   h+=docsCard(d);
   const L=(d.lots||[]).filter(l=>(l.name||'').trim());

@@ -920,6 +920,9 @@ paintLook(lookFromStore());
         <option value="5">250 последних — быстро (~1 мин)</option><option value="20">1000 последних — обычно (~3 мин)</option>
         <option value="40">2000 последних — подробно (~6 мин)</option><option value="80">4000 последних — максимум (~12 мин)</option></select>
         <div class="help">Чем больше — тем дольше, но меньше пропусков</div></div>
+      <div><label class="f">Фоновая проверка сайтов</label><select id="bgMin"><option value="30">Каждые 30 минут</option><option value="60">Каждый час</option>
+        <option value="180">Каждые 3 часа</option><option value="0">Выключено</option></select>
+        <div class="help">Программа сама, не мешая работе, забирает новые объявления и сверяет сохранённые карточки с сайтом</div></div>
       <div><label class="f">Искать автоматически</label><button class="btn ghost" style="width:100%" onclick="go('auto')">🤖 Настроить автопоиск</button>
         <div class="help">Задания: что искать, как часто и сколько времени</div></div>
       <div><label class="f">Окно браузера при поиске</label><select id="showBr"><option value="">Скрыто (быстрее)</option><option value="1">Показывать (видно, что делает программа)</option></select>
@@ -1341,7 +1344,7 @@ async function saveProfile(next){
 
 /* ---------- категории ---------- */
 async function loadSettings(){S=await api('/api/settings');applyLook();$('#pages').value=String(S.pages);if(!$('#pages').value)$('#pages').value='20';
-  $('#showBr').value=S.show_browser?'1':'';renderCats();renderChips();marks()}
+  $('#showBr').value=S.show_browser?'1':'';$('#bgMin').value=String(S.bg_minutes??60);renderCats();renderChips();marks()}
 function renderCats(){
   $('#catList').innerHTML=S.categories.map((c,i)=>`<div class="cat"><div class="g3">
     <div><label class="f">Название категории</label><input type="text" value="${esc(c.name)}" oninput="S.categories[${i}].name=this.value"><div class="help">Для себя, например «Оргтехника»</div></div>
@@ -1353,7 +1356,7 @@ function renderCats(){
 }
 const split=v=>v.split(',').map(s=>s.trim()).filter(Boolean);
 function addCat(){S.categories.push({name:'Новая категория',keywords:[],exclude:[],active:true});renderCats();setTimeout(()=>$$('#catList .cat input')[(S.categories.length-1)*3].select(),50)}
-async function saveSettings(next){S.pages=+$('#pages').value;S.show_browser=!!$('#showBr').value;const {_filesOk,...body}=S;await api('/api/settings',body);renderChips();marks();toast('Сохранено ✓');if(next)go('files')}
+async function saveSettings(next){S.pages=+$('#pages').value;S.show_browser=!!$('#showBr').value;S.bg_minutes=+$('#bgMin').value;const {_filesOk,...body}=S;await api('/api/settings',body);renderChips();marks();toast('Сохранено ✓');if(next)go('files')}
 
 /* ---------- поиск ---------- */
 let SRC=[],CAT='',CATS=null,qTimer=null;
@@ -1491,6 +1494,7 @@ async function coOpen(key,name){$('#mktBody').innerHTML='<div class="card sub">�
   $('#mktBody').innerHTML=`<div class="card">${mkBackB()}<h2 style="margin:10px 0 2px">${esc(C.name)}</h2><div class="sub">участвует с ${esc(C.first||'—')} · последний раз ${esc(C.last||'—')} · тендеров ${C.tenders}</div>
     <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:12px">${mkTile('Побед (лотов)',C.wins+' из '+C.lots,1)}${mkTile('Выигрывает',C.rate==null?'—':C.rate+'%')}${mkTile('Выиграл всего',mkSom(C.won_sum))}${mkTile('Цена к плану',mkPct(C.disc))}${mkTile('Когда выигрывает',mkPct(C.disc_win))}</div>
     <table style="margin-top:12px">${kv.map(([k,v])=>`<tr><td class="sub" style="width:200px">${k}</td><td>${esc(v)}</td></tr>`).join('')}</table>
+    ${C.info_pending?'<div class="sub" style="margin-top:6px">⏳ Адрес, телефон и банк программа загружает с портала в фоне — появятся при следующем открытии.</div>':''}
     ${kv.length<3?'<div class="sub">Сведения о компании с портала подгрузятся, когда в заявках найдётся её ИНН.</div>':''}
     ${(C.groups||[]).length?`<div class="sub" style="margin-top:8px">Группы товаров: ${C.groups.map(g=>esc(g.name)+' '+g.n).join(' · ')}</div>`:''}${(C.countries||[]).length?`<div class="sub">🌍 Страны товара: ${C.countries.map(g=>esc(g.name)+' '+g.n).join(' · ')}</div>`:''}</div>
     <div class="row" style="gap:14px;flex-wrap:wrap;align-items:flex-start"><div style="flex:1 1 360px;min-width:0">
@@ -1674,12 +1678,16 @@ function renderFav(){
 async function favRefresh(){$('#btnFavRefresh').disabled=true;await api('/api/favorites/refresh',{});toast('Проверяю избранное на сайте…');setTimeout(loadFav,800)}
 
 /* ---------- подготовка ---------- */
-async function openPrep(id){
+function cardLine(t){const c=t.card;if(!c||!c.at)return '';const ch=c.changes||[];
+  return `<div class="sub" style="margin-top:6px">💾 ${c.fetched?'Только что прочитано с сайта и сохранено на компьютере':'Сохранено на компьютере '+esc(c.time||'')+' — программа сама сверяет с сайтом в фоне'} · <a href="#" onclick="prepForce('${esc(t.id)}');return false">↻ Обновить с сайта</a></div>
+  ${ch.length?`<div class="note warn" style="margin-top:8px"><b>Что изменилось в объявлении</b>${ch.map(x=>`<div class="sub">${esc(x.time||'')}: ${(x.what||[]).map(esc).join('; ')}</div>`).join('')}</div>`:''}`}
+function prepForce(id){return openPrep(id,true)}
+async function openPrep(id,force){
   $('#mbg').style.display='flex';
   $('#modal').innerHTML='<div class="empty"><b>Открываю объявление…</b>Загружаю лоты, требования и документацию с сайта.<div class="progress" style="display:block;max-width:300px;margin:14px auto 0"><div></div></div></div>';
   let alive=true;(async()=>{while(alive){await new Promise(r=>setTimeout(r,900));if(!alive)break;try{const st=await api('/api/status');
     const el=$('#modal .empty');if(el&&st.detail_log)el.innerHTML='<b>Открываю объявление…</b>'+esc(st.detail_log)+'<div class="progress" style="display:block;max-width:300px;margin:14px auto 0"><div></div></div>'}catch(e){}}})();
-  const t=await api('/api/detail/'+encodeURIComponent(id)); alive=false; current=t;
+  const t=await api('/api/detail/'+encodeURIComponent(id)+(force?'?force=1':'')); alive=false; current=t;
   const det=t.detail||{lots:[],requirements:[],attachments:[],fields:{}}, f=det.fields||{};
   const need=['company_name','inn','director_name'].filter(k=>!P[k]);
   $('#modal').innerHTML=`
@@ -1687,6 +1695,7 @@ async function openPrep(id){
     <div class="sub">Подготовка документов${t.number?' · закупка № '+esc(t.number):''}</div><h3>${esc(t.name)}</h3>
     <div class="sub">${esc(t.org)} · подать до <b>${esc(t.deadline)}</b> · <a href="${t.url}" target="_blank">открыть объявление на сайте ↗</a></div></div>
     <button class="btn ghost sm" onclick="closeM()" title="Закрыть">✕ Закрыть</button></div>
+  ${cardLine(t)}
   ${det.warning?`<div class="note warn"><b>Карточку объявления не удалось загрузить полностью</b>Документы можно сформировать по данным из списка, но лоты и требования проверьте на сайте.</div>`:''}
   ${need.length?`<div class="note err"><b>Профиль компании не заполнен</b>В документах будут пропуски. <a href="#" onclick="closeM();go('profile');return false">Заполнить профиль →</a></div>`:''}
   <div class="prepan" id="prepAn"><span class="sub">📊 Анализ: смотрю прошлые тендеры — цены победителей, участники, заказчик…</span></div>
