@@ -85,6 +85,11 @@ input:focus,select:focus{outline:2px solid #9fd8c3;border-color:var(--acc)}
 .chip:hover{border-color:#a9c9bc}
 .chip.on{background:var(--acc2);border-color:var(--acc);color:var(--acc);font-weight:600}
 .chip.on::before{content:"✓ "}
+.mgdrop{border:2px dashed var(--acc);border-radius:12px;padding:18px;text-align:center;background:var(--acc2);cursor:pointer}.mgdrop.on{background:var(--soft2)}
+.mgck{display:inline-block;font-size:12px;border-radius:6px;padding:1px 7px;margin:2px 4px 2px 0}.mgck.y{background:#e3f5ea;color:#1f7a45}.mgck.n{background:var(--red2);color:var(--red)}.mgck.q{background:var(--warn2);color:#8a5a00}
+.mgr{color:var(--red);font-weight:700}.mgw{color:#a86a00;font-weight:700}.mgok{color:#1f8a4c;font-weight:700}
+.mgpos{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:8px 0;background:var(--card)}
+.mgk{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:6px;margin-top:6px}.mgk div{background:var(--soft);border-radius:8px;padding:6px 8px}.mgk b{display:block;font-size:16px}
 .note{font-size:13px;border-radius:8px;padding:11px 14px;margin:10px 0;background:var(--acc2);border-left:4px solid var(--acc)}
 .note.warn{background:var(--warn2);border-color:var(--warn)}
 .note.err{background:var(--red2);border-color:var(--red)}
@@ -524,6 +529,7 @@ paintLook(lookFromStore());
     <button data-p="packs" id="nv-packs"><span class="ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><span class="t">Готовые пакеты</span></button>
     <button data-p="res" id="nv-res"><span class="ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></span><span class="t">Вскрытие и итоги</span><span class="bd" id="resCount"></span></button>
     <button data-p="mkt" id="nv-mkt" class="dsk"><span class="ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span><span class="t">Рынок и точность</span></button>
+    <button data-p="goods" id="nv-goods" class="dsk"><span class="ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>Мои товары</button>
     <button data-p="auto" id="nv-auto" class="dsk"><span class="ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01"/></svg></span><span class="t">Автопоиск</span><span class="bd" id="autoBadge"></span></button>
     <button data-p="more" id="nv-more" class="mob-only"><span class="ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></span><span class="t">Ещё</span></button>
     <div class="nav-h">Инструменты</div>
@@ -766,6 +772,7 @@ paintLook(lookFromStore());
     <button onclick="go('sites')"><span>🔐</span><b>Сайты и пароли</b><small>вход и автозаполнение</small></button>
     <button onclick="go('auto')"><span>🤖</span><b>Автопоиск <span id="autoBadgeM"></span></b><small>ищет сам и собирает находки</small></button>
     <button onclick="go('finds')"><span>📥</span><b>Находки автопоиска</b><small>по сайтам, суммам, срокам</small></button>
+    <button onclick="go('goods')"><span>🏷️</span><b>Мои товары</b><small>прайсы, подбор к лотам, маржа</small></button>
     <button onclick="go('rq')"><span>🏦</span><b>Реквизиты заказчиков</b><small>найти по названию</small></button>
     <button onclick="go('settings')"><span>⚙️</span><b>Настройки</b><small>тема, уведомления, подписка, резервная копия</small></button>
     <button onclick="go('errors')"><span>⚠️</span><b>Журнал ошибок <span id="errBadgeM"></span></b><small>что пошло не так и что делать</small></button>
@@ -813,6 +820,25 @@ paintLook(lookFromStore());
     <button class="btn g" onclick="partsGo($('#partsQ').value)">Искать среди участников</button></div>
     <div id="partsSt" class="sub" style="margin-top:8px"></div></div>
   <div id="partsRes"></div>
+</section>
+<section class="page" id="p-goods">
+  <div class="ph"><h1 class="h1row">Мои товары <span style="display:inline-flex;gap:6px;flex-wrap:wrap"><button class="btn ghost sm" onclick="mgFolder()">📂 Папка «Мои прайсы»</button><a class="btn ghost sm" href="/api/mygoods.csv" download>⬇ Excel</a></span></h1>
+    <p>Киньте сюда прайсы, счета, накладные, коммерческие предложения — Excel, Word, PDF, сканы, фото. Программа сама достанет товары и цены закупки,
+      а в тендере подберёт товар к каждой позиции, поставит цену без минуса и покажет вашу маржу. Товар можно добавить и поправить вручную.</p></div>
+  <div class="card"><div id="mgDrop" class="mgdrop" tabindex="0" role="button" aria-label="Добавить файлы с товарами">
+      <b>Перетащите сюда файлы с товарами и ценами</b> или нажмите, чтобы выбрать — можно сразу несколько
+      <div class="sub">Excel, CSV, Word, PDF, сканы и фото. Ещё проще: кладите файлы в папку «Мои прайсы» — программа сама их подхватит. Новый файл с тем же именем обновит цены.</div>
+      <input type="file" id="mgFile" multiple hidden accept=".xlsx,.xlsm,.xls,.csv,.txt,.docx,.doc,.pdf,.jpg,.jpeg,.png,.bmp,.tif,.tiff"></div>
+    <div id="mgSt" class="sub" style="margin-top:8px"></div><div id="mgFiles"></div></div>
+  <div class="card"><div class="row" style="gap:8px;align-items:center;flex-wrap:wrap">
+      <input id="mgQ" type="text" placeholder="Поиск: бумага, ручка, HP, поставщик…" style="flex:1;min-width:200px" oninput="clearTimeout(MG.qt);MG.qt=setTimeout(mgLoad,300)">
+      <button class="btn sm" style="flex:0 0 auto" onclick="mgEdit()">+ Добавить товар вручную</button></div>
+    <div class="chips" id="mgChips" style="margin-top:10px"></div><div id="mgForm"></div><div id="mgList" style="margin-top:10px"></div></div>
+  <details class="card" id="mgSetBox"><summary style="cursor:pointer;font-weight:600">Настройки расчёта цены <span class="sub" style="font-weight:400">— можно не трогать</span></summary>
+    <div class="g3" style="margin-top:10px">
+      <div><label class="f" for="mgMm">Минимальная наценка, %</label><input type="number" id="mgMm" min="0" step="any" onchange="mgSet()"><div class="help">ниже программа цену не поставит</div></div>
+      <div><label class="f" for="mgEx">Налоги и расходы, % от суммы</label><input type="number" id="mgEx" min="0" step="any" onchange="mgSet()"><div class="help">налог, банк, прочее — всё вместе</div></div>
+      <div><label class="f" for="mgDl">Доставка на один тендер, сом</label><input type="number" id="mgDl" min="0" step="any" onchange="mgSet()"><div class="help">делится между товарами тендера</div></div></div></details>
 </section>
 <section class="page" id="p-mkt">
   <div class="ph"><h1 class="h1row">Рынок и точность <a class="btn ghost sm" href="/api/market.csv" download title="Все цены участников по лотам — таблица для Excel">⬇ Excel</a></h1>
@@ -1237,14 +1263,14 @@ function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clea
 /* ---------- навигация ---------- */
 const PARENT={finds:'auto',notif:'settings',sec:'settings',phone:'settings',license:'settings',fb:'settings'};
 function go(p){$$('.nav button,.side-links button').forEach(b=>b.classList.toggle('on',b.dataset.p===(PARENT[p]||p)));$$('.page').forEach(x=>x.classList.toggle('on',x.id==='p-'+p));
-  $('main').scrollTop=0; if(p==='files')loadFiles(); if(p==='sites')loadSites(); if(p==='fav')loadFav(); if(p==='phone')loadPhone(); if(p==='packs')loadHist(); if(p==='res')loadRes(); if(p==='mkt')mktLoad(); if(p==='parts')partsLoad(); if(p==='notif')loadNotif(); if(p==='license')loadLicense(); if(p==='rq')rqSaved(); if(p==='fb')fbList(); if(p==='sec')loadSec(); if(p==='search')openSearch(); if(p==='errors')loadErrors(); if(p==='settings'){mcpState();loadSettingsPage();loadFolders();loadDD();loadAi()} if(p==='auto'){if(!CATS)api('/api/categories').then(c=>{CATS=c;loadAuto()}).catch(()=>loadAuto());else loadAuto()} if(p==='finds')loadFinds(); if(p==='wiz')loadWiz()}
+  $('main').scrollTop=0; if(p==='files')loadFiles(); if(p==='sites')loadSites(); if(p==='fav')loadFav(); if(p==='phone')loadPhone(); if(p==='packs')loadHist(); if(p==='res')loadRes(); if(p==='mkt')mktLoad(); if(p==='goods')mgLoad(); if(p==='parts')partsLoad(); if(p==='notif')loadNotif(); if(p==='license')loadLicense(); if(p==='rq')rqSaved(); if(p==='fb')fbList(); if(p==='sec')loadSec(); if(p==='search')openSearch(); if(p==='errors')loadErrors(); if(p==='settings'){mcpState();loadSettingsPage();loadFolders();loadDD();loadAi()} if(p==='auto'){if(!CATS)api('/api/categories').then(c=>{CATS=c;loadAuto()}).catch(()=>loadAuto());else loadAuto()} if(p==='finds')loadFinds(); if(p==='wiz')loadWiz()}
 $$('.nav button,.side-links button').forEach(b=>b.onclick=()=>go(b.dataset.p));
 /* значки меню — линейные, одного стиля (вместо эмодзи) */
 const NAVI={search:'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-3.5-3.5',fav:'M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z',
   packs:'M3 7h6l2 2h10v10H3zM3 7V5h6l2 2',wiz:'M4 20L16 8M14 4l1 2 2 1-2 1-1 2-1-2-2-1 2-1z',
   rq:'M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18',auto:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
   parts:'M16 21v-2a4 4 0 0 0-8 0v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
-  res:'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4',more:'M4 6h16M4 12h16M4 18h16',mkt:'M4 20V10M10 20V4M16 20v-7M22 20H2',
+  goods:'M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8zM7.5 7.5h.01',res:'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4',more:'M4 6h16M4 12h16M4 18h16',mkt:'M4 20V10M10 20V4M16 20v-7M22 20H2',
   settings:'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12h2M3 12h2M12 3v2M12 19v2M17 7l1.4-1.4M5.6 18.4L7 17M17 17l1.4 1.4M5.6 5.6L7 7',
   errors:'M12 3l10 18H2zM12 10v5M12 18v.5',help:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17v.5'};
 $$('.nav button').forEach(b=>{const d=NAVI[b.dataset.p],ic=b.querySelector('.ic');if(d&&ic)ic.innerHTML=`<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`});
@@ -1677,6 +1703,99 @@ function renderFav(){
 }
 async function favRefresh(){$('#btnFavRefresh').disabled=true;await api('/api/favorites/refresh',{});toast('Проверяю избранное на сайте…');setTimeout(loadFav,800)}
 
+
+/* ---------- мои товары ---------- */
+let MG={grp:'',items:[],settings:{mm:10,ex:6,dl:0}};
+async function mgLoad(){const r=await api('/api/mygoods?q='+encodeURIComponent(($('#mgQ')||{}).value||'')+'&grp='+encodeURIComponent(MG.grp));Object.assign(MG,r);mgDraw();
+  clearTimeout(MG.t);if(r.busy)MG.t=setTimeout(mgLoad,1500)}
+const mgU=u=>esc(u||'');
+function mgDraw(){const S=MG.settings||{};if($('#mgMm')&&document.activeElement.id!=='mgMm'){$('#mgMm').value=S.mm;$('#mgEx').value=S.ex;$('#mgDl').value=S.dl}
+  $('#mgSt').innerHTML=MG.busy?'⏳ '+esc(MG.log||'Читаю файлы…'):`В базе <b>${fmt(MG.total)}</b> товаров${MG.files&&MG.files.length?' из '+MG.files.filter(f=>!f.ignored).length+' файлов':''}. Папка: <span style="word-break:break-all">${esc(MG.folder||'')}</span>`;
+  const F=(MG.files||[]).slice(0,30);
+  $('#mgFiles').innerHTML=F.length?`<div style="overflow-x:auto;margin-top:8px"><table><thead><tr><th>Файл</th><th>Что это</th><th style="text-align:right">Товаров</th><th>Изменения</th><th>Когда</th><th></th></tr></thead><tbody>${F.map(f=>`<tr>
+    <td style="word-break:break-word">${esc(f.file)}</td><td>${f.ignored?'<span class="sub">убран</span>':esc(f.kind||'')}<div class="sub">${esc(f.how||'')}${f.supplier?' · '+esc(f.supplier):''}</div></td>
+    <td class="num">${f.n||0}</td><td class="sub">${f.ignored?'':f.n?[f.added?'+'+f.added+' новых':'',f.updated?f.updated+' цен изменилось':'',f.removed?f.removed+' убрано':'',f.check?'⚠ '+f.check+' строк проверьте':''].filter(Boolean).join(' · ')||'без изменений':'<span style="color:var(--red)">товары с ценами не найдены</span>'}</td>
+    <td class="sub">${esc(f.time||'')}</td><td>${f.ignored?'':`<button class="btn ghost sm" title="Убрать товары этого файла" onclick="mgForget(${esc(JSON.stringify(f.file))})">Убрать</button>`}</td></tr>`).join('')}</tbody></table></div>`:'';
+  $('#mgChips').innerHTML=(MG.groups||[]).length>1?[`<span class="chip ${MG.grp?'':'on'}" onclick="MG.grp='';mgLoad()">Все</span>`].concat(MG.groups.map(g=>`<span class="chip ${MG.grp===g.id?'on':''}" onclick="MG.grp='${esc(g.id)}';mgLoad()">${esc(g.name||'Другое')} ${g.n}</span>`)).join(''):'';
+  const L=MG.items||[];
+  $('#mgList').innerHTML=!MG.total?'<div class="empty"><b>Товаров пока нет</b>Киньте файлы выше или добавьте товар вручную.</div>':!L.length?'<div class="sub">Ничего не нашлось.</div>':
+   `<div class="sub" style="margin-bottom:6px">Показано ${L.length} из ${fmt(MG.found)}</div><div style="overflow-x:auto"><table><thead><tr><th>Товар</th><th>Ед.</th><th style="text-align:right">Закупка</th><th style="text-align:right">Остаток</th><th>Поставщик</th><th>Откуда</th><th></th></tr></thead><tbody>${L.map(x=>`<tr>
+    <td><b>${esc(x.name)}</b>${x.new?' <span class="mgck y">новое</span>':''}${x.brand?'<div class="sub">'+esc(x.brand)+'</div>':''}${x.spec?'<div class="sub">'+esc(x.spec)+'</div>':''}</td><td>${mgU(x.unit)}</td>
+    <td class="num">${fmt(x.cost)}${x.prev?`<div class="sub" style="font-weight:400">было ${fmt(x.prev)}</div>`:''}${x.check?'<div class="mgck q">проверьте</div>':''}</td><td class="num" style="font-weight:400">${x.stock==null?'':fmt(x.stock)}</td>
+    <td>${esc(x.supplier||'')}${x.country?'<div class="sub">'+esc(x.country)+'</div>':''}</td><td class="sub" style="word-break:break-word">${x.manual?'вручную':esc(x.file||'')}</td>
+    <td style="white-space:nowrap"><button class="btn ghost sm" title="Изменить" onclick="mgEdit('${esc(x.id)}')">✎</button> <button class="btn del sm" title="Удалить" onclick="mgDel('${esc(x.id)}')">✕</button></td></tr>`).join('')}</tbody></table></div>`}
+function mgEdit(id){const x=(MG.items||[]).find(i=>i.id===id)||{unit:'шт'};
+  const f=(k,l,tp,w)=>`<div style="flex:${w||1} 1 160px"><label class="f" for="mgf_${k}">${l}</label><input id="mgf_${k}" type="${tp||'text'}" ${tp==='number'?'step="any" min="0"':''} value="${esc(x[k]==null?'':x[k])}"></div>`;
+  $('#mgForm').innerHTML=`<div class="mgpos" style="background:var(--soft)"><b>${id?'Изменить товар':'Новый товар'}</b>
+   <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:6px">${f('name','Название *','text',3)}${f('brand','Марка / модель')}${f('spec','Характеристики','text',2)}</div>
+   <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:6px">${f('unit','Ед. изм.')}${f('cost','Цена закупки, сом *','number')}${f('sale','Моя цена продажи','number')}${f('stock','Остаток','number')}${f('supplier','Поставщик')}${f('country','Страна')}</div>
+   <div class="row" style="gap:8px;margin-top:10px"><button class="btn" style="flex:0 0 auto" onclick="mgSave('${esc(id||'')}')">Сохранить</button><button class="btn ghost" style="flex:0 0 auto" onclick="$('#mgForm').innerHTML=''">Отмена</button><span class="sub" id="mgFErr" style="align-self:center"></span></div></div>`;
+  $('#mgf_name').focus()}
+async function mgSave(id){const g=k=>$('#mgf_'+k).value;const r=await api('/api/mygoods/item',{id,name:g('name'),brand:g('brand'),spec:g('spec'),unit:g('unit'),cost:g('cost'),sale:g('sale'),stock:g('stock'),supplier:g('supplier'),country:g('country')});
+  if(!r.ok){$('#mgFErr').textContent=r.error||'Не сохранилось';return}$('#mgForm').innerHTML='';toast('Сохранено ✓');mgLoad()}
+async function mgDel(id){await api('/api/mygoods/delete',{ids:[id]});mgLoad()}
+async function mgForget(f){await api('/api/mygoods/delete',{file:f});toast('Товары файла убраны');mgLoad()}
+async function mgSet(){const r=await api('/api/mygoods/settings',{mm:$('#mgMm').value,ex:$('#mgEx').value,dl:$('#mgDl').value});MG.settings=r.settings;toast('Сохранено ✓')}
+function mgFolder(){if(ST&&ST.remote){toast('Папка откроется на компьютере');}api('/api/mygoods/folder',{})}
+async function mgUpload(files){if(!files||!files.length)return;const fd=new FormData();[...files].forEach(f=>fd.append('files',f));$('#mgSt').textContent='⏳ Читаю '+files.length+' файл(ов)…';
+  let r;try{r=await fetch('/api/mygoods/upload',{method:'POST',body:fd}).then(x=>x.json())}catch(e){r={error:'Нет связи с программой'}}
+  if(r.error)toast(r.error);else if(r.reports){const x=r.reports[0]||{};toast(x.n?`${x.file}: товаров ${x.n}`:`${x.file}: товары с ценами не найдены`)}else toast('Читаю файлы в фоне…');mgLoad()}
+(()=>{const d=$('#mgDrop');if(!d)return;d.onclick=()=>$('#mgFile').click();d.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('#mgFile').click()}};
+  $('#mgFile').onchange=e=>{mgUpload(e.target.files);e.target.value=''};
+  d.ondragover=e=>{e.preventDefault();d.classList.add('on')};d.ondragleave=()=>d.classList.remove('on');d.ondrop=e=>{e.preventDefault();d.classList.remove('on');mgUpload(e.dataTransfer.files)}})();
+
+/* подбор к позициям тендера: цена без минуса и маржа */
+function mgFloor(P,S){const base=P.filter(p=>p.it).reduce((a,p)=>a+p.it.cost*p.qty,0)||1;
+  P.forEach(p=>{if(!p.it)return;p.cu=p.it.cost+((+S.dl||0)*(p.it.cost*p.qty/base))/(p.qty||1);p.floor=Math.ceil(p.cu*(1+(+S.mm||0)/100)/(1-Math.min(90,+S.ex||0)/100)*100)/100})}
+function mgAuto(p,mode){const mk=p.market&&(p.market.win||p.market.advice),plan=p.plan;let v;
+  if(mode==='max')v=plan||p.floor*1.3;else if(mode==='min')v=p.floor;else v=Math.max(p.floor,mk?mk*0.98:plan?plan*0.93:p.floor*1.15);
+  if(plan&&v>plan&&p.floor<=plan)v=plan;if(v<p.floor&&mode!=='max')v=p.floor;return Math.round(v*100)/100}
+function mgRes(p,S){const sum=p.price*p.qty,cost=p.cu*p.qty+sum*(+S.ex||0)/100,pr=sum-cost,pct=sum?pr/sum*100:0,mk=cost?pr/(cost)*100:0;
+  return {sum,cost,pr,pct,cls:pr<-0.005?'mgr':mk<(+S.mm||0)-0.05?'mgw':'mgok'}}
+function mgPositions(lots){const P=[];(lots||[]).forEach((l,li)=>{const pr=(l.products||l.prods||[]).filter(x=>(x.name||'').trim());
+  const lq=+l.qty||1;if(pr.length)pr.forEach((x,pi)=>P.push({k:li+':'+pi,li,name:x.name,okgz:x.okgz||'',unit:x.unit||'',qty:+x.qty||1,plan:pr.length===1&&+l.amount?(+l.amount)/(+x.qty||1):0}));
+  else P.push({k:li+':0',li,name:l.name||'',okgz:'',unit:l.unit||'',qty:lq,plan:+l.amount?(+l.amount)/lq:0})});return P}
+async function mgPrep(t,det){const box=$('#mgBox');if(!box)return;const P=mgPositions(det.lots);if(!P.length)return;
+  box.innerHTML='<div class="sub">🏷️ Подбираю товары из «Моих товаров»…</div>';
+  const r=await api('/api/mygoods/match',{tid:t.id,positions:P.map(p=>({name:p.name,okgz:p.okgz,unit:p.unit,qty:p.qty}))});
+  if(!r||!r.positions){box.innerHTML='';return}
+  if(!r.total){box.innerHTML=`<div class="note"><b>🏷️ Подбор из моих товаров</b>Киньте свои прайсы в <a href="#" onclick="closeM();go('goods');return false">«Мои товары»</a> — программа сама подберёт товар к каждой позиции и посчитает цену без минуса и маржу.</div>`;return}
+  P.forEach((p,i)=>{const x=r.positions[i]||{};p.cands=x.cands||[];p.market=x.market;const pk=(r.picks||{})[p.k];
+    p.it=pk&&pk.id==='-'?null:(pk&&p.cands.find(c=>c.id===pk.id))||(p.cands[0]&&p.cands[0].score>=45?p.cands[0]:null);p.price=pk&&pk.price&&p.it&&pk.id===p.it.id?+pk.price:null});
+  window.MGP={t,P,S:r.settings,mode:'win'};mgFloor(P,r.settings);P.forEach(p=>{if(p.it&&p.price==null)p.price=mgAuto(p,'win')});mgDrawP(true)}
+function mgPick(i,id){const M=window.MGP,p=M.P[i];p.it=id==='-'?null:p.cands.find(c=>c.id===id)||null;mgFloor(M.P,M.S);if(p.it)p.price=mgAuto(p,M.mode);mgDrawP(true)}
+function mgPrice(i,v){const M=window.MGP;M.P[i].price=+v||0;mgDrawP(true,i)}
+function mgMode(m){const M=window.MGP;M.mode=m;mgFloor(M.P,M.S);M.P.forEach(p=>{if(p.it)p.price=mgAuto(p,m)});mgDrawP(true)}
+function mgDrawP(apply,keep){const M=window.MGP;if(!M||!$('#mgBox'))return;const {P,S}=M;
+  const got=P.filter(p=>p.it).length;let tS=0,tC=0;
+  const rows=P.map((p,i)=>{const mk=p.market&&(p.market.win||p.market.advice);
+    const head=`<b>${esc(p.name)}</b><div class="sub">${fmt(p.qty)} ${esc(p.unit)}${p.plan?' · план '+fmt(Math.round(p.plan*100)/100)+' сом/ед.':''}${mk?' · рынок обычно '+fmt(mk):''}</div>`;
+    const sel=`<select style="width:100%;margin-top:6px" onchange="mgPick(${i},this.value)" aria-label="Товар из моих товаров"><option value="-">— нет моего товара / не участвую —</option>${p.cands.map(c=>`<option value="${esc(c.id)}" ${p.it&&p.it.id===c.id?'selected':''}>${esc(c.name)}${c.brand?' · '+esc(c.brand):''} — совпадение ${c.score}% · ${fmt(c.cost)} сом${c.supplier?' · '+esc(c.supplier):''}</option>`).join('')}</select>`;
+    if(!p.cands.length)return `<div class="mgpos">${head}<div class="sub" style="margin-top:6px">В ваших товарах подходящего нет.${mk?' Рынок: обычно выигрывают по '+fmt(mk)+' сом.':''} Киньте файл с этим товаром в «Мои товары» или добавьте его вручную.</div></div>`;
+    if(!p.it)return `<div class="mgpos">${head}${sel}</div>`;
+    const R=mgRes(p,S);tS+=R.sum;tC+=R.cost;
+    return `<div class="mgpos">${head}${sel}
+      <div class="sub" style="margin-top:4px">${esc(p.it.spec||'')}${p.it.stock!=null?' · остаток '+fmt(p.it.stock)+(p.it.stock<p.qty?' <b style="color:var(--red)">— не хватает</b>':''):''}</div>
+      <div>${(p.it.checks||[]).map(([l,s])=>`<span class="mgck ${s}">${s==='y'?'✓':s==='n'?'✗':'?'} ${esc(l)}</span>`).join('')}</div>
+      <div class="row" style="gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap"><label class="sub" for="mgp${i}">Ваша цена за ед., сом</label><input id="mgp${i}" type="number" step="any" min="0" value="${p.price}" style="width:120px" oninput="mgPrice(${i},this.value)">
+        <span class="sub">без минуса — от ${fmt(p.floor)}</span></div>
+      <div class="mgk"><div><span class="sub">Сумма</span><b>${fmt(Math.round(R.sum))}</b></div><div><span class="sub">Себестоимость</span><b>${fmt(Math.round(R.cost))}</b></div>
+        <div><span class="sub">Прибыль</span><b class="${R.cls}">${R.pr>=0?'+':''}${fmt(Math.round(R.pr))}</b></div><div><span class="sub">Маржа</span><b class="${R.cls}">${R.pct.toFixed(1).replace('.',',')}%</b></div></div>
+      ${R.cls==='mgr'?'<div class="note err" style="margin:6px 0 0">В минус: цена ниже себестоимости.</div>':R.cls==='mgw'?'<div class="note warn" style="margin:6px 0 0">Ниже вашей минимальной наценки.</div>':''}
+      ${p.plan&&p.price>p.plan+0.005?'<div class="note err" style="margin:6px 0 0">Цена выше плана заказчика — такую заявку обычно отклоняют.</div>':mk&&p.price>mk*1.02?`<div class="sub" style="margin-top:4px">Дороже, чем обычно выигрывают (${fmt(mk)}) — шанс ниже.</div>`:''}</div>`}).join('');
+  const PR=tS-tC,PCT=tS?PR/tS*100:0;
+  const html=`<div class="card" style="margin:0;background:var(--soft)"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+     <b>🏷️ Подбор из моих товаров и маржа</b><label class="sub" style="display:flex;gap:6px;align-items:center">Цена:<select onchange="mgMode(this.value)" aria-label="Как ставить цену">
+       <option value="win" ${M.mode==='win'?'selected':''}>чтобы выиграть (как рынок, но не в минус)</option><option value="max" ${M.mode==='max'?'selected':''}>максимальная прибыль (до плана)</option><option value="min" ${M.mode==='min'?'selected':''}>самая низкая без минуса</option></select></label></div>
+     <div class="sub">Подобрано ${got} из ${P.length} позиций. Цены подставляются в «Вашу сумму» лотов выше. Настройки наценки и расходов — в «Моих товарах».</div>
+     ${rows}
+     <div class="mgk" style="margin-top:10px"><div><span class="sub">Ваше предложение (подобранное)</span><b>${fmt(Math.round(tS))} сом</b></div><div><span class="sub">Себестоимость с расходами</span><b>${fmt(Math.round(tC))} сом</b></div>
+       <div><span class="sub">Заработаете</span><b class="${PR<0?'mgr':'mgok'}">${PR>=0?'+':''}${fmt(Math.round(PR))} сом</b></div><div><span class="sub">Маржа</span><b class="${PR<0?'mgr':'mgok'}">${PCT.toFixed(1).replace('.',',')}%</b></div></div></div>`;
+  if(keep!=null){const a=document.activeElement,pos=a&&a.selectionStart;$('#mgBox').innerHTML=html;const e=$('#mgp'+keep);if(e){e.focus();try{e.setSelectionRange(pos,pos)}catch(x){}}}else $('#mgBox').innerHTML=html;
+  if(apply){const by={};P.forEach(p=>{if(p.it){by[p.li]=(by[p.li]||0)+p.price*p.qty}});
+    $$('#lots tr.lot').forEach(tr=>{const v=by[tr.dataset.li];if(v!=null)tr.querySelector('[data-k=price]').value=Math.round(v*100)/100});total();
+    clearTimeout(M.sv);M.sv=setTimeout(()=>{const pk={};P.forEach(p=>{pk[p.k]=p.it?{id:p.it.id,price:p.price}:{id:'-'}});api('/api/mygoods/pick',{tid:M.t.id,picks:pk})},800)}}
+
 /* ---------- подготовка ---------- */
 function cardLine(t){const c=t.card;if(!c||!c.at)return '';const ch=c.changes||[];
   return `<div class="sub" style="margin-top:6px">💾 ${c.fetched?'Только что прочитано с сайта и сохранено на компьютере':'Сохранено на компьютере '+esc(c.time||'')+' — программа сама сверяет с сайтом в фоне'} · <a href="#" onclick="prepForce('${esc(t.id)}');return false">↻ Обновить с сайта</a></div>
@@ -1712,7 +1831,8 @@ async function openPrep(id,force){
     <tbody id="lots"></tbody></table>
     <button class="btn ghost sm" style="margin-top:8px" onclick="lotRow({number:'',name:'',amount:'',manual:true},true)">+ Добавить лот / позицию</button>
     <div class="row" style="margin-top:10px;align-items:center"><div style="max-width:240px"><label class="f">Быстро снизить цены выбранных лотов на, %</label><input type="number" id="disc" placeholder="например 5" oninput="applyDisc()"></div>
-      <div style="text-align:right;font-size:15px">Итого ваше предложение: <b id="tot"></b></div></div></div></div>
+      <div style="text-align:right;font-size:15px">Итого ваше предложение: <b id="tot"></b></div></div>
+    <div id="mgBox" style="margin-top:12px"></div></div></div>
   <div class="step"><div class="sn">2</div><div class="sb"><h4>Условия</h4><div class="g2">
     <div><label class="f">Срок поставки / выполнения</label><input type="text" id="deliv" value="${esc(f._delivery||'')}" placeholder="например: 10 календарных дней"></div>
     <div><label class="f">Гарантийный срок</label><input type="text" id="warr" value="${esc(f._warranty||'')}" placeholder="например: 12 месяцев"></div></div>
@@ -1741,7 +1861,7 @@ async function openPrep(id,force){
     <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="dl" checked> Скачать документацию заказчика в пакет</label></div></div>
   <div class="step"><div class="sn">4</div><div class="sb"><h4>Сформировать</h4>
     <button class="btn big" id="btnBuild" onclick="build()">📄 Сформировать пакет документов</button><div id="buildRes"></div></div></div>`;
-  (det.lots||[]).forEach(l=>lotRow(l));total();gCalc();prepAnalysis(t.id);
+  (det.lots||[]).forEach(l=>lotRow(l));$$('#lots tr.lot').forEach((tr,i)=>tr.dataset.li=i);total();gCalc();prepAnalysis(t.id);mgPrep(t,det);
 }
 /* что программа прочитала в файлах объявления (tenders.kg): товары, срок, адрес, контакты */
 function docsHtml(det){const D=(det.docs||[]),F=det.doc_facts||{};if(!D.length&&!det.docs_error)return '';

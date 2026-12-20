@@ -468,7 +468,7 @@ public class MainActivity extends Activity {
                 try {
                     String b = onlineBase, token = Link.prefs(getApplicationContext()).getString("token", "");
                     if (b == null) throw new Exception("компьютер не на связи");
-                    if (path == null || !(path.startsWith("/api/docs/") || path.startsWith("/api/analysis/") || path.equals("/api/profile") || path.equals("/api/phone/detail") || path.equals("/api/phone/popp") || path.equals("/api/participants") || path.equals("/api/errors") || path.startsWith("/api/market?") || path.startsWith("/api/market/products") || path.startsWith("/api/market/product?") || path.equals("/api/market/status") || path.startsWith("/api/market/company?") || path.startsWith("/api/market/customer?") || path.startsWith("/api/contacts?") || path.equals("/api/market")
+                    if (path == null || !(path.startsWith("/api/docs/") || path.startsWith("/api/analysis/") || path.equals("/api/profile") || path.equals("/api/phone/detail") || path.equals("/api/phone/popp") || path.equals("/api/participants") || path.equals("/api/errors") || path.startsWith("/api/market?") || path.startsWith("/api/market/products") || path.startsWith("/api/market/product?") || path.equals("/api/market/status") || path.startsWith("/api/market/company?") || path.startsWith("/api/market/customer?") || path.startsWith("/api/mygoods") || path.startsWith("/api/contacts?") || path.equals("/api/market")
                             || path.startsWith("/api/update")) || path.contains("..")) throw new Exception("адрес не разрешён");
                     java.net.HttpURLConnection con = Net.open(b + path);
                     con.setConnectTimeout(10000); con.setReadTimeout(120000);

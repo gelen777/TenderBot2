@@ -30,6 +30,7 @@ import scraper  # noqa: E402
 import categories as catlib  # noqa: E402
 import market  # noqa: E402
 import marketdb  # noqa: E402
+import mygoods  # noqa: E402
 import autosearch as autos  # noqa: E402
 import guar as guarlib  # noqa: E402
 import pdfconv  # noqa: E402
@@ -68,6 +69,9 @@ ROOT = _user_root()
 DATA = os.path.join(ROOT, "data")
 TEMPLATES = os.path.join(DATA, "templates")
 COMPANY_FILES = os.path.join(ROOT, "Документы_компании")
+PRICES = os.path.join(ROOT, "Мои прайсы")             # сюда кладут прайсы, счета, КП — программа читает сама
+mygoods.PATH = os.path.join(DATA, "mygoods.json")
+mygoods.PICKS = os.path.join(DATA, "mygoods_picks.json")
 OUTPUT = os.path.join(ROOT, "Готовые_пакеты")
 PROFILES = os.path.join(DATA, "browser_profiles")
 for d in (DATA, TEMPLATES, OUTPUT, PROFILES):
@@ -1639,6 +1643,14 @@ def cards_loop():
                 time.sleep(15)
                 continue
             _cards_purge()
+            if not _mg["busy"]:
+                try:
+                    os.makedirs(PRICES, exist_ok=True)
+                    got = mygoods.scan_folder(PRICES)
+                    if got:
+                        _mg["last"] = got
+                except Exception:
+                    errlog.exc(source="Мои товары: папка «Мои прайсы»")
             _company_info_tick()
             todo = _cards_todo()
             if not todo:
@@ -4265,6 +4277,130 @@ def mdb_customer():
         _reg_names(x)
         r["reg_name"] = x[0]["name"]
     return jsonify(r)
+
+
+# ---------- мои товары: прайсы, счета, КП и ручной ввод; подбор к лотам и маржа ----------
+_mg = {"busy": False, "log": "", "last": []}
+
+
+def _mg_import(paths):
+    _mg.update(busy=True, log="читаю файлы…")
+    out = []
+    try:
+        for i, (pth, name) in enumerate(paths, 1):
+            _mg["log"] = f"читаю {i} из {len(paths)}: {name}"
+            st = os.stat(pth)
+            out.append(mygoods.import_file(pth, name, f"{int(st.st_mtime)}-{st.st_size}"))
+    except Exception:
+        errlog.exc(source="Мои товары: чтение файла")
+    finally:
+        _mg.update(busy=False, log="", last=out)
+    return out
+
+
+def _mg_save_upload(name, data):
+    os.makedirs(PRICES, exist_ok=True)
+    name = re.sub(r'[\\/:*?"<>|]+', "_", os.path.basename(name or "файл"))[:120] or "файл"
+    pth = os.path.join(PRICES, name)
+    with open(pth, "wb") as f:
+        f.write(data)
+    return pth, name
+
+
+@app.get("/api/mygoods")
+def mg_list():
+    r = mygoods.listing(request.args.get("q", ""), request.args.get("grp", ""), int(request.args.get("limit") or 400))
+    r.update(busy=_mg["busy"], log=_mg["log"], folder=PRICES, exts=list(mygoods.EXTS))
+    return jsonify(r)
+
+
+@app.post("/api/mygoods/upload")
+def mg_upload():
+    """Файлы с компьютера: кладём в папку «Мои прайсы» и читаем (несколько — в фоне)."""
+    paths = [_mg_save_upload(f.filename, f.read()) for f in request.files.getlist("files")]
+    if not paths:
+        return jsonify(error="Файлы не получены"), 400
+    if len(paths) == 1:
+        return jsonify(ok=True, reports=_mg_import(paths))
+    threading.Thread(target=_mg_import, args=(paths,), daemon=True).start()
+    return jsonify(ok=True, queued=len(paths))
+
+
+@app.post("/api/mygoods/upload_b64")
+def mg_upload_b64():
+    """Файл с телефона (base64)."""
+    import base64
+    b = request.json or {}
+    try:
+        data = base64.b64decode((b.get("data") or "").split(",")[-1])
+    except Exception:  # noqa: BLE001
+        return jsonify(error="Файл повреждён"), 400
+    if not data or len(data) > 25 * 1024 * 1024:
+        return jsonify(error="Файл пустой или больше 25 МБ"), 400
+    return jsonify(ok=True, reports=_mg_import([_mg_save_upload(b.get("name"), data)]))
+
+
+@app.post("/api/mygoods/item")
+def mg_item():
+    r = mygoods.put_item(request.json or {})
+    return jsonify(ok=bool(r), item=r, error="" if r else "Нужны название и цена закупки")
+
+
+@app.post("/api/mygoods/delete")
+def mg_delete():
+    b = request.json or {}
+    if b.get("file"):
+        mygoods.forget_file(b["file"])
+    if b.get("ids"):
+        mygoods.delete(b["ids"])
+    return jsonify(ok=True)
+
+
+@app.post("/api/mygoods/settings")
+def mg_settings():
+    return jsonify(ok=True, settings=mygoods.set_settings(request.json or {}))
+
+
+@app.post("/api/mygoods/rescan")
+def mg_rescan():
+    if not _mg["busy"]:
+        threading.Thread(target=lambda: _mg.update(last=mygoods.scan_folder(PRICES)), daemon=True).start()
+    return jsonify(ok=True)
+
+
+@app.post("/api/mygoods/folder")
+def mg_folder():
+    os.makedirs(PRICES, exist_ok=True)
+    return _open_path(PRICES)
+
+
+@app.post("/api/mygoods/match")
+def mg_match():
+    """Позиции тендера → подходящие мои товары, цена рынка; сохранённый ранее выбор по этому тендеру."""
+    b = request.json or {}
+    try:
+        mc = mdb()
+    except Exception:  # noqa: BLE001
+        mc = None
+    r = mygoods.match(b.get("positions") or [], mc)
+    r["picks"] = mygoods.picks_get(str(b.get("tid") or ""))
+    return jsonify(r)
+
+
+@app.post("/api/mygoods/pick")
+def mg_pick():
+    b = request.json or {}
+    if b.get("tid"):
+        mygoods.picks_put(str(b["tid"]), b.get("picks") or {})
+    return jsonify(ok=True)
+
+
+@app.get("/api/mygoods.csv")
+def mg_csv():
+    resp = make_response(mygoods.csv_text())
+    resp.headers["Content-Type"] = "text/csv; charset=utf-8"
+    resp.headers["Content-Disposition"] = "attachment; filename*=UTF-8''" + requests.utils.quote("Мои товары.csv")
+    return resp
 
 
 @app.get("/api/market/products.csv")
