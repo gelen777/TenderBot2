@@ -35,7 +35,7 @@ RECHECK = 20 * 3600       # тендер без итогов перечитыв�
 KEEP_OPEN_DAYS = 150      # тендер без итогов старше — больше не перечитываем
 THREADS = 3
 R_LO, R_HI = 0.3, 1.5     # цена/план вне этих границ — ошибка ввода, в расчёт не идёт
-DATA_VER = 2              # 2 — цена, марка/модель и страна каждого участника по каждому товару (offers)
+DATA_VER = 3              # 2 — цена, марка/модель и страна каждого участника по каждому товару (offers); 3 — кто подаёт заявки (companies)
 HIT_LO, HIT_HI = -0.10, 0.03   # «попал»: от 10 % ниже цены победителя до 3 % выше
 
 FINAL = {"CONTRACT_SIGNED", "FRAMEWORK_CONTRACT_SIGNED"}
@@ -51,9 +51,13 @@ CREATE TABLE IF NOT EXISTS bids(tid TEXT, lot TEXT, ckey TEXT, company TEXT, inn
   note TEXT, PRIMARY KEY(tid, lot, ckey));
 CREATE TABLE IF NOT EXISTS offers(tid TEXT, lot TEXT, pos INTEGER, ckey TEXT, price REAL, model TEXT, country TEXT, spec TEXT,
   PRIMARY KEY(tid, lot, pos, ckey));
+CREATE TABLE IF NOT EXISTS companies(ckey TEXT PRIMARY KEY, name TEXT, inn TEXT, signer TEXT, info TEXT, info_ts REAL);
 CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
 CREATE INDEX IF NOT EXISTS items_code ON items(code, unit);
 CREATE INDEX IF NOT EXISTS tenders_date ON tenders(date);
+CREATE INDEX IF NOT EXISTS bids_ckey ON bids(ckey);
+CREATE INDEX IF NOT EXISTS tenders_org ON tenders(org);
+CREATE INDEX IF NOT EXISTS offers_ckey ON offers(ckey);
 """
 
 _lock = threading.RLock()
@@ -120,6 +124,16 @@ def meta_set(c, k, v):
         c.commit()
 
 
+_COUNTRY = {"кыргызскаяреспублика": "Кыргызстан", "кр": "Кыргызстан", "российскаяфедерация": "Россия", "рф": "Россия",
+            "китайскаянароднаяреспублика": "Китай", "кнр": "Китай", "республикабеларусь": "Беларусь", "республикаказахстан": "Казахстан",
+            "турецкаяреспублика": "Турция", "тайваньвсоставекитая": "Тайвань"}
+
+
+def country(s: str) -> str:
+    s = (s or "").strip().replace("p", "р").replace("a", "а").replace("e", "е").replace("o", "о").replace("c", "с")   # латиница-двойники
+    return _COUNTRY.get(re.sub(r"[^а-яё]", "", s.lower()), s)
+
+
 def _own_spec(op: dict, prod: dict) -> str:
     """Описание участника — только если он написал своё (а не повторил заказчика или модель): место в базе бережём."""
     sp = (op.get("specification") or "").strip()
@@ -130,10 +144,12 @@ def _own_spec(op: dict, prod: dict) -> str:
 
 def parse(tid: str, head: dict, subs: list, ev: dict | None, reg: str = "") -> dict:
     """Ответы портала → строки базы (без обращения к сети, проверяется тестами)."""
-    lots, items, bids, offers, pids = {}, [], {}, {}, {}
+    lots, items, bids, offers, pids, comps = {}, [], {}, {}, {}, {}
     for s in subs or []:
         comp = (s.get("companyName") or "").strip()
         ck = market.key(comp)
+        if ck:   # кто подал заявку от компании (обычно руководитель или доверенное лицо)
+            comps[ck] = {"name": comp, "inn": str(s.get("companyInn") or ""), "signer": re.sub(r"\s+", " ", s.get("creatorFullName") or "").strip()[:120]}
         for L in s.get("lots") or []:
             ld = L.get("lotDetail") or {}
             lot = str(ld.get("number") or ld.get("id") or "1")
@@ -170,7 +186,7 @@ def parse(tid: str, head: dict, subs: list, ev: dict | None, reg: str = "") -> d
                             continue
                         offers[(lot, pos, ck)] = {"lot": lot, "pos": pos, "ckey": ck, "price": price,
                                                   "model": re.sub(r"\s+", " ", op.get("model") or "").strip()[:300],
-                                                  "country": ((op.get("countryOfOrigin") or {}).get("title") or "").strip()[:60],
+                                                  "country": country((op.get("countryOfOrigin") or {}).get("title") or "")[:60],
                                                   "spec": _own_spec(op, prods[pos] if pos < len(prods) else {})}
     for d in (ev or {}).get("evaluationDetails") or []:
         lot = str(d.get("lotNumber") or "")
@@ -197,7 +213,7 @@ def parse(tid: str, head: dict, subs: list, ev: dict | None, reg: str = "") -> d
     return {"tid": tid, "num": head.get("num", ""), "name": head.get("name", ""), "org": head.get("org", ""), "inn": head.get("inn", ""),
             "date": head.get("date", ""), "st": st, "total": _num(head.get("total")), "reg": reg,
             "final": int(st in FINAL), "lots": lots, "items": items, "bids": list(bids.values()),
-            "offers": list(offers.values())}
+            "offers": list(offers.values()), "companies": comps}
 
 
 def store(c, rec: dict):
@@ -216,6 +232,9 @@ def store(c, rec: dict):
                        for i in rec["items"]])
         c.executemany("INSERT OR REPLACE INTO bids VALUES(?,?,?,?,?,?,?,?,?)",
                       [(tid, b["lot"], b["ckey"], b["company"], b["inn"], b["total"], b["place"], b["win"], b["note"]) for b in rec["bids"]])
+        c.executemany("""INSERT INTO companies(ckey, name, inn, signer) VALUES(?,?,?,?) ON CONFLICT(ckey) DO UPDATE SET name=excluded.name,
+                         inn=COALESCE(NULLIF(excluded.inn,''), companies.inn), signer=COALESCE(NULLIF(excluded.signer,''), companies.signer)""",
+                      [(k, v["name"], v["inn"], v["signer"]) for k, v in (rec.get("companies") or {}).items()])
         c.executemany("INSERT OR REPLACE INTO offers VALUES(?,?,?,?,?,?,?,?)",
                       [(tid, o["lot"], o["pos"], o["ckey"], o["price"], o["model"], o["country"], o["spec"]) for o in rec.get("offers") or []])
 
@@ -517,7 +536,7 @@ _JUNK = re.compile(r"вложен|подтвержд|подвержд|соотв
 def brand(model: str, descr: str = "") -> str:
     """Марка/модель, которую предложил участник. Если он повторил описание заказчика или написал отписку — пусто."""
     m = re.sub(r"\s+", " ", model or "").strip(" .,-:;\"'")
-    if not m or len(m) > 80 or _JUNK.search(m):
+    if not m or len(m) > 80 or _JUNK.search(m) or re.search(r"(.)\1{4,}", m):
         return ""
     lat = len(re.findall(r"[A-Za-z]", m))
     if lat < 2 and len(re.findall(r"[А-Яа-яЁё]", m)) < 4:   # «000», «tel», «Б/н»
@@ -561,7 +580,7 @@ def _models(rows: list) -> tuple:
         if not r["offer"]:
             continue
         if r["country"]:
-            y = cn[r["country"]]
+            y = cn[country(r["country"])]
             y["n"] += 1
             y["w"] += r["win"]
             y["p"].append(r["offer"])
@@ -576,7 +595,7 @@ def _models(rows: list) -> tuple:
         if r["win"]:
             x["wp"].append(r["offer"])
         if r["country"]:
-            x["c"][r["country"]] += 1
+            x["c"][country(r["country"])] += 1
         x["who"][r["company"]] += 1
     models = sorted(({"name": x["name"].most_common(1)[0][0], "n": x["n"], "w": x["w"], "price": _r(_med(x["p"])), "win": _r(_med(x["wp"])),
                       "country": ", ".join(k for k, _ in x["c"].most_common(2)), "who": ", ".join(k for k, _ in x["who"].most_common(2))}
@@ -604,7 +623,7 @@ def product(c, key: str) -> dict:
             w["n"] += 1
             w["w"] += r["win"]
             w["p"].append(r["offer"])
-    winners = sorted(({"name": w["name"], "n": w["n"], "w": w["w"], "price": _r(_med(w["p"]))} for w in win_by.values()),
+    winners = sorted(({"name": w["name"], "key": k, "n": w["n"], "w": w["w"], "price": _r(_med(w["p"]))} for k, w in win_by.items()),
                      key=lambda x: (-x["w"], -x["n"]))[:12]
     orgs = defaultdict(lambda: {"n": set(), "qty": 0.0, "p": []})
     for r in rows:
@@ -614,7 +633,7 @@ def product(c, key: str) -> dict:
         o["n"].add(r["tid"])
         if r["plan"]:
             o["p"].append(r["plan"])
-    customers = sorted(({"org": market.short(k), "n": len(v["n"]), "qty": round(v["qty"]), "plan": _r(_med(v["p"]))} for k, v in orgs.items()),
+    customers = sorted(({"org": market.short(k), "key": k, "n": len(v["n"]), "qty": round(v["qty"]), "plan": _r(_med(v["p"]))} for k, v in orgs.items()),
                        key=lambda x: -x["n"])[:12]
     regs = defaultdict(list)
     for r in rows:
@@ -624,11 +643,11 @@ def product(c, key: str) -> dict:
     why = Counter(re.sub(r"\s+", " ", r["note"])[:160] for r in rows if r["note"] and not r["win"])
     tl = {}
     for r in sorted(rows, key=lambda r: r["date"], reverse=True):
-        t = tl.setdefault((r["tid"], r["lot"], r["pos"]), {"tid": r["tid"], "date": r["date"], "org": market.short(r["org"]), "name": r["tname"],
+        t = tl.setdefault((r["tid"], r["lot"], r["pos"]), {"tid": r["tid"], "date": r["date"], "org": market.short(r["org"]), "org_key": r["org"], "name": r["tname"],
                                                  "qty": r["qty"], "plan": r["plan"], "parts": [], "url": egz.view_url(r["tid"])})
         t.setdefault("descr", r["descr"][:300])
         if r["company"] and r["offer"]:
-            t["parts"].append({"name": r["company"], "price": _r(r["offer"]), "win": r["win"], "model": brand(r["model"], r["descr"] + " " + r["okgz"]),
+            t["parts"].append({"name": r["company"], "key": r["ckey"], "price": _r(r["offer"]), "win": r["win"], "model": brand(r["model"], r["descr"] + " " + r["okgz"]),
                                "country": r["country"]})
     for t in tl.values():
         t["parts"].sort(key=lambda p: (not p["win"], p["price"]))
@@ -639,6 +658,205 @@ def product(c, key: str) -> dict:
             "months": [{"m": k, "win": _r(_med(v)), "n": len(v)} for k, v in sorted(months.items())][-12:],
             "winners": winners, "customers": customers, "regions": regions,
             "why": [{"text": k, "c": v} for k, v in why.most_common(6)], "list": list(tl.values())[:40]}
+
+
+# ------------------------------------------------------------------ участник и заказчик
+def _bid_rows(c, where, args):
+    """Заявки (лот × участник) с тендером и лотом."""
+    q = f"""SELECT b.tid, b.lot, b.ckey, b.company, b.total, b.place, b.win, b.note, t.date, t.org, t.name, t.reg, t.st, t.inn,
+                   l.name, l.plan FROM bids b JOIN tenders t ON t.tid=b.tid LEFT JOIN lots l ON l.tid=b.tid AND l.lot=b.lot {where}"""
+    with _lock:
+        rows = c.execute(q, args).fetchall()
+    return [{"tid": r[0], "lot": r[1], "ckey": r[2], "company": r[3], "total": r[4], "place": r[5] or 0, "win": bool(r[6]), "note": r[7] or "",
+             "date": r[8] or "", "org": r[9] or "", "tname": r[10] or "", "reg": r[11] or "", "st": r[12] or "", "org_inn": r[13] or "",
+             "lname": r[14] or "", "plan": r[15] or 0} for r in rows]
+
+
+def _lot_field(c, pairs):
+    """Все участники этих лотов: {(tid, lot): [заявки]} — кто с кем соревновался и кто выиграл."""
+    out = defaultdict(list)
+    tids = sorted({t for t, _ in pairs})
+    for i in range(0, len(tids), 500):
+        part = tids[i:i + 500]
+        for r in _bid_rows(c, "WHERE b.tid IN (%s)" % ",".join("?" * len(part)), tuple(part)):
+            if (r["tid"], r["lot"]) in pairs:
+                out[(r["tid"], r["lot"])].append(r)
+    return out
+
+
+def _disc(total, plan):
+    return (total / plan - 1) * 100 if total and plan and R_LO <= total / plan <= R_HI else None
+
+
+def company(c, ckey: str) -> dict:
+    """Карточка участника: кто он, где участвовал, сколько выиграл, у каких заказчиков, что предлагает, с кем соревнуется."""
+    rows = _bid_rows(c, "WHERE b.ckey=?", (ckey,))
+    with _lock:
+        cr = c.execute("SELECT name, inn, signer, info, info_ts FROM companies WHERE ckey=?", (ckey,)).fetchone()
+    if not rows and not cr:
+        return {"key": ckey, "none": True}
+    name = (cr[0] if cr else "") or Counter(r["company"] for r in rows).most_common(1)[0][0]
+    with _lock:
+        inn = (cr[1] if cr else "") or (c.execute("SELECT inn FROM bids WHERE ckey=? AND inn!='' LIMIT 1", (ckey,)).fetchone() or [""])[0]
+    info = json.loads(cr[3]) if cr and cr[3] else {}
+    decided = [r for r in rows if r["st"] in DECIDED]
+    wins = [r for r in rows if r["win"]]
+    field = _lot_field(c, {(r["tid"], r["lot"]) for r in rows})
+    orgs = defaultdict(lambda: {"n": 0, "w": 0, "sum": 0.0, "t": set()})
+    for r in rows:
+        o = orgs[r["org"]]
+        o["n"] += 1
+        o["t"].add(r["tid"])
+        if r["win"]:
+            o["w"] += 1
+            o["sum"] += r["total"] or 0
+    customers = sorted(({"org": market.short(k), "key": k, "n": v["n"], "w": v["w"], "sum": round(v["sum"])} for k, v in orgs.items()),
+                       key=lambda x: (-x["n"], -x["w"]))[:15]
+    rivals = defaultdict(lambda: {"n": 0, "beat": 0, "lost": 0, "name": ""})
+    for r in rows:
+        for o in field.get((r["tid"], r["lot"]), []):
+            if o["ckey"] == ckey:
+                continue
+            x = rivals[o["ckey"]]
+            x["name"] = o["company"]
+            x["n"] += 1
+            x["beat"] += r["win"]
+            x["lost"] += o["win"]
+    rivals = sorted(({"key": k, **v} for k, v in rivals.items()), key=lambda x: -x["n"])[:12]
+    with _lock:
+        offs = c.execute("""SELECT i.code, i.unit, i.okgz, i.descr, o.price, o.model, o.country, b.win, t.date FROM offers o
+                            JOIN items i ON i.tid=o.tid AND i.lot=o.lot AND i.pos=o.pos JOIN tenders t ON t.tid=o.tid
+                            LEFT JOIN bids b ON b.tid=o.tid AND b.lot=o.lot AND b.ckey=o.ckey WHERE o.ckey=?""", (ckey,)).fetchall()
+    prods = defaultdict(lambda: {"n": 0, "w": 0, "p": [], "name": Counter(), "models": Counter()})
+    countries = Counter()
+    for code, unit, okgz, descr, price, model, ctry, win, date in offs:
+        x = prods[f"{code}|{unit}"]
+        x["n"] += 1
+        x["w"] += bool(win)
+        x["p"].append(price)
+        x["name"][okgz] += 1
+        x["unit"] = unit
+        b = brand(model, (descr or "") + " " + (okgz or ""))
+        if b:
+            x["models"][b] += 1
+        if ctry:
+            countries[country(ctry)] += 1
+    products = sorted(({"key": k, "name": v["name"].most_common(1)[0][0], "unit": v["unit"], "n": v["n"], "w": v["w"], "price": _r(_med(v["p"])),
+                        "grp": goodsgroups.NAMES.get(goodsgroups.group_of(k.split("|")[0], v["name"].most_common(1)[0][0]), ""),
+                        "models": [m for m, _ in v["models"].most_common(3)]} for k, v in prods.items()), key=lambda x: (-x["n"], -x["w"]))[:25]
+    grp = Counter()
+    for p in products:
+        grp[p["grp"]] += p["n"]
+    months = defaultdict(lambda: {"n": 0, "w": 0})
+    for r in rows:
+        months[r["date"][:7]]["n"] += 1
+        months[r["date"][:7]]["w"] += r["win"]
+    regs = Counter(r["reg"] or "none" for r in rows)
+    why = Counter(re.sub(r"\s+", " ", r["note"])[:160] for r in rows if r["note"] and not r["win"])
+    ds = [_disc(r["total"], r["plan"]) for r in rows]
+    dw = [_disc(r["total"], r["plan"]) for r in wins]
+    lst = []
+    for r in sorted(rows, key=lambda r: r["date"], reverse=True)[:60]:
+        f = field.get((r["tid"], r["lot"]), [])
+        w = next((o for o in f if o["win"]), None)
+        lst.append({"tid": r["tid"], "date": r["date"], "org": market.short(r["org"]), "org_key": r["org"], "name": r["tname"], "lot": r["lname"],
+                    "plan": _r(r["plan"]), "price": _r(r["total"]), "place": r["place"], "win": r["win"], "parts": len(f),
+                    "winner": "" if r["win"] or not w else w["company"], "winner_key": "" if r["win"] or not w else w["ckey"],
+                    "winner_price": _r(w["total"]) if w and not r["win"] else None, "note": r["note"][:200], "url": egz.view_url(r["tid"])})
+    return {"key": ckey, "name": market.short(name), "full": name, "inn": inn, "signer": (cr[2] if cr else "") or "", "info": info,
+            "lots": len(rows), "tenders": len({r["tid"] for r in rows}), "wins": len(wins), "decided": len(decided),
+            "rate": round(100 * len(wins) / len(decided)) if decided else None, "won_sum": round(sum(r["total"] or 0 for r in wins)),
+            "disc": _r(_med([d for d in ds if d is not None]), 1), "disc_win": _r(_med([d for d in dw if d is not None]), 1),
+            "first": min((r["date"] for r in rows if r["date"]), default=""), "last": max((r["date"] for r in rows), default=""),
+            "customers": customers, "rivals": rivals, "products": products, "countries": [{"name": k, "n": v} for k, v in countries.most_common(6)],
+            "groups": [{"name": k, "n": v} for k, v in grp.most_common(6) if k], "regions": [{"reg": k, "n": v} for k, v in regs.most_common(8)],
+            "months": [{"m": k, **v} for k, v in sorted(months.items())][-12:], "why": [{"text": k, "c": v} for k, v in why.most_common(6)],
+            "list": lst}
+
+
+def company_info_need(c, ckey: str) -> str:
+    """ИНН, если сведения о компании с портала надо (пере)загрузить — раз в 30 дней."""
+    with _lock:
+        r = c.execute("SELECT inn, info_ts FROM companies WHERE ckey=?", (ckey,)).fetchone()
+        inn = (r[0] if r else "") or (c.execute("SELECT inn FROM bids WHERE ckey=? AND inn!='' LIMIT 1", (ckey,)).fetchone() or [""])[0]
+    if inn and time.time() - ((r[1] if r else 0) or 0) > 30 * 86400:
+        return inn
+    return ""
+
+
+def company_info_save(c, ckey: str, name: str, inn: str, info: dict):
+    with _lock:
+        c.execute("""INSERT INTO companies(ckey, name, inn, info, info_ts) VALUES(?,?,?,?,?) ON CONFLICT(ckey) DO UPDATE SET
+                     inn=COALESCE(NULLIF(companies.inn,''), excluded.inn), info=excluded.info, info_ts=excluded.info_ts""",
+                  (ckey, name, inn, json.dumps(info, ensure_ascii=False), time.time()))
+        c.commit()
+
+
+def org_by_name(c, name: str) -> str:
+    k = market.key(market.short(name))
+    with _lock:
+        orgs = [r[0] for r in c.execute("SELECT DISTINCT org FROM tenders")]
+    return next((o for o in orgs if market.key(market.short(o)) == k), "")
+
+
+def customer(c, org: str) -> dict:
+    """Карточка заказчика: что и почём покупает, кто у него выигрывает, насколько снижают цену, за что отклоняет."""
+    rows = _bid_rows(c, "WHERE t.org=?", (org,))
+    with _lock:
+        ts = c.execute("SELECT tid, num, name, date, st, total, reg, inn FROM tenders WHERE org=? ORDER BY date DESC", (org,)).fetchall()
+    if not ts:
+        return {"org": org, "none": True}
+    byl = defaultdict(list)
+    for r in rows:
+        byl[(r["tid"], r["lot"])].append(r)
+    win = defaultdict(lambda: {"n": 0, "w": 0, "sum": 0.0, "name": ""})
+    for r in rows:
+        x = win[r["ckey"]]
+        x["name"] = r["company"]
+        x["n"] += 1
+        if r["win"]:
+            x["w"] += 1
+            x["sum"] += r["total"] or 0
+    suppliers = sorted(({"key": k, **v, "sum": round(v["sum"])} for k, v in win.items()), key=lambda x: (-x["w"], -x["n"]))[:15]
+    dec = [v for v in byl.values() if any(x["win"] for x in v)]
+    disc = [_disc(next(x for x in v if x["win"])["total"], v[0]["plan"]) for v in dec]
+    disc = [d for d in disc if d is not None]
+    with _lock:
+        its = c.execute("SELECT i.code, i.unit, i.okgz, i.qty, i.plan_unit, i.tid FROM items i JOIN tenders t ON t.tid=i.tid WHERE t.org=?", (org,)).fetchall()
+    prods = defaultdict(lambda: {"t": set(), "qty": 0.0, "p": [], "name": Counter()})
+    grp = Counter()
+    for code, unit, okgz, qty, pu, tid in its:
+        x = prods[f"{code}|{unit}"]
+        x["t"].add(tid)
+        x["qty"] += qty or 0
+        if pu:
+            x["p"].append(pu)
+        x["name"][okgz] += 1
+        x["unit"] = unit
+    products = []
+    for k, v in prods.items():
+        nm = v["name"].most_common(1)[0][0]
+        g = goodsgroups.NAMES.get(goodsgroups.group_of(k.split("|")[0], nm), "")
+        grp[g] += len(v["t"])
+        products.append({"key": k, "name": nm, "unit": v["unit"], "n": len(v["t"]), "qty": round(v["qty"]), "plan": _r(_med(v["p"])), "grp": g})
+    products.sort(key=lambda x: -x["n"])
+    why = Counter(re.sub(r"\s+", " ", r["note"])[:160] for r in rows if r["note"] and not r["win"])
+    months = Counter(t[3][:7] for t in ts if t[3])
+    lst = []
+    for t in ts[:60]:
+        lots = [v for (tid, _), v in byl.items() if tid == t[0]]
+        ws = [x for v in lots for x in v if x["win"]]
+        lst.append({"tid": t[0], "date": t[3], "name": t[2], "total": _r(t[5]), "st": t[4], "parts": max((len(v) for v in lots), default=0),
+                    "winners": [{"name": x["company"], "key": x["ckey"], "price": _r(x["total"])} for x in ws][:4], "url": egz.view_url(t[0])})
+    nparts = [len(v) for v in byl.values()]
+    return {"org": org, "name": market.short(org), "inn": next((t[7] for t in ts if t[7]), ""), "reg": Counter(t[6] for t in ts if t[6]).most_common(1)[0][0] if any(t[6] for t in ts) else "",
+            "tenders": len(ts), "lots": len(byl), "decided": len(dec), "plan_sum": round(sum(t[5] or 0 for t in ts)),
+            "won_sum": round(sum(r["total"] or 0 for r in rows if r["win"])), "disc": _r(_med(disc), 1),
+            "parts": _r(statistics.mean(nparts), 1) if nparts else None, "rejected": sum(1 for r in rows if r["note"] and not r["win"]),
+            "suppliers": suppliers, "products": products[:25], "groups": [{"name": k, "n": v} for k, v in grp.most_common(6) if k],
+            "months": [{"m": k, "n": v} for k, v in sorted(months.items())][-12:], "why": [{"text": k, "c": v} for k, v in why.most_common(8)],
+            "list": lst}
+
 
 
 def csv_rows(c, q: str = "", grp: str = "") -> list:

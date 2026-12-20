@@ -466,32 +466,39 @@ function homeHtml(){const seen=new Set(),pool=[];for(const t of favList().concat
 /* «Рынок и точность»: сверка анализов после вскрытия и база цен — считает компьютер */
 let MK=null,MKT='goods';
 function mkPc(x){return x==null?'—':(x>0?'+':'')+String(x).replace('.',',')+'%'}
-function mkOpen(){SETOPEN=false;$('#shb').innerHTML=`<div class="th"><div class="grab" onclick="closeSh()"></div><h3>Рынок и точность</h3>
+function mkOpen(){SETOPEN=false;MKST=[];MKCUR=MKT==='goods'?gdLoadP:mkDraw;$('#shb').innerHTML=`<div class="th"><div class="grab" onclick="closeSh()"></div><h3>Рынок и точность</h3>
    <div class="sub">После каждого вскрытия компьютер сверяет советуемую цену с итогом и сохраняет цены всех участников. «Верно» — наша цена была бы первой или выше победителя не больше чем на 3%.</div></div>
-  <div class="seg" role="tablist" id="mkSeg" style="overflow-x:auto">${[['goods','Товары'],['acc','Точность'],['price','Цены'],['org','Заказчики'],['part','Участники']].map(([k,l])=>`<button class="${MKT===k?'on':''}" onclick="MKT='${k}';${k==='goods'?'mkLoad()':'MK?mkDraw():mkLoad()'}">${l}</button>`).join('')}</div>
+  <div class="seg" role="tablist" id="mkSeg" style="overflow-x:auto">${[['goods','Товары'],['acc','Точность'],['price','Цены'],['org','Заказчики'],['part','Участники']].map(([k,l])=>`<button class="${MKT===k?'on':''}" onclick="MKT='${k}';MKST=[];MKCUR=${k==='goods'?'gdLoadP':'mkDraw'};${k==='goods'?'mkLoad()':'MK?mkDraw():mkLoad()'}">${l}</button>`).join('')}</div>
   <form class="sbox" style="margin-top:10px" onsubmit="event.preventDefault();mkLoad()">${ic('search')}<input id="mkq" type="search" enterkeyhint="search" placeholder="Товар или заказчик: масло, Мэрия…" aria-label="Товар или заказчик"></form>
   <div id="mkBody"><div class="note" style="margin-top:10px">⏳ Компьютер считает…</div></div>`;
   $('#sh').classList.add('on');mkLoad()}
 /* Товары: база рынка на компьютере — цена за единицу по всем тендерам Портала ЭГЗ */
+let MKST=[],MKCUR=null;const RK=[];const rk=v=>{RK.push(v);return RK.length-1};
+function mkGo(f){if(MKCUR){const sb=$('#shb');MKST.push({f:MKCUR,y:sb?sb.scrollTop:0})}MKCUR=f;const sb=$('#shb');if(sb)sb.scrollTop=0;return f()}
+async function mkBackP(){const st=MKST.pop();if(!st)return false;MKCUR=st.f;await st.f();const sb=$('#shb');if(sb)sb.scrollTop=st.y;return true}
+const mkBackBtn=()=>`<button class="card" style="display:block;width:100%;text-align:left;font:inherit;color:var(--acc)" onclick="mkBackP()">← Назад</button>`;
+const mkLink=(t,js)=>`<a href="#" onclick="event.preventDefault();${js}" style="color:inherit;text-decoration:underline;text-decoration-color:var(--line2);text-underline-offset:3px">${t}</a>`;
+const coL=(name,key)=>key||name?mkLink(esc(name),`mkGo(()=>coP(RK[${rk(key||'')}],RK[${rk(name||'')}]))`):esc(name);
+const cuL=(name,org)=>org||name?mkLink(esc(name),`mkGo(()=>cuP(RK[${rk(org||name)}]))`):esc(name);
 let GDP=null;const n2=x=>x==null?'—':fmt(x>=100?Math.round(x):Math.round(x*100)/100);
 let GDG='';function gdGrpP(g){GDG=GDG===g?'':g;gdLoadP()}
-async function gdLoadP(){const b=$('#mkBody');document.querySelectorAll('#mkSeg button').forEach((x,i)=>x.classList.toggle('on',i===0));
+async function gdLoadP(){MKST=[];MKCUR=gdLoadP;const b=$('#mkBody');document.querySelectorAll('#mkSeg button').forEach((x,i)=>x.classList.toggle('on',i===0));
   b.innerHTML='<div class="note" style="margin-top:10px">⏳ Ищу в базе рынка…</div>';const q=(($('#mkq')||{}).value||'').trim();
   const r=await pcCall('GET','/api/market/products?q='+encodeURIComponent(q)+'&grp='+GDG);if(!$('#mkBody')||MKT!=='goods')return;
   if(!r||r.error||!r.items){b.innerHTML=`<div class="note" style="margin-top:10px">Не получилось: ${esc((r&&r.error)||'обновите программу на компьютере')}</div>`;return}GDP=r;const S=r.status||{};
   b.innerHTML=`<div class="card"><div class="sub">База рынка на компьютере: <b>${fmt(S.tenders||0)}</b> тендеров, товаров — <b>${fmt(S.products||0)}</b>${S.running?' · ⏳ обновляется'+(S.total?' ('+S.done+' из '+S.total+')':''):S.last_s?' · обновлено '+esc(S.last_s):''}</div>${S.auto_text?`<div class="sub" style="margin-top:4px">🎯 ${esc(S.auto_text)}</div>`:''}</div>`+
    ((r.groups||[]).length?`<div class="chips" id="gdChips"><button class="chip ${GDG?'':'on'}" onclick="gdGrpP('')">Все</button>${r.groups.map(x=>`<button class="chip ${GDG===x.id?'on':''}" onclick="gdGrpP('${x.id}')">${x.icon} ${esc(x.name)} <span style="opacity:.65">${fmt(x.n)}</span></button>`).join('')}</div>`:'')+
-   (r.items.length?r.items.map((g,i)=>`<button class="card" style="display:block;width:100%;text-align:left;font:inherit;color:inherit" onclick="gdOpenP(${i})"><div class="n" style="font-size:15px">${esc(g.name)}, ${esc(g.unit)}</div>
+   (r.items.length?r.items.map((g,i)=>`<button class="card" style="display:block;width:100%;text-align:left;font:inherit;color:inherit" onclick="mkGo(()=>gdKeyP(RK[${rk(g.key)}]))"><div class="n" style="font-size:15px">${esc(g.name)}, ${esc(g.unit)}</div>
      <div class="sub">${GDG?'':esc(g.grp_name||'')+' · '}${g.tenders} тенд. · участников ${g.parts==null?'—':String(g.parts).replace('.',',')}${g.lowest!=null?' · дешевле всех выиграл в '+g.lowest+'%':''}</div>
      <div style="display:flex;justify-content:space-between;gap:8px;margin-top:6px"><span>план <b>${n2(g.plan)}</b></span><span>победитель <b style="color:var(--acc)">${n2(g.win)}</b></span><span>${mkPc(g.disc)}</span></div></button>`).join('')
     :`<div class="card sub">${q?'По «'+esc(q)+'»'+(GDG?' в этой группе':'')+' в базе пока ничего. ':''}База наполняется сама: компьютер читает итоги всех тендеров Портала ЭГЗ в фоне.</div>`)
   const cz=$('#gdChips'),on=cz&&cz.querySelector('.chip.on');if(on)cz.scrollLeft=Math.max(0,on.offsetLeft-cz.offsetLeft-40)}
-async function gdOpenP(i){const g=(GDP&&GDP.items||[])[i];const b=$('#mkBody');if(!g||!b)return;b.innerHTML='<div class="note" style="margin-top:10px">⏳ Открываю карточку товара…</div>';
-  const P=await pcCall('GET','/api/market/product?key='+encodeURIComponent(g.key));if(!$('#mkBody'))return;
+async function gdKeyP(key){const b=$('#mkBody');if(!b)return;b.innerHTML='<div class="note" style="margin-top:10px">⏳ Открываю карточку товара…</div>';
+  const P=await pcCall('GET','/api/market/product?key='+encodeURIComponent(key));if(!$('#mkBody'))return;
   if(!P||P.error||P.none){b.innerHTML='<div class="note" style="margin-top:10px">Не получилось открыть карточку</div>';return}
   const row=(l,v)=>`<div style="display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line)"><span style="flex:1 1 60%;min-width:0;overflow-wrap:break-word">${l}</span><span style="text-align:right;flex:0 1 40%;min-width:0;overflow-wrap:break-word">${v}</span></div>`;
   const none='<div class="sub">Пока нет данных</div>';
-  b.innerHTML=`<button class="card" style="display:block;width:100%;text-align:left;font:inherit;color:var(--acc)" onclick="gdLoadP()">← Все товары</button>
+  b.innerHTML=`${mkBackBtn()}
    <div class="card"><div class="n">${esc(P.name)}, ${esc(P.unit)}</div><div class="sub">${esc(P.code)} · ${P.tenders} тенд. · ${P.orgs} заказч.${P.exact?'':' · часть цен — оценка'}</div>${P.mixed?'<div class="note" style="margin-top:8px">Под этим кодом разные товары — ориентируйтесь на снижение от плана.</div>':''}
    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px;text-align:center">
     <div><b style="font-size:20px;color:var(--acc)">${n2(P.advice)}</b><div class="sub">советую за ед.</div></div><div><b style="font-size:20px">${n2(P.plan)}</b><div class="sub">план за ед.</div></div>
@@ -500,11 +507,50 @@ async function gdOpenP(i){const g=(GDP&&GDP.items||[])[i];const b=$('#mkBody');i
    ${(P.models||[]).length?`<div class="sect"><b>Марки и модели участников</b></div><div class="card">${P.models.map(m=>row(`<b>${esc(m.name)}</b><div class="sub">${m.n} предл. · ${m.w} побед${m.country?' · '+esc(m.country):''}</div>`,`${n2(m.price)}<div class="sub">за ед.</div>`)).join('')}</div>`:''}
    ${(P.countries||[]).length?`<div class="sect"><b>Страны производства</b></div><div class="card">${P.countries.map(c=>row(esc(c.name),`${c.n} предл. · ${c.w} побед<div class="sub">обычно ${n2(c.price)}</div>`)).join('')}</div>`:''}
    <div class="sect"><b>Цена победителя по месяцам</b></div><div class="card">${P.months.map(m=>row(esc(m.m),`<b>${n2(m.win)}</b> <span class="sub">(${m.n})</span>`)).join('')||none}</div>
-   <div class="sect"><b>Кто поставляет</b></div><div class="card">${P.winners.map(w=>row(`${esc(w.name)}<div class="sub">участвовал ${w.n}</div>`,`<b>${w.w}</b> побед<div class="sub">${n2(w.price)} за ед.</div>`)).join('')||none}</div>
-   <div class="sect"><b>Кто покупает</b></div><div class="card">${P.customers.map(c=>row(esc(c.org),`${c.n} тенд.<div class="sub">план ${n2(c.plan)}</div>`)).join('')||none}</div>
+   <div class="sect"><b>Кто поставляет</b></div><div class="card">${P.winners.map(w=>row(`${coL(w.name,w.key)}<div class="sub">участвовал ${w.n}</div>`,`<b>${w.w}</b> побед<div class="sub">${n2(w.price)} за ед.</div>`)).join('')||none}</div>
+   <div class="sect"><b>Кто покупает</b></div><div class="card">${P.customers.map(c=>row(cuL(c.org,c.key),`${c.n} тенд.<div class="sub">план ${n2(c.plan)}</div>`)).join('')||none}</div>
    ${P.regions.length?`<div class="sect"><b>По областям</b></div><div class="card">${P.regions.map(r=>row(esc(r.name),`<b>${n2(r.win)}</b> <span class="sub">(${r.n})</span>`)).join('')}</div>`:''}
    ${P.why.length?`<div class="sect"><b>За что отклоняли</b></div><div class="card">${P.why.map(w=>row(`<span class="sub">${esc(w.text)}</span>`,w.c)).join('')}</div>`:''}
-   <div class="sect"><b>Прошлые тендеры</b></div>${P.list.slice(0,20).map(t=>`<div class="card"><div class="sub">${esc(t.date)} · ${esc(t.org)}</div><div style="font-size:14px;margin-top:2px">${esc((t.name||'').slice(0,90))}</div>${t.descr?`<div class="sub">${esc(t.descr.slice(0,120))}</div>`:''}<div class="sub">кол-во ${fmt(t.qty)} · план ${n2(t.plan)} за ед.</div>${t.parts.map(p=>`<div style="display:flex;justify-content:space-between;gap:8px;margin-top:4px${p.win?';font-weight:700;color:var(--acc)':''}"><span style="min-width:0;overflow-wrap:break-word">${esc(p.name)}${p.model||p.country?`<span class="sub" style="display:block;font-weight:400">${esc([p.model,p.country].filter(Boolean).join(', '))}</span>`:''}</span><span>${n2(p.price)}</span></div>`).join('')}</div>`).join('')}`}
+   <div class="sect"><b>Прошлые тендеры</b></div>${P.list.slice(0,20).map(t=>`<div class="card"><div class="sub">${esc(t.date)} · ${cuL(t.org,t.org_key)}</div><div style="font-size:14px;margin-top:2px">${esc((t.name||'').slice(0,90))}</div>${t.descr?`<div class="sub">${esc(t.descr.slice(0,120))}</div>`:''}<div class="sub">кол-во ${fmt(t.qty)} · план ${n2(t.plan)} за ед.</div>${t.parts.map(p=>`<div style="display:flex;justify-content:space-between;gap:8px;margin-top:4px${p.win?';font-weight:700;color:var(--acc)':''}"><span style="min-width:0;overflow-wrap:break-word">${coL(p.name,p.key)}${p.model||p.country?`<span class="sub" style="display:block;font-weight:400">${esc([p.model,p.country].filter(Boolean).join(', '))}</span>`:''}</span><span>${n2(p.price)}</span></div>`).join('')}</div>`).join('')}`}
+const mkRow=(l,v)=>`<div style="display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line)"><span style="flex:1 1 60%;min-width:0;overflow-wrap:break-word">${l}</span><span style="text-align:right;flex:0 1 40%;min-width:0;overflow-wrap:break-word">${v}</span></div>`;
+const mkSom=x=>x==null?'—':fmt(Math.round(x))+' сом';
+const mkTile=(v,l,acc)=>`<div><b style="font-size:19px${acc?';color:var(--acc)':''}">${v}</b><div class="sub">${l}</div></div>`;
+const mkSect=(t,body)=>body?`<div class="sect"><b>${t}</b></div><div class="card">${body}</div>`:'';
+async function coP(key,name){const b=$('#mkBody');if(!b)return;b.innerHTML='<div class="note" style="margin-top:10px">⏳ Открываю карточку участника…</div>';
+  const C=await pcCall('GET','/api/market/company?'+(key?'key='+encodeURIComponent(key):'name='+encodeURIComponent(name||'')));if(!$('#mkBody'))return;
+  if(!C||C.error||C.none){b.innerHTML=mkBackBtn()+'<div class="note" style="margin-top:10px">Об этом участнике в базе рынка пока ничего нет.</div>';return}
+  const I=C.info||{};const kv=[['Полное название',C.full],['ИНН',C.inn],['Подаёт заявки',C.signer],['Форма',I.form],['Зарегистрирован на портале',I.since],['Статус',I.status],['Город',I.city],['Фактический адрес',I.fact],['Юридический адрес',I.legal],['Телефон',I.phone?`<a href="tel:${esc(I.phone.replace(/[^\d+]/g,''))}">${esc(I.phone)}</a>`:''],['Почта',I.email],['Сайт',I.site],['Банк',I.bank]].filter(x=>x[1]);
+  b.innerHTML=`${mkBackBtn()}<div class="card"><div class="n">${esc(C.name)}</div><div class="sub">участвует с ${esc(C.first||'—')} · последний раз ${esc(C.last||'—')}</div>
+   <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px;text-align:center">
+    ${mkTile(C.wins+' из '+C.lots,'побед (лотов)',1)}${mkTile(C.rate==null?'—':C.rate+'%','выигрывает')}${mkTile(mkSom(C.won_sum),'выиграл всего')}${mkTile(mkPc(C.disc),'цена к плану')}</div>
+   ${C.disc_win!=null?`<div class="sub" style="margin-top:8px;text-align:center">когда выигрывает — обычно ${mkPc(C.disc_win)} от плана · тендеров ${C.tenders}</div>`:''}
+   <div class="kv" style="margin-top:12px">${kv.map(([k,v])=>`<span>${k}</span><span>${k==='Телефон'?v:esc(v)}</span>`).join('')}</div>
+   ${kv.length<3?'<div class="sub">Сведения о компании с портала подгрузятся, когда в заявках найдётся её ИНН.</div>':''}</div>
+   ${mkSect('У каких заказчиков участвует',C.customers.map(c=>mkRow(cuL(c.org,c.key),`<b>${c.w}</b> из ${c.n}<div class="sub">${c.sum?mkSom(c.sum):''}</div>`)).join(''))}
+   ${mkSect('Что предлагает',C.products.map(p=>mkRow(`${mkLink(esc(p.name)+', '+esc(p.unit),`mkGo(()=>gdKeyP(RK[${rk(p.key)}]))`)}<div class="sub">${esc(p.grp||'')}${p.models.length?' · '+esc(p.models.join(', ')):''}</div>`,`${n2(p.price)} за ед.<div class="sub">${p.w} из ${p.n} побед</div>`)).join(''))}
+   ${(C.groups||[]).length?`<div class="sub" style="margin:8px 2px">Группы: ${C.groups.map(g=>esc(g.name)+' '+g.n).join(' · ')}</div>`:''}
+   ${(C.countries||[]).length?`<div class="sub" style="margin:4px 2px">🌍 Страны товара: ${C.countries.map(g=>esc(g.name)+' '+g.n).join(' · ')}</div>`:''}
+   ${mkSect('С кем соревнуется',C.rivals.map(r=>mkRow(coL(r.name,r.key),`${r.n} встреч<div class="sub">обыграл ${r.beat} · проиграл ${r.lost}</div>`)).join(''))}
+   ${mkSect('По месяцам',C.months.map(m=>mkRow(esc(m.m),`<b>${m.w}</b> из ${m.n}`)).join(''))}
+   ${mkSect('По областям',(C.regions||[]).map(r=>mkRow(esc(r.name),r.n)).join(''))}
+   ${mkSect('За что отклоняли',C.why.map(w=>mkRow(`<span class="sub">${esc(w.text)}</span>`,w.c)).join(''))}
+   <div class="sect"><b>Тендеры, где участвовал</b></div>${C.list.map(t=>`<div class="card"><div class="sub">${esc(t.date)} · ${cuL(t.org,t.org_key)}</div><div style="font-size:14px;margin-top:2px"><a href="${esc(t.url)}" target="_blank" rel="noopener">${esc((t.name||'').slice(0,90))}</a></div>${t.lot&&t.lot!==t.name?`<div class="sub">лот: ${esc(t.lot.slice(0,80))}</div>`:''}
+     <div style="display:flex;justify-content:space-between;gap:8px;margin-top:6px"><span class="sub">план ${n2(t.plan)} · участников ${t.parts}</span><b${t.win?' style="color:var(--acc)"':''}>${n2(t.price)}${t.win?' 🏆':''}</b></div>
+     ${t.winner?`<div class="sub">выиграл ${coL(t.winner,t.winner_key)} — ${n2(t.winner_price)}</div>`:''}${t.note?`<div class="sub" style="color:var(--red,#b42318)">отклонён: ${esc(t.note)}</div>`:''}</div>`).join('')}`}
+async function cuP(org){const b=$('#mkBody');if(!b)return;b.innerHTML='<div class="note" style="margin-top:10px">⏳ Открываю карточку заказчика…</div>';
+  const O=await pcCall('GET','/api/market/customer?org='+encodeURIComponent(org||''));if(!$('#mkBody'))return;
+  if(!O||O.error||O.none){b.innerHTML=mkBackBtn()+'<div class="note" style="margin-top:10px">Об этом заказчике в базе рынка пока ничего нет.</div>';return}
+  b.innerHTML=`${mkBackBtn()}<div class="card"><div class="n">${esc(O.org)}</div><div class="sub">${O.inn?'ИНН '+esc(O.inn)+' · ':''}${esc(O.reg_name||'')}</div>
+   <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px;text-align:center">
+    ${mkTile(O.tenders,'тендеров',1)}${mkTile(mkPc(O.disc),'снижение победителя')}${mkTile(mkSom(O.plan_sum),'на сумму (план)')}${mkTile(O.parts==null?'—':String(O.parts).replace('.',','),'участников на лот')}</div>
+   <div class="sub" style="margin-top:8px;text-align:center">итоги есть по ${O.decided} лотам · отклонял заявки ${O.rejected} раз</div></div>
+   ${mkSect('Кто у него выигрывает',O.suppliers.map(w=>mkRow(coL(w.name,w.key),`<b>${w.w}</b> из ${w.n}<div class="sub">${w.sum?mkSom(w.sum):''}</div>`)).join(''))}
+   ${mkSect('Что покупает',O.products.map(p=>mkRow(`${mkLink(esc(p.name)+', '+esc(p.unit),`mkGo(()=>gdKeyP(RK[${rk(p.key)}]))`)}<div class="sub">${esc(p.grp||'')} · ${p.n} раз · всего ${fmt(p.qty)}</div>`,`план ${n2(p.plan)}<div class="sub">за ед.</div>`)).join(''))}
+   ${(O.groups||[]).length?`<div class="sub" style="margin:8px 2px">Группы: ${O.groups.map(g=>esc(g.name)+' '+g.n).join(' · ')}</div>`:''}
+   ${mkSect('За что отклоняет заявки',O.why.map(w=>mkRow(`<span class="sub">${esc(w.text)}</span>`,w.c)).join(''))}
+   ${mkSect('По месяцам',O.months.map(m=>mkRow(esc(m.m),m.n+' тенд.')).join(''))}
+   <div class="sect"><b>Тендеры заказчика</b></div>${O.list.map(t=>`<div class="card"><div class="sub">${esc(t.date)} · участников ${t.parts}</div><div style="font-size:14px;margin-top:2px"><a href="${esc(t.url)}" target="_blank" rel="noopener">${esc((t.name||'').slice(0,90))}</a></div>
+     <div class="sub">сумма ${n2(t.total)}</div>${t.winners.map(w=>`<div style="display:flex;justify-content:space-between;gap:8px;margin-top:4px;font-weight:600;color:var(--acc)"><span style="min-width:0">${coL(w.name,w.key)}</span><span>${n2(w.price)}</span></div>`).join('')}</div>`).join('')}`}
 async function mkLoad(){if(MKT==='goods'){if(!isOn()){$('#mkBody').innerHTML='<div class="note" style="margin-top:10px">Компьютер не на связи. Базу рынка хранит и считает компьютер — откройте, когда он включится.</div>';return}return gdLoadP()}const b=$('#mkBody');if(!b)return;if(!isOn()){b.innerHTML='<div class="note" style="margin-top:10px">Компьютер не на связи. Эти данные хранит и считает компьютер — откройте, когда он включится.</div>';return}
   b.innerHTML='<div class="note" style="margin-top:10px">⏳ Компьютер считает…</div>';const q=(($('#mkq')||{}).value||'').trim();
   const r=await pcCall('GET','/api/market'+(q?'?q='+encodeURIComponent(q):''));if(!$('#mkBody'))return;
@@ -523,9 +569,9 @@ function mkDraw(){const b=$('#mkBody'),M=MK;document.querySelectorAll('#mkSeg bu
     h=`<div class="card" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center"><div><b style="font-size:19px">${mkPc(P.disc)}</b><div class="sub">победитель к плану</div></div><div><b style="font-size:19px">${P.parts==null?'—':String(P.parts).replace('.',',')}</b><div class="sub">участников</div></div><div><b style="font-size:19px">${P.n}</b><div class="sub">лотов</div></div></div>
       ${P.lots.length?`<div class="sect"><b>Цены участников</b></div>`+P.lots.slice(0,30).map(l=>`<div class="card"><div class="n" style="font-size:15px">${esc(l.name)}</div><div class="sub">${esc(l.date)} · ${esc(l.org)} · план ${fmt(l.plan)} · ${mkPc(l.disc)}</div>${l.parts.map(p=>`<div style="display:flex;justify-content:space-between;gap:8px;margin-top:4px${p.win?';font-weight:700;color:var(--acc)':''}"><span style="min-width:0;overflow-wrap:break-word">${esc(p.name)}${p.me?' (вы)':''}</span><span>${fmt(p.price)}</span></div>`).join('')}</div>`).join('')
         :`<div class="sect"><b>Снижение от плана по товарам</b></div><div class="card">${P.goods.map(g=>row(`${esc(g.name)}<div class="sub">${g.n} лот. · от ${mkPc(g.max)} до ${mkPc(g.min)}</div>`,`<b>${mkPc(g.disc)}</b>`)).join('')||none}</div><div class="sub" style="margin:6px 2px">Напишите товар в поле сверху — покажу цены всех участников по нему.</div>`}`}
-  if(MKT==='org')h=M.orgs.slice(0,40).map(o=>`<div class="card"><div class="n" style="font-size:15px">${esc(o.org)}</div><div class="sub">${o.n} тенд. · победитель к плану ${mkPc(o.disc)}${o.ev?` · самая низкая цена победила в ${o.lowest} из ${o.ev}`:''}</div>
+  if(MKT==='org')h=M.orgs.slice(0,40).map(o=>`<div class="card"><div class="n" style="font-size:15px">${cuL(o.org,'')}</div><div class="sub">${o.n} тенд. · победитель к плану ${mkPc(o.disc)}${o.ev?` · самая низкая цена победила в ${o.lowest} из ${o.ev}`:''}</div>
       ${o.winners.length?`<div class="sub" style="margin-top:6px"><b>Кому чаще отдаёт:</b> ${o.winners.map(w=>esc(w.name)+' ('+w.c+')').join(', ')}</div>`:''}${o.why.length?`<div class="sub" style="margin-top:4px"><b>За что отклоняет / отменяет:</b> ${o.why.map(w=>esc(w.text)+' ('+w.c+')').join('; ')}</div>`:''}</div>`).join('')||`<div class="card">${none}</div>`;
-  if(MKT==='part')h=`<div class="card">${M.parts.slice(0,60).map(p=>row(`${esc(p.name)}${p.me?' <b>(вы)</b>':''}<div class="sub">${esc(p.cats.join(', '))}${p.disc!=null?' · цена к плану '+mkPc(p.disc):''}</div>`,`<b>${p.win} из ${p.n}</b><div class="sub">побед</div>`)).join('')||none}</div>`;
+  if(MKT==='part')h=`<div class="card">${M.parts.slice(0,60).map(p=>row(`${coL(p.name,'')}${p.me?' <b>(вы)</b>':''}<div class="sub">${esc(p.cats.join(', '))}${p.disc!=null?' · цена к плану '+mkPc(p.disc):''}</div>`,`<b>${p.win} из ${p.n}</b><div class="sub">побед</div>`)).join('')||none}</div>`;
   b.innerHTML=h}
 function moreHtml(){const row=(on,title,sub,cnt)=>`<button class="lrow" onclick="${on}"><span><b>${title}</b><small>${sub}</small></span>${cnt?`<span class="cnt">${cnt}</span>`:`<span class="chev">${ic('chev')}</span>`}</button>`;
   return `<div class="grp">Документы и находки</div><div class="lst">
@@ -1223,13 +1269,13 @@ function showOp(id){const i=D.packs.findIndex(x=>x.id===id);if(i>=0)return openP
 /* окно ввода текста (вместо prompt — в приложении он не показывается) */
 function askText(title,desc,ph,allowEmpty,cb){$('#askT').textContent=title;$('#askD').textContent=desc;const x=$('#askX');x.value='';x.placeholder=ph||'';
   $('#askOk').onclick=()=>{const v=x.value.trim();if(!v&&!allowEmpty){x.focus();toast('Напишите текст');return}$('#ask').classList.remove('on');cb(v)};$('#ask').classList.add('on');setTimeout(()=>x.focus(),100)}
-function closeSh(){$('#sh').classList.remove('on');SETOPEN=false}
+function closeSh(){$('#sh').classList.remove('on');SETOPEN=false;MKST=[];MKCUR=null}
 function sendCmd(){const v=$('#cmd').value.trim();if(!v){toast('Напишите указание');return}add({type:'note',text:v})}
 document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>{if(TAB===b.dataset.t){scrollTo({top:0,behavior:'smooth'});return}TAB=b.dataset.t;render();scrollTo(0,0)});
 document.querySelectorAll('[data-ic]').forEach(e=>e.outerHTML=ic(e.dataset.ic));$('#fab').innerHTML=ic('up');
 addEventListener('scroll',()=>$('#fab').classList.toggle('on',scrollY>900),{passive:true});
 /* «Назад» на телефоне: закрыть окно → вернуться на «Поиск» → выйти */
-window.__back=()=>{for(const id of['ask','sh']){const e=$('#'+id);if(e&&e.classList.contains('on')){e.classList.remove('on');return 'closed'}}if(TAB==='finds'||TAB==='cmd'){TAB='more';render();scrollTo(0,0);return 'closed'}if(TAB!=='home'){TAB='home';render();scrollTo(0,0);return 'closed'}return 'none'};
+window.__back=()=>{if(MKST.length&&$('#sh').classList.contains('on')&&$('#mkBody')){mkBackP();return 'closed'}for(const id of['ask','sh']){const e=$('#'+id);if(e&&e.classList.contains('on')){e.classList.remove('on');return 'closed'}}if(TAB==='finds'||TAB==='cmd'){TAB='more';render();scrollTo(0,0);return 'closed'}if(TAB!=='home'){TAB='home';render();scrollTo(0,0);return 'closed'}return 'none'};
 /* окно тендера закрывается свайпом вниз */
 (()=>{let y0=null;const sh=$('#sh');sh.addEventListener('touchstart',e=>{const b=$('#shb');y0=(b.scrollTop<=0)?e.touches[0].clientY:null},{passive:true});
   sh.addEventListener('touchmove',e=>{if(y0==null)return;const d=e.touches[0].clientY-y0;if(d>0)$('#shb').style.transform=`translateY(${d}px)`},{passive:true});

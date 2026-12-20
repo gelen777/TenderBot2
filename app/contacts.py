@@ -64,6 +64,23 @@ def egz_card(e, inn: str) -> dict:
             "address": _clean(c.get("factAddress")) or _clean(c.get("legalAddress")), "site": _clean(c.get("website"))}
 
 
+def egz_company(e, inn: str) -> dict:
+    """Открытые сведения о компании с Портала ЭГЗ по ИНН: форма, дата регистрации, адреса, город, телефон, банк, сайт.
+    Номер счёта не берём."""
+    r = e.s.post(e.base + "/api/main/public/company/suppliers?first=0&rows=5", json={"inn": inn}, timeout=20)
+    r.raise_for_status()
+    found = [c for c in (r.json().get("content") or []) if str(c.get("inn")) == inn]
+    if not found:
+        return {"none": True}
+    c = e.s.get(e.base + f"/api/main/public/company/get/{found[0]['id']}", timeout=20).json()
+    return {k: v for k, v in {"title": _clean(c.get("title")), "form": _clean(c.get("legalFormName")), "since": _clean(c.get("dateCreated")),
+                              "status": {"ACTIVE": "действует", "BLOCKED": "заблокирован"}.get(c.get("status"), _clean(c.get("status"))),
+                              "legal": _clean(c.get("legalAddress")), "fact": _clean(c.get("factAddress")),
+                              "city": _clean((c.get("ate") or {}).get("hierarchyTree")), "phone": _clean(c.get("workPhone")),
+                              "site": _clean(c.get("website")), "bank": _clean((c.get("bank") or {}).get("name")),
+                              "country": _clean((c.get("country") or {}).get("title"))}.items() if v}
+
+
 def egz_find_inn(e, name: str, norm=lambda s: s.lower()) -> str:
     """ИНН поставщика по названию (реестр Портала ЭГЗ). Только если название совпало однозначно."""
     core = re.sub(r'^(ОсОО|ОАО|ЗАО|ИП|ОДО|ГП|МП|ОФ|ОО)\s*', "", name.strip()).strip(' "«»')

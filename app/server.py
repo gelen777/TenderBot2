@@ -3907,6 +3907,48 @@ def mdb_product():
     return jsonify(r)
 
 
+def _reg_names(xs):
+    names = dict([(k, n) for k, n, _ in REGIONS] + REG_EXTRA)
+    for x in xs or []:
+        x["name"] = names.get(x.get("reg"), "не указано")
+
+
+@app.get("/api/market/company")
+def mdb_company():
+    """Карточка участника из базы рынка + открытые сведения о компании с Портала ЭГЗ (раз в 30 дней)."""
+    import contacts
+    import egz
+    key = request.args.get("key", "") or market.key(request.args.get("name", ""))
+    c = mdb()
+    inn = marketdb.company_info_need(c, key)
+    if inn:
+        try:
+            r0 = marketdb.company(c, key)
+            marketdb.company_info_save(c, key, r0.get("full") or "", inn, contacts.egz_company(egz.Egz(), inn))
+        except Exception:  # noqa: BLE001 — нет связи с порталом: покажем, что есть
+            pass
+    r = marketdb.company(c, key)
+    _reg_names(r.get("regions"))
+    db = load(F_CONTACTS, {})
+    rec = db.get(r.get("inn") or "") or {}
+    if rec.get("email"):
+        r.setdefault("info", {})["email"] = rec["email"]
+    return jsonify(r)
+
+
+@app.get("/api/market/customer")
+def mdb_customer():
+    org = request.args.get("org", "")
+    r = marketdb.customer(mdb(), org)
+    if r.get("none") and org:   # имя из другого списка (сокращённое) — ищем того же заказчика по ключу
+        r = marketdb.customer(mdb(), marketdb.org_by_name(mdb(), org) or org)
+    if r.get("reg"):
+        x = [{"reg": r["reg"]}]
+        _reg_names(x)
+        r["reg_name"] = x[0]["name"]
+    return jsonify(r)
+
+
 @app.get("/api/market/products.csv")
 def mdb_csv():
     """Цены всех участников по товарам (за единицу) — таблица для Excel."""

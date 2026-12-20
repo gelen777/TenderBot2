@@ -137,6 +137,19 @@ def test_offers():
     k, lab = M.variant("Ноутбук 15.6 дюйм, 8 ГБ, 512 ГБ SSD")
     assert lab.startswith("Ноутбук 15.6") and "8 гб" in lab and "512 гб" in lab, lab
     assert P["countries"][0]["name"] == "Китай"
+    # карточка участника и заказчика
+    subs[0]["companyInn"], subs[0]["creatorFullName"] = "01234567890123", "Иванов Иван"
+    M.store(c, M.parse("t1", {"st": "CONTRACT_SIGNED", "date": "2026-12-01", "org": "Школа"}, subs, ev))
+    C = M.company(c, "альфа")
+    assert C["wins"] == 1 and C["lots"] == 1 and C["signer"] == "Иванов Иван" and C["inn"] == "01234567890123", C
+    assert C["customers"][0]["key"] == "Школа" and C["rivals"][0]["key"] == "бета" and C["rivals"][0]["beat"] == 1
+    assert C["products"][0]["n"] == 2 and C["products"][0]["w"] == 2 and C["countries"][0]["name"] == "Китай"
+    B = M.company(c, "бета")
+    assert B["wins"] == 0 and B["list"][0]["winner_key"] == "альфа"
+    O = M.customer(c, "Школа")
+    assert O["tenders"] == 1 and O["suppliers"][0]["key"] == "альфа" and O["suppliers"][0]["w"] == 1, O
+    assert M.customer(c, "Нет такого").get("none") and M.company(c, "никто").get("none")
+    assert M.country("Кыргызская Республика") == "Кыргызстан" and M.country("Белаpусь") == "Беларусь"
 
 
 test_offers()
