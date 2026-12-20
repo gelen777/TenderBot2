@@ -527,15 +527,15 @@ function mgDrawP(apply,keep){const e=$('#mgBoxP'),{P,S,t}=MGQ;if(!e||!P)return;l
 let MGL={q:''};
 function mgOpenP(){SETOPEN=false;MKST=[];MKCUR=null;$('#shb').innerHTML=`<div class="th"><div class="grab" onclick="closeSh()"></div><h3>Мои товары</h3>
    <div class="sub">Прайсы, счета, накладные, КП — Excel, Word, PDF, фото. Компьютер сам достаёт товары и цены закупки и подбирает их к лотам. Можно добавить товар вручную.</div></div>
-  <div style="display:flex;gap:8px;margin-top:10px"><label class="btn" style="flex:1;text-align:center;cursor:pointer">📎 Отправить файлы<input type="file" id="mgFileP" multiple hidden onchange="mgUpP(this.files);this.value=''"></label><button class="btn ghost" style="flex:1" onclick="mgEditP()">+ Вручную</button></div>
+  <div style="display:flex;gap:8px;margin-top:10px"><button class="btn" style="flex:1" onclick="mgPickFilesP()">📎 Отправить файлы</button><button class="btn ghost" style="flex:1" onclick="mgEditP()">+ Вручную</button></div>
   <form class="sbox" style="margin-top:10px" onsubmit="event.preventDefault();MGL.q=$('#mgqP').value;mgListP()">${ic('search')}<input id="mgqP" type="search" enterkeyhint="search" placeholder="Поиск: бумага, ручка, поставщик…" aria-label="Поиск товара"></form>
-  <div id="mgFormP"></div><div id="mgBodyP"><div class="note" style="margin-top:10px">⏳ Беру список с компьютера…</div></div>`;
+  <div id="mgUpMsg"></div><div id="mgFormP"></div><div id="mgBodyP"><div class="note" style="margin-top:10px">⏳ Беру список с компьютера…</div></div>`;
   $('#sh').classList.add('on');mgListP()}
 async function mgListP(){const b=$('#mgBodyP');if(!b)return;if(!isOn()){b.innerHTML='<div class="note" style="margin-top:10px">Компьютер не на связи — товары хранятся на нём.</div>';return}
   const r=await pcRaw('GET','/api/mygoods?limit=150&q='+encodeURIComponent(MGL.q||''));if(!$('#mgBodyP'))return;
   if(r.error){b.innerHTML=`<div class="note" style="margin-top:10px">${esc(r.error)}</div>`;return}MGL.r=r;
   const F=(r.files||[]).filter(f=>!f.ignored).slice(0,8);
-  b.innerHTML=`<div class="sub" style="margin:10px 0">${r.busy?'⏳ '+esc(r.log||'читаю файлы…'):'Всего товаров: <b>'+fmt(r.total)+'</b>'}${r.found!==r.total?' · найдено '+fmt(r.found):''}</div>
+  b.innerHTML=`<div class="sub" style="margin:10px 0">${r.busy?'⏳ '+esc(r.log||'читаю файлы…'):'Всего товаров: <b>'+(r.total||0)+'</b>'}${r.found!==r.total?' · найдено '+fmt(r.found):''}</div>
    ${F.length?`<div class="card" style="cursor:default;padding:10px 12px"><div class="n">Файлы</div>${F.map(f=>`<div style="border-top:1px solid var(--line);padding:6px 0"><div style="font-weight:600;overflow-wrap:anywhere">${esc(f.file)}</div><div class="sub">${esc(f.kind||'')} · товаров ${f.n||0}${f.updated?' · цен изменилось '+f.updated:''}${f.check?' · проверьте '+f.check:''}</div></div>`).join('')}</div>`:''}
    ${(r.items||[]).map(x=>`<div class="card" style="padding:10px 12px" onclick="mgEditP('${esc(x.id)}')"><div style="display:flex;justify-content:space-between;gap:10px"><div style="min-width:0"><div style="font-weight:600;overflow-wrap:anywhere">${esc(x.name)}</div>
      <div class="sub">${esc([x.brand,x.spec].filter(Boolean).join(' · '))}</div><div class="sub">${esc(x.supplier||'')}${x.manual?' · вручную':''}</div></div>
@@ -549,12 +549,17 @@ function mgEditP(id){const x=((MGL.r||{}).items||[]).find(i=>i.id===id)||{unit:'
 async function mgSaveP(id){const g=k=>($('#mgfp_'+k)||{}).value||'';const r=await pcRaw('POST','/api/mygoods/item',{id,name:g('name'),brand:g('brand'),spec:g('spec'),unit:g('unit'),cost:g('cost'),stock:g('stock'),supplier:g('supplier')});
   if(!r.ok){toast(r.error||'Не сохранилось');return}$('#mgFormP').innerHTML='';toast('Сохранено');mgListP()}
 async function mgDelP(id){await pcRaw('POST','/api/mygoods/delete',{ids:[id]});$('#mgFormP').innerHTML='';mgListP()}
-async function mgUpP(files){if(!isOn()){toast('Компьютер не на связи');return}
-  for(const f of [...files]){if(f.size>15*1024*1024){toast(f.name+': больше 15 МБ');continue}toast('Отправляю '+f.name+'…');
-    const data=await new Promise(res=>{const rd=new FileReader();rd.onload=()=>res(rd.result);rd.onerror=()=>res('');rd.readAsDataURL(f)});
-    const r=await pcRaw('POST','/api/mygoods/upload_b64',{name:f.name,data});const x=((r||{}).reports||[])[0]||{};
-    toast(r.error?f.name+': '+r.error:x.n?f.name+': товаров '+x.n:f.name+': товары с ценами не найдены')}
-  mgListP()}
+function mgPickFilesP(){let i=document.getElementById('mgPickIn');if(i)i.remove();i=document.createElement('input');i.type='file';i.multiple=true;i.id='mgPickIn';i.style.display='none';
+  i.onchange=()=>{const F=[...(i.files||[])];i.remove();if(F.length)mgUpP(F);else mgMsgP('Файл не выбран.')};document.body.appendChild(i);i.click()}
+function mgMsgP(h,err){const m=$('#mgUpMsg');if(m)m.innerHTML=h?`<div class="note"${err?'':' style="background:var(--card);color:var(--ink);border:1px solid var(--line)"'}>${h}</div>`:''}
+async function mgUpP(files){const out=[];
+  for(const f of files){if(f.size>15*1048576){out.push('❌ '+esc(f.name)+': больше 15 МБ');continue}
+    mgMsgP('⏳ Отправляю на компьютер «'+esc(f.name)+'» ('+fsz(f.size)+')…<br>Компьютер читает файл, это может занять до минуты.');
+    const data=await new Promise(res=>{const rd=new FileReader();rd.onload=()=>res(String(rd.result).split(',')[1]||'');rd.onerror=()=>res('');rd.readAsDataURL(f)});
+    if(!data){out.push('❌ '+esc(f.name)+': телефон не смог прочитать файл');continue}
+    const r=await pcCall('POST','/api/mygoods/upload_b64',{name:f.name,data});const x=((r||{}).reports||[])[0]||{};
+    out.push(r.error?'❌ '+esc(f.name)+': '+esc(r.error):x.n?'✅ '+esc(f.name)+': товаров '+x.n+(x.added?', новых '+x.added:'')+(x.updated?', цен изменилось '+x.updated:''):'⚠️ '+esc(f.name)+': товары с ценами не найдены'+(x.how?' ('+esc(x.how)+')':'')+'. Нужна таблица с названием и ценой.')}
+  mgMsgP(out.join('<br>'),out.some(x=>!x.startsWith('✅')));mgListP()}
 
 /* Товары: база рынка на компьютере — цена за единицу по всем тендерам Портала ЭГЗ */
 let MKST=[],MKCUR=null;const RK=[];const rk=v=>{RK.push(v);return RK.length-1};

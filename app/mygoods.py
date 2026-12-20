@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import re
 import threading
 import time
@@ -251,12 +252,63 @@ def _supplier(text, fname):
     return re.sub(r"\s+", " ", stem).strip()[:60] or "из файла"
 
 
+_XLS_PS = r"""
+$ErrorActionPreference = 'Stop'
+$x = New-Object -ComObject Excel.Application; $x.Visible = $false; $x.DisplayAlerts = $false
+try { $wb = $x.Workbooks.Open($args[0], 0, $true); $wb.SaveAs($args[1], 51); $wb.Close($false) }
+finally { try { $x.Quit() } catch {}; [void][Runtime.InteropServices.Marshal]::ReleaseComObject($x) }
+"""
+
+
+def _to_xlsx(path):
+    """Старый .xls/.ods → временный .xlsx (через Excel, иначе LibreOffice). Путь или ''."""
+    import subprocess
+    import tempfile
+    try:
+        import pdfconv
+        eng = pdfconv.engines()
+    except Exception:  # noqa: BLE001
+        return ""
+    tmp = tempfile.mkdtemp(prefix="tb_xls_")
+    out = os.path.join(tmp, "f.xlsx")
+    src = os.path.join(tmp, "src" + os.path.splitext(path)[1].lower())
+    shutil.copyfile(path, src)
+    nw = 0x08000000 if os.name == "nt" else 0
+    try:
+        if eng.get("excel"):
+            ps = os.path.join(tmp, "c.ps1")
+            with open(ps, "w", encoding="utf-8-sig") as f:
+                f.write(_XLS_PS)
+            subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps, src, out],
+                           capture_output=True, timeout=120, creationflags=nw)
+        if not os.path.isfile(out) and eng.get("soffice"):
+            subprocess.run([eng["soffice"], "--headless", "--convert-to", "xlsx", "--outdir", tmp, src],
+                           capture_output=True, timeout=120, creationflags=nw)
+            alt = os.path.join(tmp, "src.xlsx")
+            if os.path.isfile(alt):
+                os.replace(alt, out)
+    except Exception:  # noqa: BLE001
+        pass
+    if os.path.isfile(out):
+        return out
+    shutil.rmtree(tmp, ignore_errors=True)
+    return ""
+
+
 def read(path, fname=None):
     """Товары из одного файла и что это за файл. Ничего не сохраняет."""
     fname = fname or os.path.basename(path)
     ext = os.path.splitext(path)[1].lower()
-    if ext == ".xls":
-        return {"kind": "", "items": [], "how": "старый формат .xls — откройте в Excel и сохраните как .xlsx"}
+    if ext in (".xls", ".ods"):
+        conv = _to_xlsx(path)
+        if not conv:
+            return {"kind": "", "items": [], "how": "старый формат .xls: не нашёл Excel или LibreOffice — откройте файл в Excel и сохраните как .xlsx"}
+        try:
+            r = read(conv, fname)
+            r["how"] = (r.get("how") or "Excel").replace("Excel", "Excel (.xls)", 1)
+            return r
+        finally:
+            shutil.rmtree(os.path.dirname(conv), ignore_errors=True)
     if ext not in EXTS:
         return {"kind": "", "items": [], "how": "такой файл программа не читает"}
     head, how, items = "", "", []
@@ -354,7 +406,7 @@ def scan_folder(folder):
     out = []
     for fn in sorted(os.listdir(folder)):
         p = os.path.join(folder, fn)
-        if fn.startswith(("~$", ".")) or not os.path.isfile(p) or os.path.splitext(fn)[1].lower() not in EXTS + (".xls",):
+        if fn.startswith(("~$", ".")) or not os.path.isfile(p) or os.path.splitext(fn)[1].lower() not in EXTS + (".xls", ".ods"):
             continue
         st = os.stat(p)
         sig = f"{int(st.st_mtime)}-{st.st_size}"
