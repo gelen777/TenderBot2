@@ -141,6 +141,7 @@ def test_offers():
     subs[0]["companyInn"], subs[0]["creatorFullName"] = "01234567890123", "Иванов Иван"
     M.store(c, M.parse("t1", {"st": "CONTRACT_SIGNED", "date": "2026-12-01", "org": "Школа"}, subs, ev))
     C = M.company(c, "альфа")
+    assert C["t_wins"] == 1 and C["t_decided"] == 1 and C["t_rate"] == 100 and C["customers"][0]["ln"] == 1
     assert C["wins"] == 1 and C["lots"] == 1 and C["signer"] == "Иванов Иван" and C["inn"] == "01234567890123", C
     assert C["customers"][0]["key"] == "Школа" and C["rivals"][0]["key"] == "бета" and C["rivals"][0]["beat"] == 1
     assert C["products"][0]["n"] == 2 and C["products"][0]["w"] == 2 and C["countries"][0]["name"] == "Китай"

@@ -702,27 +702,31 @@ def company(c, ckey: str) -> dict:
     decided = [r for r in rows if r["st"] in DECIDED]
     wins = [r for r in rows if r["win"]]
     field = _lot_field(c, {(r["tid"], r["lot"]) for r in rows})
-    orgs = defaultdict(lambda: {"n": 0, "w": 0, "sum": 0.0, "t": set()})
+    orgs = defaultdict(lambda: {"n": 0, "w": 0, "sum": 0.0, "t": set(), "tw": set()})
     for r in rows:
         o = orgs[r["org"]]
         o["n"] += 1
         o["t"].add(r["tid"])
         if r["win"]:
             o["w"] += 1
+            o["tw"].add(r["tid"])
             o["sum"] += r["total"] or 0
-    customers = sorted(({"org": market.short(k), "key": k, "n": v["n"], "w": v["w"], "sum": round(v["sum"])} for k, v in orgs.items()),
-                       key=lambda x: (-x["n"], -x["w"]))[:15]
-    rivals = defaultdict(lambda: {"n": 0, "beat": 0, "lost": 0, "name": ""})
+    customers = sorted(({"org": market.short(k), "key": k, "n": len(v["t"]), "w": len(v["tw"]), "ln": v["n"], "lw": v["w"], "sum": round(v["sum"])}
+                        for k, v in orgs.items()), key=lambda x: (-x["n"], -x["w"]))[:15]
+    rivals = defaultdict(lambda: {"t": set(), "b": set(), "l": set(), "name": ""})   # по тендерам: встречались, обошёл, уступил
     for r in rows:
         for o in field.get((r["tid"], r["lot"]), []):
             if o["ckey"] == ckey:
                 continue
             x = rivals[o["ckey"]]
             x["name"] = o["company"]
-            x["n"] += 1
-            x["beat"] += r["win"]
-            x["lost"] += o["win"]
-    rivals = sorted(({"key": k, **v} for k, v in rivals.items()), key=lambda x: -x["n"])[:12]
+            x["t"].add(r["tid"])
+            if r["win"]:
+                x["b"].add(r["tid"])
+            if o["win"]:
+                x["l"].add(r["tid"])
+    rivals = sorted(({"key": k, "name": v["name"], "n": len(v["t"]), "beat": len(v["b"]), "lost": len(v["l"])} for k, v in rivals.items()),
+                    key=lambda x: -x["n"])[:12]
     with _lock:
         offs = c.execute("""SELECT i.code, i.unit, i.okgz, i.descr, o.price, o.model, o.country, b.win, t.date FROM offers o
                             JOIN items i ON i.tid=o.tid AND i.lot=o.lot AND i.pos=o.pos JOIN tenders t ON t.tid=o.tid
@@ -747,10 +751,12 @@ def company(c, ckey: str) -> dict:
     grp = Counter()
     for p in products:
         grp[p["grp"]] += p["n"]
-    months = defaultdict(lambda: {"n": 0, "w": 0})
+    mt = defaultdict(lambda: {"t": set(), "w": set()})
     for r in rows:
-        months[r["date"][:7]]["n"] += 1
-        months[r["date"][:7]]["w"] += r["win"]
+        mt[r["date"][:7]]["t"].add(r["tid"])
+        if r["win"]:
+            mt[r["date"][:7]]["w"].add(r["tid"])
+    months = {k: {"n": len(v["t"]), "w": len(v["w"])} for k, v in mt.items()}
     regs = Counter(r["reg"] or "none" for r in rows)
     why = Counter(re.sub(r"\s+", " ", r["note"])[:160] for r in rows if r["note"] and not r["win"])
     ds = [_disc(r["total"], r["plan"]) for r in rows]
@@ -765,7 +771,9 @@ def company(c, ckey: str) -> dict:
                     "winner_price": _r(w["total"]) if w and not r["win"] else None, "note": r["note"][:200], "url": egz.view_url(r["tid"])})
     return {"key": ckey, "name": market.short(name), "full": name, "inn": inn, "signer": (cr[2] if cr else "") or "", "info": info,
             "lots": len(rows), "tenders": len({r["tid"] for r in rows}), "wins": len(wins), "decided": len(decided),
-            "rate": round(100 * len(wins) / len(decided)) if decided else None, "won_sum": round(sum(r["total"] or 0 for r in wins)),
+            "rate": round(100 * len(wins) / len(decided)) if decided else None,
+            "t_wins": len({r["tid"] for r in wins}), "t_decided": len({r["tid"] for r in decided}),
+            "t_rate": round(100 * len({r["tid"] for r in wins}) / len({r["tid"] for r in decided})) if decided else None, "won_sum": round(sum(r["total"] or 0 for r in wins)),
             "disc": _r(_med([d for d in ds if d is not None]), 1), "disc_win": _r(_med([d for d in dw if d is not None]), 1),
             "first": min((r["date"] for r in rows if r["date"]), default=""), "last": max((r["date"] for r in rows), default=""),
             "customers": customers, "rivals": rivals, "products": products, "countries": [{"name": k, "n": v} for k, v in countries.most_common(6)],

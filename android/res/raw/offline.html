@@ -522,16 +522,16 @@ async function coP(key,name){const b=$('#mkBody');if(!b)return;b.innerHTML='<div
   const I=C.info||{};const kv=[['Полное название',C.full],['ИНН',C.inn],['Подаёт заявки',C.signer],['Форма',I.form],['Зарегистрирован на портале',I.since],['Статус',I.status],['Город',I.city],['Фактический адрес',I.fact],['Юридический адрес',I.legal],['Телефон',I.phone?`<a href="tel:${esc(I.phone.replace(/[^\d+]/g,''))}">${esc(I.phone)}</a>`:''],['Почта',I.email],['Сайт',I.site],['Банк',I.bank]].filter(x=>x[1]);
   b.innerHTML=`${mkBackBtn()}<div class="card"><div class="n">${esc(C.name)}</div><div class="sub">участвует с ${esc(C.first||'—')} · последний раз ${esc(C.last||'—')}</div>
    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px;text-align:center">
-    ${mkTile(C.wins+' из '+C.lots,'побед (лотов)',1)}${mkTile(C.rate==null?'—':C.rate+'%','выигрывает')}${mkTile(mkSom(C.won_sum),'выиграл всего')}${mkTile(mkPc(C.disc),'цена к плану')}</div>
-   ${C.disc_win!=null?`<div class="sub" style="margin-top:8px;text-align:center">когда выигрывает — обычно ${mkPc(C.disc_win)} от плана · тендеров ${C.tenders}</div>`:''}
+    ${mkTile((C.t_wins??C.wins)+' из '+(C.t_decided??C.lots),`побед в тендерах<br>(лотов ${C.wins} из ${C.decided})`,1)}${mkTile((C.t_rate??C.rate)==null?'—':(C.t_rate??C.rate)+'%',`выигрывает тендеров<br>(лотов ${C.rate==null?'—':C.rate+'%'})`)}${mkTile(mkSom(C.won_sum),'выиграл всего')}${mkTile(mkPc(C.disc),'цена к плану')}</div>
+   <div class="sub" style="margin-top:8px;text-align:center">участвовал в ${C.tenders} тендерах (${C.lots} лотов)${C.t_decided!=null&&C.t_decided<C.tenders?` · итоги известны по ${C.t_decided}`:''}${C.disc_win!=null?` · когда выигрывает — обычно ${mkPc(C.disc_win)} от плана`:''}</div>
    <div class="kv" style="margin-top:12px">${kv.map(([k,v])=>`<span>${k}</span><span>${k==='Телефон'?v:esc(v)}</span>`).join('')}</div>${C.info_pending?'<div class="sub" style="margin-top:6px">⏳ Адрес, телефон и банк компьютер загружает с портала — появятся при следующем открытии.</div>':''}
    ${kv.length<3?'<div class="sub">Сведения о компании с портала подгрузятся, когда в заявках найдётся её ИНН.</div>':''}</div>
-   ${mkSect('У каких заказчиков участвует',C.customers.map(c=>mkRow(cuL(c.org,c.key),`<b>${c.w}</b> из ${c.n}<div class="sub">${c.sum?mkSom(c.sum):''}</div>`)).join(''))}
+   ${mkSect('У каких заказчиков участвует',C.customers.map(c=>mkRow(cuL(c.org,c.key),`<b>${c.w}</b> из ${c.n} тенд.<div class="sub">${c.ln!=null?`(лотов ${c.lw} из ${c.ln}) `:''}${c.sum?mkSom(c.sum):''}</div>`)).join(''))}
    ${mkSect('Что предлагает',C.products.map(p=>mkRow(`${mkLink(esc(p.name)+', '+esc(p.unit),`mkGo(()=>gdKeyP(RK[${rk(p.key)}]))`)}<div class="sub">${esc(p.grp||'')}${p.models.length?' · '+esc(p.models.join(', ')):''}</div>`,`${n2(p.price)} за ед.<div class="sub">${p.w} из ${p.n} побед</div>`)).join(''))}
    ${(C.groups||[]).length?`<div class="sub" style="margin:8px 2px">Группы: ${C.groups.map(g=>esc(g.name)+' '+g.n).join(' · ')}</div>`:''}
    ${(C.countries||[]).length?`<div class="sub" style="margin:4px 2px">🌍 Страны товара: ${C.countries.map(g=>esc(g.name)+' '+g.n).join(' · ')}</div>`:''}
-   ${mkSect('С кем соревнуется',C.rivals.map(r=>mkRow(coL(r.name,r.key),`${r.n} встреч<div class="sub">обыграл ${r.beat} · проиграл ${r.lost}</div>`)).join(''))}
-   ${mkSect('По месяцам',C.months.map(m=>mkRow(esc(m.m),`<b>${m.w}</b> из ${m.n}`)).join(''))}
+   ${mkSect('С кем соревнуется',C.rivals.map(r=>mkRow(coL(r.name,r.key),`${r.n} тенд. вместе<div class="sub">обыграл ${r.beat} · проиграл ${r.lost}</div>`)).join(''))}
+   ${mkSect('По месяцам',C.months.map(m=>mkRow(esc(m.m),`<b>${m.w}</b> из ${m.n} тенд.`)).join(''))}
    ${mkSect('По областям',(C.regions||[]).map(r=>mkRow(esc(r.name),r.n)).join(''))}
    ${mkSect('За что отклоняли',C.why.map(w=>mkRow(`<span class="sub">${esc(w.text)}</span>`,w.c)).join(''))}
    <div class="sect"><b>Тендеры, где участвовал</b></div>${C.list.map(t=>`<div class="card"><div class="sub">${esc(t.date)} · ${cuL(t.org,t.org_key)}</div><div style="font-size:14px;margin-top:2px"><a href="${esc(t.url)}" target="_blank" rel="noopener">${esc((t.name||'').slice(0,90))}</a></div>${t.lot&&t.lot!==t.name?`<div class="sub">лот: ${esc(t.lot.slice(0,80))}</div>`:''}
