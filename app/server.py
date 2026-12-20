@@ -1711,7 +1711,7 @@ def _bg_due():
 @app.get("/api/detail/<tid>")
 def detail(tid):
     """Карточка объявления: из хранилища на компьютере (мгновенно); с сайта — только если её ещё нет или нажали «Обновить»."""
-    t = next((x for x in load(F_CACHE, []) if x["id"] == tid), None)
+    t = _tender_any(tid)
     if not t:
         return jsonify(error="Тендер не найден в базе"), 404
     rec = None if request.args.get("force") == "1" else card_get(tid)
@@ -1786,7 +1786,7 @@ def _req_analysis(det):
 
 @app.post("/api/prepare/<tid>")
 def prepare(tid):
-    t = next((x for x in load(F_CACHE, []) if x["id"] == tid), None)
+    t = _tender_any(tid)
     if not t:
         return jsonify(error="Тендер не найден"), 404
     b = request.json or {}
@@ -3547,6 +3547,29 @@ def open_url_own_browser():
 
 
 # ---------------------------------------------------------------- после победы
+def _tender_any(tid):
+    """Тендер из поиска, избранного или подготовленных пакетов (старые тендеры уходят из поиска, но пакет остаётся)."""
+    t = next((x for x in load(F_CACHE, []) if x["id"] == tid), None)
+    h = load(F_HISTORY, {}).get(tid)
+    if not t:
+        t = load(F_FAV, {}).get(tid) or h
+        if not t:
+            return None
+        t = dict(t)
+        t["id"] = tid
+        if not isinstance(t.get("amount"), (int, float)):
+            t["amount"] = float(t.get("total") or 0) or sum(float(l.get("amount") or l.get("price") or 0) for l in (t.get("lots") or []))
+        if "kind" not in t and "popp" in (t.get("url") or ""):
+            t["kind"] = "popp"
+    else:
+        t = dict(t)
+    if h:
+        t["prepared"] = {"date": h.get("date", ""), "total": h.get("total"),
+                         "lots": [{"number": str(l.get("number") or ""), "name": l.get("name", ""), "price": l.get("price"),
+                                   "qty": l.get("qty"), "unit": l.get("unit")} for l in (h.get("lots") or [])]}
+    return t
+
+
 def _find_tender(tid):
     t = next((x for x in load(F_CACHE, []) if x["id"] == tid), None)
     return t or load(F_FAV, {}).get(tid) or load(F_HISTORY, {}).get(tid)
