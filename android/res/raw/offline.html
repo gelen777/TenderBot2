@@ -348,7 +348,7 @@ function setSheet(){if(!SETOPEN)return;let me='';try{me=TB.appVersion?TB.appVers
 function openSettings(){SETOPEN=true;UPDCHK='';setSheet();pcUpdCheck()}
 /* обновить программу на компьютере с телефона */
 let PCUPD=null;
-function pcRaw(method,path,body){return new Promise(res=>{if(!TB.pc)return res({error:'обновите приложение'});const id='p'+(++cbn);CB[id]=txt=>{let j={};try{j=JSON.parse(txt)}catch(e){j={error:'ответ не понятен'}}res(j)};TB.pc(method,path,body?JSON.stringify(body):'',id)})}
+function pcRaw0(method,path,body){return new Promise(res=>{if(!TB.pc)return res({error:'обновите приложение'});const id='p'+(++cbn);CB[id]=txt=>{let j={};try{j=JSON.parse(txt)}catch(e){j={error:'ответ не понятен'}}res(j)};TB.pc(method,path,body?JSON.stringify(body):'',id)})}
 function pcUpdHtml(){if(!isOn())return '<b>Компьютер</b><div class="sub">Не на связи. Когда он подключится, здесь можно будет обновить программу на нём.</div>';
   const P=PCUPD||{};return `<b>Компьютер${P.v?' — версия '+esc(P.v):''}</b><div class="sub">${P.err?'Не получилось проверить: '+esc(P.err):!PCUPD?'Проверяю…':P.nv?'Есть новая версия <b style="color:var(--acc)">'+esc(P.nv)+'</b>':'Установлена последняя версия'}</div>
     ${P.msg?`<div class="note${/Не получилось/.test(P.msg)?'':' ok'}">${P.msg}</div>`:''}${P.nv&&!P.busy?`<button class="btn" style="width:100%;margin-top:8px" onclick="pcUpdDo()">${ic('pc')}Обновить компьютер до ${esc(P.nv)}</button>`:''}`}
@@ -477,6 +477,77 @@ function mkOpen(){SETOPEN=false;MKST=[];MKCUR=MKT==='goods'?gdLoadP:mkDraw;$('#s
   <div id="mkBody"><div class="note" style="margin-top:10px">⏳ Компьютер считает…</div></div>`;
   $('#sh').classList.add('on');mkLoad()}
 
+
+/* ---------- всё, что приходило с компьютера, хранится на телефоне ----------
+   Чтение: есть связь — берём свежее и сохраняем; нет связи — показываем сохранённое.
+   Изменения без связи (мои товары, реквизиты, файлы) копятся в очереди и уходят на компьютер, как только он на связи.
+   Пока компьютер на связи, телефон в фоне сам скачивает себе мои товары, рынок, карточки и подбор по избранному. */
+const PCDB={};
+function pcdb(){return PCDB.p||(PCDB.p=new Promise(res=>{try{const r=indexedDB.open('tbpc',1);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains('c'))d.createObjectStore('c');if(!d.objectStoreNames.contains('out'))d.createObjectStore('out',{autoIncrement:true})};
+  r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch(e){res(null)}}))}
+async function idb(store,mode,fn){const db=await pcdb();if(!db)return null;return new Promise(res=>{try{const tx=db.transaction(store,mode);const q=fn(tx.objectStore(store));tx.oncomplete=()=>res(q?q.result:null);tx.onerror=tx.onabort=()=>res(null)}catch(e){res(null)}})}
+const cGet=k=>idb('c','readonly',st=>st.get(k)),cPut=(k,v)=>idb('c','readwrite',st=>st.put({at:Date.now(),v},k));
+const OFFMSG='компьютер не на связи, а на телефоне это ещё не сохранено — откройте один раз, когда он на связи';
+const PCQ=/^\/api\/(mygoods\/(item|delete|pick|settings|upload_b64)|profile)$/;
+const netErr=r=>!!(r&&r.error&&/не на связи|connect|timeout|timed out|resolve|refused|reset|unreachable|ECONN|EHOST|network|socket|abort|нет ответа/i.test(r.error));
+function pcKey(m,p,b){
+  if(m==='GET'&&/^\/api\/(mygoods(\?|$)|market|docs\/[^/]+$|profile$|contacts\?)/.test(p))return 'G '+p;
+  if(m==='POST'&&p==='/api/phone/detail'&&b&&b.tender)return 'D '+b.tender.id;
+  if(m==='POST'&&p==='/api/mygoods/match'&&b)return mgMKey(b);
+  return ''}
+const mgMKey=b=>'M '+b.tid+' '+(b.positions||[]).map(x=>+x.qty||0).join(',');
+const cHit=c=>Object.assign({},c.v,{_cache:c.at});
+async function pcVia(raw,m,p,b){const k=pcKey(m,p,b),on=isOn();
+  if(m==='POST'&&PCQ.test(p)&&!on){await outAdd(m,p,b);return {ok:true,queued:true}}
+  if(!on&&k){const c=await cGet(k);if(c)return cHit(c);return (await pcFallback(m,p))||{error:OFFMSG,_off:1}}
+  const r=await raw(m,p,b);
+  if(k&&r&&!r.error){cPut(k,r);return r}
+  if(netErr(r)){if(m==='POST'&&PCQ.test(p)){await outAdd(m,p,b);return {ok:true,queued:true}}
+    if(k){const c=await cGet(k);if(c)return cHit(c);const f=await pcFallback(m,p);if(f)return f}r._off=1}
+  return r}
+function pcRaw(method,path,body){return pcVia(pcRaw0,method,path,body)}
+function pcCall(method,path,body){return pcVia(pcCall0,method,path,body)}
+/* без связи: поиск по сохранённому полному списку */
+async function pcFallback(m,p){if(m!=='GET')return null;const u=new URL(p,'https://x'),ws=(u.searchParams.get('q')||'').toLowerCase().split(/\s+/).filter(Boolean);
+  const has=(x,f)=>{const t=f.map(k=>x[k]||'').join(' ').toLowerCase();return ws.every(w=>t.includes(w))};
+  if(u.pathname==='/api/mygoods'){const c=await cGet('G /api/mygoods?all');if(!c)return null;const g=u.searchParams.get('grp')||'';
+    const it=(c.v.items||[]).filter(x=>(!g||x.grp===g)&&has(x,['name','brand','spec','supplier','country']));return Object.assign({},c.v,{items:it.slice(0,+u.searchParams.get('limit')||150),found:it.length,_cache:c.at})}
+  if(u.pathname==='/api/market/products'){const c=await cGet('G /api/market/products?all');if(!c)return null;const g=u.searchParams.get('grp')||'';
+    const it=(c.v.items||[]).filter(x=>(!g||x.grp===g)&&has(x,['name','grp_name']));return Object.assign({},c.v,{q:u.searchParams.get('q')||'',grp:g,items:it.slice(0,60),_cache:c.at})}
+  return null}
+const cWhen=at=>{const d=new Date(at),z=n=>String(n).padStart(2,'0');return z(d.getDate())+'.'+z(d.getMonth()+1)+' '+z(d.getHours())+':'+z(d.getMinutes())};
+const cLine=at=>`<div class="note" style="margin:8px 0">💾 Компьютер не на связи — показываю сохранённое на телефоне (${cWhen(at)}). Обновится само, когда он будет на связи.</div>`;
+function cacheMark(el,r){if(el&&r&&r._cache)el.insertAdjacentHTML('afterbegin',cLine(r._cache))}
+/* очередь изменений, сделанных без связи */
+const outAdd=(m,p,b)=>idb('out','readwrite',st=>st.add({m,p,b,at:Date.now()}));
+async function outAll(){const db=await pcdb();if(!db)return [];return new Promise(res=>{const o=[];try{const tx=db.transaction('out','readonly'),q=tx.objectStore('out').openCursor();
+  q.onsuccess=()=>{const c=q.result;if(c){o.push(Object.assign({k:c.key},c.value));c.continue()}};tx.oncomplete=()=>res(o);tx.onerror=()=>res(o)}catch(e){res(o)}})}
+const outDel=k=>idb('out','readwrite',st=>st.delete(k));
+let OUTB=0;
+async function outFlush(){if(OUTB||!isOn())return;OUTB=1;let n=0;
+  try{for(const o of await outAll()){const r=await (o.p.includes('upload')?pcCall0:pcRaw0)(o.m,o.p,o.b);if(netErr(r))break;await outDel(o.k);n++}}finally{OUTB=0}
+  if(n){toast('Отправлено на компьютер: '+n+' изм.');PF.at=0;pcPrefetch();if($('#mgBodyP'))setTimeout(mgListP,3000)}}
+/* фоновая загрузка всего нужного на телефон, пока компьютер на связи */
+const PF={at:0,run:0};
+const tBody=t=>({id:t.id,name:t.name,org:t.org,amount:t.amount,url:t.url,number:t.number,source:t.source,kind:t.kind,deadline:t.deadline});
+async function pcPrefetch(){if(PF.run||!isOn()||Date.now()-PF.at<30*60000)return;PF.run=1;PF.at=Date.now();
+  const g=async(p,key)=>{const r=await pcRaw0('GET',p);if(r&&!r.error)await cPut(key||'G '+p,r);return r};
+  try{const all=await g('/api/mygoods?limit=5000','G /api/mygoods?all');
+    await g('/api/mygoods?limit=150&q=');await g('/api/market/products?q=&grp=');await g('/api/market/products?q=&grp=&limit=600','G /api/market/products?all');
+    await g('/api/market');await g('/api/profile');
+    const T=[].concat(favList(),(D.packs||[]).map(x=>Object.assign({},(D.tenders||[]).find(y=>y.id===x.id)||{},x)),(D.finds||[]).slice(0,20)),seen=new Set();
+    for(const t of T){if(!t||!t.id||seen.has(t.id)||seen.size>=60)continue;seen.add(t.id);if(!isOn())break;let lots=null;
+      if(egzId(t)){const k='E '+egzId(t);let c=await cGet(k);if(!c||Date.now()-c.at>6*3600e3){try{const j=JSON.parse(await get('https://goszakupki.okmot.kg/api/public_tender/get/'+egzId(t)));if(j&&!j.error){await cPut(k,j);c={v:j}}}catch(e){}}
+        if(c)lots=egzLots(c.v)}
+      else if(pcDetOk(t)){const k='D '+t.id;let c=await cGet(k);if(!c||Date.now()-c.at>6*3600e3){const r=await pcRaw0('POST','/api/phone/detail',{force:false,tender:tBody(t)});if(r&&r.detail){await cPut(k,r);c={v:r}}}
+        if(c&&c.v.detail)lots=lotsOf(c.v.detail)}
+      if(lots&&lots.length&&all&&all.total){const P=mgPos(lots);if(P.length){const b={tid:t.id,positions:P.map(x=>({name:x.name,okgz:x.okgz,unit:x.unit,qty:x.qty}))};const r=await pcRaw0('POST','/api/mygoods/match',b);if(r&&!r.error)await cPut(mgMKey(b),r)}}
+      if((D.packs||[]).some(x=>x.id===t.id))await g('/api/docs/'+encodeURIComponent(t.id))}
+  }catch(e){}finally{PF.run=0}}
+let PCWAS=false;
+setInterval(()=>{const on=isOn();if(on){outFlush();if(!PCWAS)PF.at=Math.min(PF.at,Date.now()-25*60000);pcPrefetch()}PCWAS=on},20000);
+setTimeout(()=>{PCWAS=isOn();if(PCWAS){outFlush();pcPrefetch()}},8000);
+
 /* ---------- мои товары (на компьютере): подбор к лотам, цена без минуса, маржа ---------- */
 let MGQ={t:null};
 function mgFloor(P,S){const base=P.filter(p=>p.it).reduce((a,p)=>a+p.it.cost*p.qty,0)||1;
@@ -487,17 +558,20 @@ function mgAuto(p,mode){const mk=p.market&&(p.market.win||p.market.advice),plan=
 function mgRes(p,S){const sum=p.price*p.qty,cost=p.cu*p.qty+sum*(+S.ex||0)/100,pr=sum-cost,pct=sum?pr/sum*100:0,mk=cost?pr/cost*100:0;
   return {sum,cost,pr,pct,cls:pr<-0.005?'mgr':mk<(+S.mm||0)-0.05?'mgw':'mgok'}}
 function mgHookP(t){const b=$('#lotsBox');if(!b||!t._lots)return;if(!$('#mgBoxP'))b.insertAdjacentHTML('afterend','<div id="mgBoxP"></div>');
-  if(MGQ.t!==t){MGQ={t,P:null};if(isOn())mgPrepP(t)}else mgDrawP()}
-async function mgPrepP(t){const P=[];t._lots.forEach((l,li)=>{const pr=(l.prods||[]).filter(x=>(x.name||'').trim());
+  if(MGQ.t!==t){MGQ={t,P:null};mgPrepP(t)}else mgDrawP()}
+function mgPos(lots){const P=[];(lots||[]).forEach((l,li)=>{const pr=(l.prods||[]).filter(x=>(x.name||'').trim());
     if(pr.length)pr.forEach((x,pi)=>P.push({k:li+':'+pi,num:l.num,name:x.name,okgz:x.okgz||'',unit:x.unit||'',qty:+x.qty||1,plan:pr.length===1&&l.amount?l.amount/(+x.qty||1):0}));
-    else P.push({k:li+':0',num:l.num,name:l.name,okgz:'',unit:'',qty:1,plan:l.amount||0})});
+    else P.push({k:li+':0',num:l.num,name:l.name,okgz:'',unit:'',qty:1,plan:l.amount||0})});return P}
+async function mgPrepP(t){const P=mgPos(t._lots);
   if(!P.length)return;
   const r=await pcRaw('POST','/api/mygoods/match',{tid:t.id,positions:P.map(p=>({name:p.name,okgz:p.okgz,unit:p.unit,qty:p.qty}))});
-  if(MGQ.t!==t||!r||!r.positions)return;
+  if(MGQ.t!==t||!r)return;
+  if(!r.positions){if(r._off){const c=await cGet('G /api/mygoods?all'),e=$('#mgBoxP');if(e&&c&&c.v.total)e.innerHTML='<div class="card" style="cursor:default;margin:10px 0"><div class="n">🏷️ Мои товары и маржа</div><div class="sub">Подбор к этому тендеру появится, когда компьютер будет на связи (телефон сохранит его себе).</div></div>'}return}
+  try{const lp=JSON.parse(localStorage.getItem('tb_mgpick_'+t.id)||'null');if(lp&&lp.picks)r.picks=lp.picks}catch(e){}
   if(!r.total){const e=$('#mgBoxP');if(e)e.innerHTML=`<div class="card" style="cursor:default;margin:10px 0"><div class="n">🏷️ Мои товары</div><div class="sub">Отправьте свои прайсы в «Ещё → Мои товары» — компьютер сам подберёт товар к каждой позиции, поставит цену без минуса и посчитает маржу.</div></div>`;return}
   P.forEach((p,i)=>{const x=r.positions[i]||{};p.cands=x.cands||[];p.market=x.market;const pk=(r.picks||{})[p.k];
     p.it=pk&&pk.id==='-'?null:(pk&&p.cands.find(c=>c.id===pk.id))||(p.cands[0]&&p.cands[0].score>=45?p.cands[0]:null);p.price=pk&&pk.price&&p.it&&pk.id===p.it.id?+pk.price:null});
-  Object.assign(MGQ,{P,S:r.settings,mode:'win'});mgFloor(P,r.settings);P.forEach(p=>{if(p.it&&p.price==null)p.price=mgAuto(p,'win')});mgDrawP(true)}
+  Object.assign(MGQ,{P,S:r.settings,mode:'win',_cache:r._cache||0});mgFloor(P,r.settings);P.forEach(p=>{if(p.it&&p.price==null)p.price=mgAuto(p,'win')});mgDrawP(true)}
 function mgPickP(i,id){const p=MGQ.P[i];p.it=id==='-'?null:p.cands.find(c=>c.id===id)||null;mgFloor(MGQ.P,MGQ.S);if(p.it)p.price=mgAuto(p,MGQ.mode);mgDrawP(true)}
 function mgPriceP(i,v){MGQ.P[i].price=+String(v).replace(',','.')||0;mgDrawP(true,i)}
 function mgModeP(m){MGQ.mode=m;mgFloor(MGQ.P,MGQ.S);MGQ.P.forEach(p=>{if(p.it)p.price=mgAuto(p,m)});mgDrawP(true)}
@@ -522,7 +596,8 @@ function mgDrawP(apply,keep){const e=$('#mgBoxP'),{P,S,t}=MGQ;if(!e||!P)return;l
   if(apply){const by={};P.forEach(p=>{if(p.it)by[p.num]=(by[p.num]||0)+p.price*p.qty});
     if(multi(t)){LP[t.id]=LP[t.id]||{};Object.entries(by).forEach(([n,v])=>LP[t.id][n]=Math.round(v))}else{const v=Object.values(by)[0];if(v!=null)PRICE[t.id]=Math.round(v)}
     try{pUpd()}catch(er){}
-    clearTimeout(MGQ.sv);MGQ.sv=setTimeout(()=>{const pk={};P.forEach(p=>{pk[p.k]=p.it?{id:p.it.id,price:p.price}:{id:'-'}});pcRaw('POST','/api/mygoods/pick',{tid:t.id,picks:pk})},900)}}
+    clearTimeout(MGQ.sv);MGQ.sv=setTimeout(()=>{const pk={};P.forEach(p=>{pk[p.k]=p.it?{id:p.it.id,price:p.price}:{id:'-'}});try{localStorage.setItem('tb_mgpick_'+t.id,JSON.stringify({at:Date.now(),picks:pk}))}catch(e){}pcRaw('POST','/api/mygoods/pick',{tid:t.id,picks:pk})},900)}
+  if(MGQ._cache&&!e.querySelector('.mgcache'))e.insertAdjacentHTML('afterbegin',`<div class="sub mgcache" style="margin:6px 2px">💾 Подбор сохранён на телефоне ${cWhen(MGQ._cache)} — компьютер не на связи.</div>`)}
 /* «Ещё → Мои товары»: список, файлы с телефона, ручной ввод */
 let MGL={q:''};
 function mgOpenP(){SETOPEN=false;MKST=[];MKCUR=null;$('#shb').innerHTML=`<div class="th"><div class="grab" onclick="closeSh()"></div><h3>Мои товары</h3>
@@ -531,7 +606,7 @@ function mgOpenP(){SETOPEN=false;MKST=[];MKCUR=null;$('#shb').innerHTML=`<div cl
   <form class="sbox" style="margin-top:10px" onsubmit="event.preventDefault();MGL.q=$('#mgqP').value;mgListP()">${ic('search')}<input id="mgqP" type="search" enterkeyhint="search" placeholder="Поиск: бумага, ручка, поставщик…" aria-label="Поиск товара"></form>
   <div id="mgUpMsg"></div><div id="mgFormP"></div><div id="mgBodyP"><div class="note" style="margin-top:10px">⏳ Беру список с компьютера…</div></div>`;
   $('#sh').classList.add('on');mgListP()}
-async function mgListP(){const b=$('#mgBodyP');if(!b)return;if(!isOn()){b.innerHTML='<div class="note" style="margin-top:10px">Компьютер не на связи — товары хранятся на нём.</div>';return}
+async function mgListP(){const b=$('#mgBodyP');if(!b)return;
   const r=await pcRaw('GET','/api/mygoods?limit=150&q='+encodeURIComponent(MGL.q||''));if(!$('#mgBodyP'))return;
   if(r.error){b.innerHTML=`<div class="note" style="margin-top:10px">${esc(r.error)}</div>`;return}MGL.r=r;
   const F=(r.files||[]).filter(f=>!f.ignored).slice(0,8);
@@ -540,6 +615,8 @@ async function mgListP(){const b=$('#mgBodyP');if(!b)return;if(!isOn()){b.innerH
    ${(r.items||[]).map(x=>`<div class="card" style="padding:10px 12px" onclick="mgEditP('${esc(x.id)}')"><div style="display:flex;justify-content:space-between;gap:10px"><div style="min-width:0"><div style="font-weight:600;overflow-wrap:anywhere">${esc(x.name)}</div>
      <div class="sub">${esc([x.brand,x.spec].filter(Boolean).join(' · '))}</div><div class="sub">${esc(x.supplier||'')}${x.manual?' · вручную':''}</div></div>
      <div style="text-align:right;flex:none"><b>${fmt(x.cost)}</b><div class="sub">сом/${esc(x.unit||'ед.')}</div>${x.prev?`<div class="sub">было ${fmt(x.prev)}</div>`:''}</div></div></div>`).join('')||(r.total?'<div class="sub">Ничего не нашлось.</div>':'<div class="note">Товаров пока нет: отправьте файлы или добавьте вручную.</div>')}`;
+  cacheMark(b,r);const O=(await outAll()).filter(o=>/mygoods\/(item|upload_b64|delete)/.test(o.p));
+  if(O.length&&$('#mgBodyP'))b.insertAdjacentHTML('afterbegin',`<div class="card" style="cursor:default;padding:10px 12px;margin-top:10px"><div class="n">⏳ Ждут отправки на компьютер: ${O.length}</div>${O.map(o=>`<div class="sub">${o.p.includes('upload')?'📎 '+esc(o.b.name||'файл'):o.p.includes('delete')?'✕ удалить товар':'✎ '+esc(o.b.name||'товар')+(o.b.cost?' — '+esc(o.b.cost)+' сом':'')}</div>`).join('')}<div class="sub" style="margin-top:4px">Уйдут сами, как только компьютер будет на связи.</div></div>`);
   if(r.busy)setTimeout(()=>{if($('#mgBodyP'))mgListP()},2000)}
 function mgEditP(id){const x=((MGL.r||{}).items||[]).find(i=>i.id===id)||{unit:'шт'};
   const f=(k,l,tp)=>`<label class="sub" style="display:block;margin-top:8px" for="mgfp_${k}">${l}</label><input id="mgfp_${k}" ${tp==='n'?'type="number" inputmode="decimal" step="any" min="0"':'type="text"'} value="${esc(x[k]==null?'':x[k])}" style="width:100%;min-height:42px">`;
@@ -547,7 +624,7 @@ function mgEditP(id){const x=((MGL.r||{}).items||[]).find(i=>i.id===id)||{unit:'
    <div style="display:flex;gap:8px;margin-top:10px"><button class="btn" style="flex:1" onclick="mgSaveP('${esc(id||'')}')">Сохранить</button>${id?`<button class="btn ghost" style="flex:1" onclick="mgDelP('${esc(id)}')">Удалить</button>`:''}<button class="btn ghost" style="flex:1" onclick="$('#mgFormP').innerHTML=''">Отмена</button></div></div>`;
   $('#shb').scrollTop=0}
 async function mgSaveP(id){const g=k=>($('#mgfp_'+k)||{}).value||'';const r=await pcRaw('POST','/api/mygoods/item',{id,name:g('name'),brand:g('brand'),spec:g('spec'),unit:g('unit'),cost:g('cost'),stock:g('stock'),supplier:g('supplier')});
-  if(!r.ok){toast(r.error||'Не сохранилось');return}$('#mgFormP').innerHTML='';toast('Сохранено');mgListP()}
+  if(!r.ok){toast(r.error||'Не сохранилось');return}$('#mgFormP').innerHTML='';toast(r.queued?'Сохранено на телефоне — уйдёт на компьютер при связи':'Сохранено');mgListP()}
 async function mgDelP(id){await pcRaw('POST','/api/mygoods/delete',{ids:[id]});$('#mgFormP').innerHTML='';mgListP()}
 function mgPickFilesP(){let i=document.getElementById('mgPickIn');if(i)i.remove();i=document.createElement('input');i.type='file';i.multiple=true;i.id='mgPickIn';i.style.display='none';
   i.onchange=()=>{const F=[...(i.files||[])];i.remove();if(F.length)mgUpP(F);else mgMsgP('Файл не выбран.')};document.body.appendChild(i);i.click()}
@@ -558,8 +635,8 @@ async function mgUpP(files){const out=[];
     const data=await new Promise(res=>{const rd=new FileReader();rd.onload=()=>res(String(rd.result).split(',')[1]||'');rd.onerror=()=>res('');rd.readAsDataURL(f)});
     if(!data){out.push('❌ '+esc(f.name)+': телефон не смог прочитать файл');continue}
     const r=await pcCall('POST','/api/mygoods/upload_b64',{name:f.name,data});const x=((r||{}).reports||[])[0]||{};
-    out.push(r.error?'❌ '+esc(f.name)+': '+esc(r.error):x.n?'✅ '+esc(f.name)+': товаров '+x.n+(x.added?', новых '+x.added:'')+(x.updated?', цен изменилось '+x.updated:''):'⚠️ '+esc(f.name)+': товары с ценами не найдены'+(x.how?' ('+esc(x.how)+')':'')+'. Нужна таблица с названием и ценой.')}
-  mgMsgP(out.join('<br>'),out.some(x=>!x.startsWith('✅')));mgListP()}
+    out.push(r.queued?'💾 '+esc(f.name)+': сохранён на телефоне, отправлю на компьютер, когда он будет на связи':r.error?'❌ '+esc(f.name)+': '+esc(r.error):x.n?'✅ '+esc(f.name)+': товаров '+x.n+(x.added?', новых '+x.added:'')+(x.updated?', цен изменилось '+x.updated:''):'⚠️ '+esc(f.name)+': товары с ценами не найдены'+(x.how?' ('+esc(x.how)+')':'')+'. Нужна таблица с названием и ценой.')}
+  mgMsgP(out.join('<br>'),out.some(x=>!/^(✅|💾)/.test(x)));mgListP()}
 
 /* Товары: база рынка на компьютере — цена за единицу по всем тендерам Портала ЭГЗ */
 let MKST=[],MKCUR=null;const RK=[];const rk=v=>{RK.push(v);return RK.length-1};
@@ -581,10 +658,10 @@ async function gdLoadP(){MKST=[];MKCUR=gdLoadP;const b=$('#mkBody');document.que
      <div class="sub">${GDG?'':esc(g.grp_name||'')+' · '}${g.tenders} тенд. · участников ${g.parts==null?'—':String(g.parts).replace('.',',')}${g.lowest!=null?' · дешевле всех выиграл в '+g.lowest+'%':''}</div>
      <div style="display:flex;justify-content:space-between;gap:8px;margin-top:6px"><span>план <b>${n2(g.plan)}</b></span><span>победитель <b style="color:var(--acc)">${n2(g.win)}</b></span><span>${mkPc(g.disc)}</span></div></button>`).join('')
     :`<div class="card sub">${q?'По «'+esc(q)+'»'+(GDG?' в этой группе':'')+' в базе пока ничего. ':''}База наполняется сама: компьютер читает итоги всех тендеров Портала ЭГЗ в фоне.</div>`)
-  const cz=$('#gdChips'),on=cz&&cz.querySelector('.chip.on');if(on)cz.scrollLeft=Math.max(0,on.offsetLeft-cz.offsetLeft-40)}
+  cacheMark(b,r);const cz=$('#gdChips'),on=cz&&cz.querySelector('.chip.on');if(on)cz.scrollLeft=Math.max(0,on.offsetLeft-cz.offsetLeft-40)}
 async function gdKeyP(key){const b=$('#mkBody');if(!b)return;b.innerHTML='<div class="note" style="margin-top:10px">⏳ Открываю карточку товара…</div>';
   const P=await pcCall('GET','/api/market/product?key='+encodeURIComponent(key));if(!$('#mkBody'))return;
-  if(!P||P.error||P.none){b.innerHTML='<div class="note" style="margin-top:10px">Не получилось открыть карточку</div>';return}
+  if(!P||P.error||P.none){b.innerHTML=`<div class="note" style="margin-top:10px">Не получилось открыть карточку${P&&P._off?': '+esc(P.error):''}</div>`;return}setTimeout(()=>cacheMark($('#mkBody'),P),0);
   const row=(l,v)=>`<div style="display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line)"><span style="flex:1 1 60%;min-width:0;overflow-wrap:break-word">${l}</span><span style="text-align:right;flex:0 1 40%;min-width:0;overflow-wrap:break-word">${v}</span></div>`;
   const none='<div class="sub">Пока нет данных</div>';
   b.innerHTML=`${mkBackBtn()}
@@ -607,7 +684,7 @@ const mkTile=(v,l,acc)=>`<div><b style="font-size:19px${acc?';color:var(--acc)':
 const mkSect=(t,body)=>body?`<div class="sect"><b>${t}</b></div><div class="card">${body}</div>`:'';
 async function coP(key,name){const b=$('#mkBody');if(!b)return;b.innerHTML='<div class="note" style="margin-top:10px">⏳ Открываю карточку участника…</div>';
   const C=await pcCall('GET','/api/market/company?'+(key?'key='+encodeURIComponent(key):'name='+encodeURIComponent(name||'')));if(!$('#mkBody'))return;
-  if(!C||C.error||C.none){b.innerHTML=mkBackBtn()+'<div class="note" style="margin-top:10px">Об этом участнике в базе рынка пока ничего нет.</div>';return}
+  if(!C||C.error||C.none){b.innerHTML=mkBackBtn()+`<div class="note" style="margin-top:10px">${C&&C._off?esc(C.error):'Об этом участнике в базе рынка пока ничего нет.'}</div>`;return}setTimeout(()=>cacheMark($('#mkBody'),C),0);
   const I=C.info||{};const kv=[['Полное название',C.full],['ИНН',C.inn],['Подаёт заявки',C.signer],['Форма',I.form],['Зарегистрирован на портале',I.since],['Статус',I.status],['Город',I.city],['Фактический адрес',I.fact],['Юридический адрес',I.legal],['Телефон',I.phone?`<a href="tel:${esc(I.phone.replace(/[^\d+]/g,''))}">${esc(I.phone)}</a>`:''],['Почта',I.email],['Сайт',I.site],['Банк',I.bank]].filter(x=>x[1]);
   b.innerHTML=`${mkBackBtn()}<div class="card"><div class="n">${esc(C.name)}</div><div class="sub">участвует с ${esc(C.first||'—')} · последний раз ${esc(C.last||'—')}</div>
    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px;text-align:center">
@@ -628,7 +705,7 @@ async function coP(key,name){const b=$('#mkBody');if(!b)return;b.innerHTML='<div
      ${t.winner?`<div class="sub">выиграл ${coL(t.winner,t.winner_key)} — ${n2(t.winner_price)}</div>`:''}${t.note?`<div class="sub" style="color:var(--red,#b42318)">отклонён: ${esc(t.note)}</div>`:''}</div>`).join('')}`}
 async function cuP(org){const b=$('#mkBody');if(!b)return;b.innerHTML='<div class="note" style="margin-top:10px">⏳ Открываю карточку заказчика…</div>';
   const O=await pcCall('GET','/api/market/customer?org='+encodeURIComponent(org||''));if(!$('#mkBody'))return;
-  if(!O||O.error||O.none){b.innerHTML=mkBackBtn()+'<div class="note" style="margin-top:10px">Об этом заказчике в базе рынка пока ничего нет.</div>';return}
+  if(!O||O.error||O.none){b.innerHTML=mkBackBtn()+`<div class="note" style="margin-top:10px">${O&&O._off?esc(O.error):'Об этом заказчике в базе рынка пока ничего нет.'}</div>`;return}setTimeout(()=>cacheMark($('#mkBody'),O),0);
   b.innerHTML=`${mkBackBtn()}<div class="card"><div class="n">${esc(O.org)}</div><div class="sub">${O.inn?'ИНН '+esc(O.inn)+' · ':''}${esc(O.reg_name||'')}</div>
    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px;text-align:center">
     ${mkTile(O.tenders,'тендеров',1)}${mkTile(mkPc(O.disc),'снижение победителя')}${mkTile(mkSom(O.plan_sum),'на сумму (план)')}${mkTile(O.parts==null?'—':String(O.parts).replace('.',','),'участников на лот')}</div>
@@ -640,10 +717,10 @@ async function cuP(org){const b=$('#mkBody');if(!b)return;b.innerHTML='<div clas
    ${mkSect('По месяцам',O.months.map(m=>mkRow(esc(m.m),m.n+' тенд.')).join(''))}
    <div class="sect"><b>Тендеры заказчика</b></div>${O.list.map(t=>`<div class="card"><div class="sub">${esc(t.date)} · участников ${t.parts}</div><div style="font-size:14px;margin-top:2px"><a href="${esc(t.url)}" target="_blank" rel="noopener">${esc((t.name||'').slice(0,90))}</a></div>
      <div class="sub">сумма ${n2(t.total)}</div>${t.winners.map(w=>`<div style="display:flex;justify-content:space-between;gap:8px;margin-top:4px;font-weight:600;color:var(--acc)"><span style="min-width:0">${coL(w.name,w.key)}</span><span>${n2(w.price)}</span></div>`).join('')}</div>`).join('')}`}
-async function mkLoad(){if(MKT==='goods'){if(!isOn()){$('#mkBody').innerHTML='<div class="note" style="margin-top:10px">Компьютер не на связи. Базу рынка хранит и считает компьютер — откройте, когда он включится.</div>';return}return gdLoadP()}const b=$('#mkBody');if(!b)return;if(!isOn()){b.innerHTML='<div class="note" style="margin-top:10px">Компьютер не на связи. Эти данные хранит и считает компьютер — откройте, когда он включится.</div>';return}
+async function mkLoad(){if(MKT==='goods')return gdLoadP();const b=$('#mkBody');if(!b)return;
   b.innerHTML='<div class="note" style="margin-top:10px">⏳ Компьютер считает…</div>';const q=(($('#mkq')||{}).value||'').trim();
   const r=await pcCall('GET','/api/market'+(q?'?q='+encodeURIComponent(q):''));if(!$('#mkBody'))return;
-  if(!r||r.error||!r.acc){b.innerHTML=`<div class="note" style="margin-top:10px">Не получилось: ${esc((r&&r.error)||'обновите программу на компьютере')}</div>`;return}MK=r;mkDraw()}
+  if(!r||r.error||!r.acc){b.innerHTML=`<div class="note" style="margin-top:10px">Не получилось: ${esc((r&&r.error)||'обновите программу на компьютере')}</div>`;return}MK=r;mkDraw();cacheMark($('#mkBody'),r)}
 function mkDraw(){const b=$('#mkBody'),M=MK;document.querySelectorAll('#mkSeg button').forEach((x,i)=>x.classList.toggle('on',['goods','acc','price','org','part'][i]===MKT));if(!b||!M||MKT==='goods')return;
   const row=(l,v)=>`<div style="display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line)"><span style="flex:1 1 60%;min-width:0;overflow-wrap:break-word">${l}</span><span style="text-align:right;flex:0 1 40%;min-width:0;overflow-wrap:break-word">${v}</span></div>`;
   const none='<div class="sub">Пока нет данных</div>';let h='';
@@ -679,16 +756,15 @@ const PFM=[['company_name','Название компании'],['legal_form','�
   ['director_name','ФИО руководителя'],['director_position','Должность'],['basis','Действует на основании'],['site_names','Как вас пишут на сайтах (через ;)'],
   ['legal_address','Юридический адрес'],['actual_address','Фактический адрес'],['phone','Телефон'],['email','E-mail'],['bank_name','Банк'],['bank_bik','БИК'],['bank_account','Расчётный счёт'],['activity','Основной вид деятельности']];
 async function profOpen(){SETOPEN=false;$('#shb').innerHTML='<div class="grab" onclick="closeSh()"></div><h3>Моя компания</h3><div class="sub">Загружаю с компьютера…</div>';$('#sh').classList.add('on');
-  if(!isOn()){$('#shb').innerHTML='<div class="grab" onclick="closeSh()"></div><h3>Моя компания</h3><div class="note">Реквизиты хранятся на компьютере. Откройте этот раздел, когда он на связи.</div>';return}
   const P=await pcRaw('GET','/api/profile');if(!$('#sh').classList.contains('on'))return;
   if(!P||P.error){$('#shb').innerHTML=`<div class="grab" onclick="closeSh()"></div><h3>Моя компания</h3><div class="note">Не получилось загрузить: ${esc((P&&P.error)||'нет ответа')}</div>`;return}
-  window.PROF=P;const n=PFM.filter(([k])=>String(P[k]||'').trim()).length;
+  window.PROF=P;delete P._cache;const n=PFM.filter(([k])=>String(P[k]||'').trim()).length;
   $('#shb').innerHTML=`<div class="grab" onclick="closeSh()"></div><h3>Моя компания</h3><div class="sub">Заполнено ${Math.round(n/PFM.length*100)}%. Эти данные компьютер вставляет в документы.</div>
    <div class="card">${PFM.map(([k,l])=>`<label class="sub" for="pf_${k}" style="display:block;margin-top:10px">${l}</label><input class="inp" id="pf_${k}" value="${esc(P[k]||'')}">`).join('')}</div>
    <div class="pbar"><button class="btn" onclick="profSave(this)">Сохранить на компьютере</button></div>`}
 async function profSave(b){const P=Object.assign({},window.PROF||{});for(const [k] of PFM){const e=$('#pf_'+k);if(e)P[k]=e.value.trim()}
   b.disabled=true;b.textContent='Сохраняю…';const r=await pcRaw('POST','/api/profile',P);b.disabled=false;
-  if(r&&r.ok){window.PROF=P;b.textContent='Сохранено ✓';toast('Реквизиты сохранены на компьютере')}else{b.textContent='Сохранить на компьютере';toast('Не сохранилось: '+((r&&r.error)||'нет ответа'))}}
+  if(r&&r.ok){window.PROF=P;b.textContent='Сохранено ✓';toast(r.queued?'Сохранено на телефоне — уйдёт на компьютер при связи':'Реквизиты сохранены на компьютере');cPut('G /api/profile',P)}else{b.textContent='Сохранить на компьютере';toast('Не сохранилось: '+((r&&r.error)||'нет ответа'))}}
 function render(){drawNav();let h='';
   if(TAB==='home'){$('#main').innerHTML=homeHtml();return}
   if(TAB==='more'){$('#main').innerHTML=moreHtml();return}
@@ -1024,24 +1100,29 @@ function docsCard(d){const D=d.docs||[],F=d.doc_facts||{};if(!D.length)return ''
     ${kv.length||tel||mail?`<div class="kv" style="margin-top:6px">${kv.map(([a,v])=>`<span>${esc(a)}</span><span>${esc(v)}</span>`).join('')}${tel?`<span>Телефоны</span><span>${tel}</span>`:''}${mail?`<span>Почта</span><span style="word-break:break-all">${mail}</span>`:''}</div>`:''}
     ${items.length?`<div class="n" style="margin-top:10px;font-size:14px">Что нужно (${items.length})</div>${items.slice(0,80).map((x,i)=>`<div class="sub" style="margin-top:4px">${i+1}. ${esc(x.name)}${x.qty?` — <b>${String(+x.qty).replace('.',',')}</b> ${esc(x.unit||'')}`:''}${x.note?` <i>(${esc(x.note)})</i>`:''}</div>`).join('')}`:''}
     ${D.map(x=>`<details style="margin-top:8px"><summary class="sub">📎 ${esc(x.name)} · ${esc(x.how||'')}</summary>${x.text?`<div class="sub" style="white-space:pre-wrap;word-break:break-word;max-height:300px;overflow:auto;margin-top:4px">${esc(x.text)}</div>`:'<div class="sub">Текста нет.</div>'}</details>`).join('')}</div>`}
+function lotsOf(d){return (d.lots||[]).filter(l=>(l.name||'').trim()).map((l,i)=>({num:String(l.number||i+1),name:l.name||'',amount:+l.amount||0,place:l.place||'',period:l.delivery||'',cond:l.terms||'',
+  prods:(l.products||[]).map(p=>({name:p.name||'',okgz:p.okgz||'',unit:p.unit||'',qty:+p.qty||0}))}))}
+function egzLots(j){return (j.lots||[]).map((L,i)=>({num:L.number||String(i+1),name:L.name||'',amount:+L.lotAmount||0,place:L.deliveryDetail||'',period:L.deliveryPeriod||'',cond:L.deliveryCondition||'',
+  prods:(L.products||[]).map(p=>{const pd=p.planningDetail||p,ok=pd.okgz||{},mu=pd.measurementUnit||{};
+    return {name:((pd.description||p.description||ok.name||'')+'').trim(),okgz:[ok.codeName,ok.name].filter(Boolean).join(': '),unit:mu.shortNameRU||mu.fullName||'',qty:+(p.amount||pd.amount)||0}})}))}
 function pcDetOk(t){return !!(t.url&&/zakupki\.(gov|okmot)\.kg|tenders\.kg|bicotender/.test(t.url))}
 async function pcDet(t,force){const box=$('#det');if(!box)return;const k='pc:'+t.id;let d=force?null:DCACHE[k];
-  if(!d){if(!isOn()){box.innerHTML='<div class="note" style="margin:10px 0">Лоты и условия этого объявления компьютер читает с сайта. Сейчас он не на связи — откройте позже или нажмите «На сайте».</div>';return}
+  if(!d){if(false){box.innerHTML='<div class="note" style="margin:10px 0">Лоты и условия этого объявления компьютер читает с сайта. Сейчас он не на связи — откройте позже или нажмите «На сайте».</div>';return}
     box.innerHTML='<div class="note" style="margin:10px 0">⏳ Беру карточку с компьютера (если её там ещё нет — он откроет сайт, до минуты)…</div>';
     const r=await pcRaw('POST','/api/phone/detail',{force:!!force,tender:{id:t.id,name:t.name,org:t.org,amount:t.amount,url:t.url,number:t.number,source:t.source,kind:t.kind,deadline:t.deadline}});
     if(window.T1!==t||!$('#det'))return;
+    if(r&&r._off&&!r.detail){$('#det').innerHTML='<div class="note" style="margin:10px 0">Лоты и условия этого объявления компьютер читает с сайта. Сейчас он не на связи, а на телефоне карточка ещё не сохранена — откройте позже или нажмите «На сайте».</div>';return}
     if(!r||!r.detail){$('#det').innerHTML=`<div class="note" style="margin:10px 0">Карточку загрузить не получилось: ${esc((r&&r.error)||'нет ответа')}. <button class="btn g sm" onclick="pcDet(T1)">Повторить</button></div>`;return}
-    d=r.detail;if(!d.warning)DCACHE[k]=d}
+    d=r.detail;if(r._cache)d=Object.assign({},d,{_cache:r._cache});else if(!d.warning)DCACHE[k]=d}
   const F=Object.entries(d.fields||{}).filter(([a,v])=>v&&String(v).trim()).slice(0,30);
-  let h=d.warning?`<div class="note" style="margin:10px 0">${esc(d.warning)}</div>`:'';
+  let h=(d._cache?cLine(d._cache):'')+(d.warning?`<div class="note" style="margin:10px 0">${esc(d.warning)}</div>`:'');
   const C=d.card||{},CH=C.changes||[];
   if(C.at)h+=`<div class="sub" style="margin:8px 0">💾 ${C.fetched?'Только что прочитано с сайта':'Сохранено на компьютере '+esc(C.time||'')+', он сам сверяет с сайтом'} · <a href="#" onclick="event.preventDefault();pcDet(T1,1)">↻ Обновить</a></div>`;
   if(CH.length)h+=`<div class="note" style="margin:10px 0"><b>Что изменилось в объявлении</b>${CH.map(x=>`<div class="sub">${esc(x.time||'')}: ${(x.what||[]).map(esc).join('; ')}</div>`).join('')}</div>`;
   if(F.length)h+=`<div class="card" style="cursor:default;margin:10px 0"><div class="n">📄 Условия</div><div class="kv" style="margin-top:6px">${F.map(([a,v])=>`<span>${esc(a)}</span><span>${esc(v)}</span>`).join('')}</div></div>`;
   h+=docsCard(d);
   const L=(d.lots||[]).filter(l=>(l.name||'').trim());
-  if(L.length){t._lots=L.map((l,i)=>({num:String(l.number||i+1),name:l.name||'',amount:+l.amount||0,place:l.place||'',period:l.delivery||'',cond:l.terms||'',
-      prods:(l.products||[]).map(p=>({name:p.name||'',okgz:p.okgz||'',unit:p.unit||'',qty:+p.qty||0}))}));h+='<div id="lotsBox"></div>'}
+  if(L.length){t._lots=lotsOf(d);h+='<div id="lotsBox"></div>'}
   if((d.requirements||[]).length)h+=`<div class="card" style="cursor:default;margin:10px 0"><div class="n">✅ Требования к поставщику</div>${d.requirements.map(x=>`<div class="sub" style="margin-top:6px">${esc(x)}</div>`).join('')}</div>`;
   if((d.attachments||[]).length)h+=`<div class="card" style="cursor:default;margin:10px 0"><div class="n">📎 Файлы объявления</div>${d.attachments.map(a=>`<div style="margin-top:6px"><a href="#" onclick="event.preventDefault();dl(this,${esc(JSON.stringify(a.url))},${esc(JSON.stringify(a.name||''))})">📥 ${esc(a.name||'файл')}</a></div>`).join('')}<div class="sub" style="margin-top:6px">Нажмите — файл скачается в «Загрузки/TenderBot».</div></div>`;
   $('#det').innerHTML=h||'<div class="sub" style="margin:10px 0">На сайте нет подробностей.</div>';if(t._lots)drawLots(t);
@@ -1154,7 +1235,7 @@ function ctHtml(c){if(c.none)return '<span class="sub">контактов в р�
   if(c.email)L.push(`<a href="#" onclick="ctOpen('mailto:${esc(c.email)}')">✉ ${esc(c.email)}</a>`);
   if(c.site)L.push(`<a href="#" onclick="ctOpen('${/^https?:/.test(c.site)?esc(c.site):'http://'+esc(c.site)}')">🌐 ${esc(c.site)}</a>`);
   return (L.length?L.map(x=>`<div style="font-size:13.5px;margin-top:4px">${x}</div>`).join(''):'<span class="sub">контактов в реестре нет</span>')+(c.address?`<div class="sub" style="font-size:12px;margin-top:2px">📍 ${esc(c.address)}</div>`:'')}
-async function ctLoad(id,n){if(!isOn()||!anOnShow(id)||!document.querySelector('#anBody .ct'))return;const r=await pcRaw('GET','/api/contacts?tid='+encodeURIComponent(id));if(!anOnShow(id))return;
+async function ctLoad(id,n){if(!anOnShow(id)||!document.querySelector('#anBody .ct'))return;const r=await pcRaw('GET','/api/contacts?tid='+encodeURIComponent(id));if(!anOnShow(id))return;
   if(r.error){document.querySelectorAll('#anBody .ct').forEach(el=>el.innerHTML='');return}
   const C=r.contacts||{};document.querySelectorAll('#anBody .ct').forEach(el=>{const c=C[el.dataset.cn];if((c&&(c.none||c.phones))||!r.busy)el.innerHTML=ctHtml(c||{none:true})});
   if(r.busy&&(n||0)<40)setTimeout(()=>ctLoad(id,(n||0)+1),4000)}
@@ -1198,9 +1279,11 @@ const TYPE_RU={PRODUCT:'Товары',WORK:'Работы',SERVICE:'Услуги'
 const pctS=v=>{v=+v||0;return v?String(v):''};
 function dts(v){return dt(v)}
 async function loadDet(t){const id=egzId(t);let j=DCACHE[id];
-  if(!j){try{j=JSON.parse(await get('https://goszakupki.okmot.kg/api/public_tender/get/'+id))}catch(e){j={error:'портал ответил не так'}}if(!j.error)DCACHE[id]=j}
+  if(!j){try{j=JSON.parse(await get('https://goszakupki.okmot.kg/api/public_tender/get/'+id))}catch(e){j={error:'портал ответил не так'}}
+    if(!j.error){DCACHE[id]=j;cPut('E '+id,j)}else{const c=await cGet('E '+id);if(c)j=Object.assign({},c.v,{_cache:c.at})}}
   const box=$('#det');if(!box||window.T1!==t)return;
   if(j.error){box.innerHTML=`<div class="note">Карточку загрузить не получилось: ${esc(j.error)}</div>`;return}
+  if(j._cache)setTimeout(()=>{const b=$('#det');if(b&&window.T1===t)b.insertAdjacentHTML('afterbegin',`<div class="note" style="margin:8px 0">💾 Нет интернета — показываю сохранённое на телефоне (${cWhen(j._cache)}).</div>`)},0);
   Object.assign(t,guarFrom(j));if($('#gbx'))$('#gbx').innerHTML=gb(t);
   const F=[];const put=(k,v)=>{if(v!==undefined&&v!==null&&v!==''&&String(v).trim())F.push([k,String(v)])};
   put('Вид закупок',TYPE_RU[j.view]||j.view);put('Метод закупок',METHOD_RU[j.method]||j.method);put('Срок подачи',dts(j.dateContest));put('Срок действия предложений (дней)',j.validnessPeriodOfBid);
@@ -1215,9 +1298,7 @@ async function loadDet(t){const id=egzId(t);let j=DCACHE[id];
   put('Документы при поставке',(j.documents||[]).map(d=>d.title).filter(Boolean).join('; '));
   let h=`<div class="card" style="cursor:default;margin:10px 0"><div class="n">📄 Условия</div><div class="kv" style="margin-top:6px">${F.map(([k,v])=>`<span>${esc(k)}</span><span>${esc(v)}</span>`).join('')}</div></div>`;
   const lots=j.lots||[];
-  if(lots.length){t._lots=lots.map((L,i)=>({num:L.number||String(i+1),name:L.name||'',amount:+L.lotAmount||0,place:L.deliveryDetail||'',period:L.deliveryPeriod||'',cond:L.deliveryCondition||'',
-      prods:(L.products||[]).map(p=>{const pd=p.planningDetail||p,ok=pd.okgz||{},mu=pd.measurementUnit||{};
-        return {name:((pd.description||p.description||ok.name||'')+'').trim(),okgz:[ok.codeName,ok.name].filter(Boolean).join(': '),unit:mu.shortNameRU||mu.fullName||'',qty:+(p.amount||pd.amount)||0}})}));
+  if(lots.length){t._lots=egzLots(j);
     h+='<div id="lotsBox"></div>'}
   const reqs=[];(j.qualifiers||[]).forEach(q=>{const x=[q.title,q.template].filter(v=>v&&String(v).trim()).join(' — ');if(x)reqs.push(x)});
   (j.criterias||[]).forEach(c=>{const x=typeof c==='object'?c.title:String(c);if(x)reqs.push('Критерий оценки — '+x)});
@@ -1268,14 +1349,14 @@ function openPack(i){const p=D.packs[i];if(!p)return;const t=Object.assign({},(D
   $("#sh").classList.add("on");loadResults(t,false);loadDocs(t)}
 /* вскрытие и итоги прямо с сайта: ЭГЗ — открытые данные, Госзакупки КР / Муниципальные (popp) — невидимый браузер телефона */
 /* документы пакета на компьютере: посмотреть, скачать, заменить исправленным, добавить, убрать */
-function pcCall(method,path,body){return new Promise(res=>{if(!TB.pc)return res({error:'обновите приложение'});const id='p'+(++cbn);CB[id]=txt=>{let j={};try{j=JSON.parse(txt)}catch(e){j={error:'ответ не понятен'}}if(j&&j.error&&path!=='/api/errors')elog('Компьютер · '+method+' '+path.split('?')[0],'компьютер: '+j.error,'Компьютер не выполнил действие','Проверьте, что программа на компьютере запущена и вошла в тот же аккаунт.');res(j)};TB.pc(method,path,body?JSON.stringify(body):'',id)})}
+function pcCall0(method,path,body){return new Promise(res=>{if(!TB.pc)return res({error:'обновите приложение'});const id='p'+(++cbn);CB[id]=txt=>{let j={};try{j=JSON.parse(txt)}catch(e){j={error:'ответ не понятен'}}if(j&&j.error&&path!=='/api/errors')elog('Компьютер · '+method+' '+path.split('?')[0],'компьютер: '+j.error,'Компьютер не выполнил действие','Проверьте, что программа на компьютере запущена и вошла в тот же аккаунт.');res(j)};TB.pc(method,path,body?JSON.stringify(body):'',id)})}
 const fsz=n=>n>1048576?(n/1048576).toFixed(1)+' МБ':Math.max(1,Math.round(n/1024))+' КБ';
 const ficon=n=>/\.docx?$/i.test(n)?'📝':/\.xlsx?$/i.test(n)?'📊':/\.pdf$/i.test(n)?'📕':/\.zip$/i.test(n)?'🗜':/\.(jpe?g|png)$/i.test(n)?'🖼':'📄';
 async function loadDocs(t){const b=$('#docBox');if(!b)return;
-  if(!isOn()){b.innerHTML='<div class="note">📄 Документы пакета лежат на компьютере. Когда он на связи, здесь можно их открыть, заменить исправленными и добавить новые.</div>';return}
   b.innerHTML='<div class="sub">⏳ Загружаю список документов с компьютера…</div>';
   const r=await pcCall('GET','/api/docs/'+encodeURIComponent(t.id));if(window.T1!==t)return;
-  if(r.error){b.innerHTML=`<div class="note err">Документы не загрузились: ${esc(r.error)}</div>`;return}
+  if(r._off&&r.error){b.innerHTML='<div class="note">📄 Документы пакета лежат на компьютере. Когда он на связи, здесь можно их открыть, заменить исправленными и добавить новые.</div>';return}
+  if(r.error){b.innerHTML=`<div class="note err">Документы не загрузились: ${esc(r.error)}</div>`;return}if(r._cache)setTimeout(()=>{const e=$('#docBox');if(e)e.insertAdjacentHTML('afterbegin',cLine(r._cache)+'<div class="sub">Открыть и заменить файлы можно, когда компьютер на связи.</div>')},0);
   if(!r.prepared||!r.folder){b.innerHTML=`<div class="note">${r.folder_missing?'Папка пакета на компьютере не найдена (перемещена или удалена).':'Документы по этому тендеру ещё не готовили.'}</div>`;return}
   window.DOCS=r;
   const secs=r.sections.length?r.sections:[{dir:'',title:'📄 Ваши документы для подачи',files:[]}];
